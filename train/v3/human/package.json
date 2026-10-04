@@ -1,0 +1,27 @@
+{
+  "name": "@dl/v3-human",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "v3 人类标注工作台：数据只从 data/ 目录读取（加点示范题等），标注结果写回 data/。",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.7",
+    "@types/node": "^22.13.1",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.7",
+    "typescript": "~5.7.3",
+    "vite": "^6.1.1"
+  }
+}

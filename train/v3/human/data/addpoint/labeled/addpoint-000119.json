@@ -1,0 +1,2230 @@
+{
+  "id": "addpoint-000119",
+  "kind": "addpoint",
+  "createdAt": "2026-10-04T17:04:35.867Z",
+  "sourceGameId": "tzld907bw",
+  "sourceFile": "game-003698.jsonl",
+  "eventId": 27,
+  "turn": 3,
+  "seat": 2,
+  "points": 5,
+  "phase": "ACTION",
+  "position": {
+    "rows": 15,
+    "columns": 16,
+    "cylindrical": false,
+    "seed": "w3698",
+    "turn": 3,
+    "currentSeat": 2,
+    "phase": "ACTION",
+    "forces": [
+      {
+        "seat": 1,
+        "team": 1,
+        "name": "训练势力1",
+        "flag": 1,
+        "playerId": 900001,
+        "isAI": false,
+        "computer": 2,
+        "exists": true,
+        "alive": true,
+        "points": 0
+      },
+      {
+        "seat": 2,
+        "team": 2,
+        "name": "训练势力2",
+        "flag": 2,
+        "playerId": 900002,
+        "isAI": false,
+        "computer": 2,
+        "exists": true,
+        "alive": true,
+        "points": 5
+      }
+    ],
+    "tiles": [
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 1,
+        "soldier": {
+          "owner": 1,
+          "strength": 2,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1000000000
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 4,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1000000000
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 2,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1000000000
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      }
+    ],
+    "timeSettings": {
+      "stepTime": 30,
+      "gameTime": 600,
+      "additionalTime": 10
+    },
+    "finished": false,
+    "winners": null,
+    "winningTeam": null
+  },
+  "endPosition": {
+    "rows": 15,
+    "columns": 16,
+    "cylindrical": false,
+    "seed": "w3698",
+    "turn": 4,
+    "currentSeat": 1,
+    "phase": "ACTION",
+    "forces": [
+      {
+        "seat": 1,
+        "team": 1,
+        "name": "训练势力1",
+        "flag": 1,
+        "playerId": 900001,
+        "isAI": false,
+        "computer": 2,
+        "exists": true,
+        "alive": true,
+        "points": 7
+      },
+      {
+        "seat": 2,
+        "team": 2,
+        "name": "训练势力2",
+        "flag": 2,
+        "playerId": 900002,
+        "isAI": false,
+        "computer": 2,
+        "exists": true,
+        "alive": true,
+        "points": 0
+      }
+    ],
+    "tiles": [
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 1,
+        "soldier": {
+          "owner": 1,
+          "strength": 2,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1000000000
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 1,
+          "strength": 4,
+          "isLinked": true,
+          "hasMovement": true,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 4,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 4,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1000000000
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": {
+          "owner": 2,
+          "strength": 1,
+          "isLinked": true,
+          "hasMovement": false,
+          "counter": 1
+        }
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 1,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 3,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      },
+      {
+        "terrain": 4,
+        "soldier": null
+      },
+      {
+        "terrain": 0,
+        "soldier": null
+      }
+    ],
+    "timeSettings": {
+      "stepTime": 30,
+      "gameTime": 600,
+      "additionalTime": 10
+    },
+    "finished": false,
+    "winners": null,
+    "winningTeam": null
+  },
+  "addpointPlan": [
+    {
+      "intentType": "ADD_POINT",
+      "coordinate": 101,
+      "amount": 1
+    },
+    {
+      "intentType": "ADD_POINT",
+      "coordinate": 101,
+      "amount": 1
+    },
+    {
+      "intentType": "ADD_POINT",
+      "coordinate": 101,
+      "amount": 1
+    },
+    {
+      "intentType": "ADD_POINT",
+      "coordinate": 117,
+      "amount": 1
+    },
+    {
+      "intentType": "ADD_POINT",
+      "coordinate": 117,
+      "amount": 1
+    }
+  ],
+  "labeledAt": "2026-10-04T17:18:23.089Z"
+}

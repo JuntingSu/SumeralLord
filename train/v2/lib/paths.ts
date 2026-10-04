@@ -19,3 +19,7 @@ export const DEMOS_DIR = path.join(v2Root, 'demos');
 export const PREFS_DIR = path.join(v2Root, 'prefs');
 export const DEMO_SAMPLES_DIR = path.join(RUNS_DIR, 'demo-samples');
 export const PREF_SAMPLES_DIR = path.join(RUNS_DIR, 'pref-samples');
+/** 外部对手（v45 / 规则 AI）启用状态与胜率统计（独立于 pool.json，对手池不受影响） */
+export const OPPONENTS_FILE = path.join(RUNS_DIR, 'opponents.json');
+/** v1 基准权重（v45，验收/训练对手共用） */
+export const V1_V45_WEIGHTS = path.join(TRAIN_ROOT, 'v1', 'runs', 'weights', 'v45.json');

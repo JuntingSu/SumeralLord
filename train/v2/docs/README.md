@@ -12,6 +12,7 @@
 
 - **规则引擎只写一份**：对局演算全部复用 `@dl/shared` reducer，训练/部署/人类工具共用；
 - **架构**：变长全格 token Transformer（策略 + 价值双头）→ 原子 MCTS（PUCT、根全展开）→ 自对弈数据（每步一条 (局面, π, z)）→ Python 拟合；
+- **对手**：对手池（20 checkpoint）+ 外部对手（v1 v45 权重 AI / 游戏规则 AI），按概率权重抽取（6:3:1）；池侧胜率超阈值即移除该外部对手；
 - **人类指导**：示范/纠错（λ_bc × 策略 CE）+ 偏好局面题/走法题（λ_pref × 价值排序）；
 - **验收**：v2 AI（200 模拟 argmax）vs v1 基准（v45 权重），验收图池 200 局，胜率 > 65% 达标。
 
@@ -30,6 +31,8 @@ train/
     │   ├── mcts.ts            #   原子 MCTS（PUCT c=1.0、根全展开、回合边界符号翻转、温度采样/argmax）
     │   ├── nn.ts              #   TS 推理封装（onnxruntime-node）
     │   ├── pool.ts            #   对手池（20 checkpoint、随机抽取、接受/裁剪）
+    │   ├── opponents.ts       #   外部对手（v45 / 规则 AI）：概率抽取（6:3:1）、胜率统计、按阈值移除
+    │   ├── params.ts          #   训练参数定义/默认值/参数 json 加载（train-params.json）
     │   ├── sampler.ts         #   偏好题抽样器（局面题配对 / 走法题 MCTS 候选）
     │   ├── annotations.ts     #   标注转换（示范/纠错/偏好 → 训练样本）
     │   ├── annotation-types.ts #  标注/题目共享类型（浏览器安全）
@@ -38,6 +41,7 @@ train/
     │   ├── sampleio.ts        #   样本落盘（二进制 .bin 为主、JSONL 为辅）
     │   ├── workerpool.ts      #   worker 子进程批处理池（训练/验收共用）
     │   └── paths.ts           #   目录布局常量
+    ├── train-params.json      # ★ 训练参数（唯一参数源，启动不传命令行参数）
     ├── python/                # Python 侧（训练/导出）
     │   ├── model.py           #   NumeralLordNet：全格 token Transformer（相对位置偏置）
     │   ├── data.py            #   样本加载（.bin/.jsonl 自动识别）+ 偏好对加载
@@ -69,6 +73,7 @@ train/
         ├── demo-samples/      #   示范样本（JSONL，每轮重新生成）
         ├── pref-samples/      #   偏好样本（JSONL，每轮重新生成）
         ├── weights/           #   checkpoint-vN.pt / model-vN.onnx(+.data) / pool.json
+        ├── opponents.json     #   外部对手（v45/规则 AI）启用状态与胜率统计（独立于 pool.json）
         ├── state.json         #   训练进度（round / gamesDone）
         ├── curve.csv          #   胜率曲线（每轮一行）
         └── acceptance*.csv    #   验收报告
@@ -79,7 +84,7 @@ train/
 ### 3.1 数据流总览
 
 ```
-TS 自对弈（worker 并行，双方从对手池抽模型）
+TS 自对弈（worker 并行；每局以 6:3:1 概率安排一个外部对手 v45/规则 AI，否则双方从对手池抽模型）
   │ 每步：随机 5~200 模拟 + 温度采样 → 意图 + 动作先验 π
   ▼
 二进制样本（每步一条：局面编码 + π + z 回填）→ runs/samples/round-XXXXX/
@@ -93,14 +98,14 @@ checkpoint-vN.pt → export.py → model-vN.onnx（自检通过才落盘）
   │
 门限对局：vN vs 当前（验收图池，argmax，100 局）→ 胜率 ≥ 55% 接受进对手池 / 否则丢弃
   ▼
-对手池（≤20 checkpoint）+ curve.csv + state.json → 下一轮
+对手池（≤20 checkpoint）+ 外部对手胜率统计（池侧超阈值移除 v45/规则 AI）+ curve.csv + state.json → 下一轮
 ```
 
 ### 3.2 每轮循环（train-v2.ts）
 
 | 步骤 | 内容 | 产物 |
 |---|---|---|
-| 1. 自对弈 | 1000 局（`--games-per-round`），worker 并行；地图轮转 100 张；双方独立从对手池抽模型；每步随机 5~200 模拟 + 温度 τ(gamesDone) 采样 | 二进制样本 + 对局日志 |
+| 1. 自对弈 | 1000 局（`--games-per-round` 由参数 json 指定），worker 并行；地图轮转 100 张；每局以 6:3:1 概率安排一个外部对手（v45 权重 AI / 游戏规则 AI），否则双方从对手池抽模型；每步随机 5~200 模拟 + 温度 τ(gamesDone) 采样；池侧对 v45/规则 AI 胜率超阈值（65%/70%）即移除该外部对手（opponents.json 持久化） | 二进制样本 + 对局日志 + 对手胜率统计 |
 | 2. 人类指导数据 | 抽样偏好题（局面题配对 + 走法题 MCTS 候选，当前模型）；转换示范/纠错/已判定偏好 → 样本 | pairs-*.json / demo-samples / pref-samples |
 | 3. 拟合 | train.py：子采样 `--max-samples`，`--epochs` 轮，λ_bc 按轮衰减传入 | checkpoint-vN.pt |
 | 4. 导出 | export.py：ONNX + PyTorch↔ONNX 自检 | model-vN.onnx(+.data) |
@@ -120,24 +125,24 @@ checkpoint-vN.pt → export.py → model-vN.onnx（自检通过才落盘）
 ## 4. 常用命令（均在 train/ 目录执行）
 
 ```bash
-# 训练
+# 训练（参数一律从 v2/train-params.json 读取，启动不传命令行参数）
 npm run train:v2                                   # 正式启动（无限轮次）
-npx tsx v2/scripts/train-v2.ts --max-rounds 2      # 调试：只跑 2 轮
+npx tsx v2/scripts/train-v2.ts --params my-params.json   # 指定其他参数文件
+npx tsx v2/scripts/train-v2.ts --stage selfplay   # 调试：临时只跑单个阶段（stage 也可写在参数 json 中）
 
 # 冒烟/调试
 npx tsx v2/scripts/random-games.ts 5               # 随机策略跑 5 局（生成调试日志）
 
 # 测试与类型检查
-npm run test:v2                                    # v2 单测（43 个）
+npm run test:v2                                    # v2 单测（68 个）
 npm run test                                       # v1 单测（96 个）
 npm run typecheck:v2 && npm run typecheck          # v2 + v1
-cd v2/replay-viewer && npm run build               # 回放器构建
 
 # Python（训练/导出/检查）
 npm run train-py -- --samples-dir v2/runs/samples/round-00000 --out v2/runs/weights/checkpoint-test.pt
 npm run export-py -- --checkpoint v2/runs/weights/checkpoint-test.pt --out v2/runs/weights/model-test.onnx
 
-# 验收
+# 验收（参数仍为命令行指定）
 npx tsx v2/scripts/acceptance.ts                   # 默认：current 模型 vs v45，200 局，>65%
 
 # 人类指导（vite dev，三端点：/api/demo /api/pref /api/log/:gameId）
@@ -178,17 +183,26 @@ cd v2/replay-viewer && npm run dev                 # 浏览器打开，端口 51
 - **阶段 6（部署）**：`planAiTurn` 挂训练 AI 到难度 3、200 模拟 + 5s 兜底、线上可对局（用户暂缓）；
 - **阶段 7**：两队多人（训练范围阶段二，后续）。
 
-## 9 启动参数
+## 9 训练参数（train-params.json）
 
-| 参数 | 默认 | 含义 |
+训练参数一律由 `v2/train-params.json` 给出（启动不传命令行参数）；`--params <path>` 可指定其他参数文件，`--stage <name>` 可临时覆盖 json 中的 stage。json 中 **null/省略的字段回退默认值**；数值字段做类型与范围校验，非法即报错。
+
+| 字段 | 默认 | 含义 |
 | --- | --- | --- |
-| --workers | 16（=核数） | 自对弈 worker 进程数 |
-| --games-per-round | 1000 | 每轮自对弈局数（拟合节奏） |
-| --gate-games / --gate-sims | 100 / 100 | 门限对局数 / 每步模拟数（argmax） |
-| --data-sims-min/max | 5 / 200 | 数据生成每步随机模拟数范围 |
-| --tau-start/end/games | 10 / 0.5 / 10000 | 温度线性退火（之后恒 0.5） |
-| --epochs / --lr | 3 / 1e-3 | 拟合超参 |
-| --max-samples | 300000 | 拟合子采样上限（CPU 成本控制） |
-| --max-rounds | ∞ | 轮数上限（调试用，如 --max-rounds 2） |
-| --max-steps | 1000 | 单局步数上限（判平） |
-| --lambda-bc-init/decay | 1.0 / 0.9 | 示范损失初始权重 / 每轮衰减 |
+| stage | 无（全自动） | 手工分步：selfplay / extract / fit / warmup |
+| workers | 0（自动 = 逻辑核数一半） | 自对弈 worker 进程数 |
+| gamesPerRound | 1000 | 每轮自对弈局数（拟合节奏） |
+| gateGames / gateSims | 100 / 100 | 门限对局数 / 每步模拟数（argmax） |
+| dataSimsMin / dataSimsMax | 5 / 200 | 数据生成每步随机模拟数范围 |
+| tauStart / tauEnd / tauGames | 10 / 0.5 / 10000 | 温度线性退火（之后恒 0.5） |
+| epochs / lr | 3 / 1e-3 | 拟合超参 |
+| maxSamples | 300000 | 拟合子采样上限（CPU 成本控制） |
+| maxRounds | 0（= 无限） | 轮数上限（调试用，如 2） |
+| maxSteps | 0（= 驱动默认 1000） | 单局步数上限（判平） |
+| keepRounds | 2 | 保留最近 N 轮样本（0/负 = 全部） |
+| warmupEpochs | 10 | warmup 拟合轮数 |
+| lambdaBcInit / lambdaBcDecay | 1.0 / 0.9 | 示范损失初始权重 / 每轮衰减 |
+| opponentV45Weight | 0.3 | 外部对手 v45 抽取概率（(0,1)；池权重 = 1 − v45 − rule） |
+| opponentRuleWeight | 0.1 | 外部对手规则 AI 抽取概率（(0,1)） |
+| opponentV45RemoveWinRate | 0.65 | 池模型对 v45 胜率超该值 → 移除 v45 对手 |
+| opponentRuleRemoveWinRate | 0.7 | 池模型对规则 AI 胜率超该值 → 移除规则 AI 对手 |

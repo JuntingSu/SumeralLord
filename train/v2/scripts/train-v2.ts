@@ -1,16 +1,18 @@
 // train-v2.ts — 训练主循环（决策定稿 §6/§8）
 //
-// 每轮：自对弈 gamesPerRound 局（worker 并行，双方从对手池随机抽模型，每步随机模拟数 5~200 + 温度采样）
+// 每轮：自对弈 gamesPerRound 局（worker 并行；每局以概率安排外部对手 v45/规则 AI（6:3:1），
+//   其余双方从对手池抽模型，每步随机模拟数 5~200 + 温度采样；池侧对 v45/规则 AI 胜率超阈值即移除该对手）
 // → Python 拟合（训练子采样样本）→ 导出 ONNX → 门限对局（新 vs 当前，argmax，独立验收图池，≥55% 接受）
 // → 更新对手池 / 胜率曲线 / 状态。
 //
-// 用法：npx tsx v2/scripts/train-v2.ts [--stage selfplay|extract|fit|warmup] [--workers N] [--games-per-round N]
-//   [--gate-games N] [--gate-sims N] [--epochs N] [--max-samples N] [--max-rounds N] [--keep-rounds N] ...
-//   --stage 只执行单个阶段（缺省 = 全自动连续循环；round/gamesDone 只由 fit 阶段推进，三步按轮对齐）：
-//     selfplay  当前轮自对弈（断点续跑：只补跑缺失局，已完成对局的样本/日志保留）
-//     extract   偏好题抽样 + 人类标注转换（demos/prefs → runs/demo-samples、runs/pref-samples）
-//     fit       拟合 + 导出 ONNX + 门限对局 + 接受入池 + 推进轮次
-//     warmup    用 v1 示范对局样本（runs/v1-samples，由 v1-games-to-samples.ts 生成）拟合种子模型 v0
+// 用法：npx tsx v2/scripts/train-v2.ts [--params <json>] [--stage selfplay|extract|fit|warmup]
+//   训练参数一律从参数 json 读取（缺省 v2/train-params.json；--params 指定其他路径）：
+//     stage      只执行单个阶段（缺省 = 全自动连续循环；round/gamesDone 只由 fit 阶段推进，三步按轮对齐）
+//       selfplay  当前轮自对弈（断点续跑：只补跑缺失局，已完成对局的样本/日志保留）
+//       extract   偏好题抽样 + 人类标注转换（demos/prefs → runs/demo-samples、runs/pref-samples）
+//       fit       拟合 + 导出 ONNX + 门限对局 + 接受入池 + 推进轮次
+//       warmup    用 v1 示范对局样本（runs/v1-samples，由 v1-games-to-samples.ts 生成）拟合种子模型 v0
+//   --stage 仅为调试覆盖（临时只跑单个阶段），正式使用在参数 json 中指定 stage。
 //   fit 阶段自动并入 runs/v1-samples 作为额外样本（v1 示范对局持续参与训练；无该目录则跳过）。
 // 断点续跑：中断重启时保留当前轮已完成对局的样本/日志（worker 按 jobId 命名 game-j<gi>.bin），只补跑缺失局；
 // 旧格式样本（随机 gameId 命名）保留不删但不跳过。
@@ -20,69 +22,36 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { MapFullData } from '@dl/shared';
+import {
+  drawOpponentKinds,
+  loadOpponents,
+  recordOpponentGame,
+  saveOpponents,
+  type OpponentRemoveThresholds,
+  type OpponentWeights,
+} from '../lib/opponents.js';
+import { loadParamsFile, type TrainParams } from '../lib/params.js';
 import { acceptVersion, drawOpponents, loadPool, savePool, type PoolState } from '../lib/pool.js';
 import { assignLegacyGi, scanRoundResume, type RoundResume } from '../lib/roundresume.js';
 import { runWorkerJobs } from '../lib/workerpool.js';
-import { CURVE_FILE, EVAL_MAPS_DIR, LOGS_DIR, MAPS_DIR, SAMPLES_DIR, STATE_FILE, V2_ROOT, WEIGHTS_DIR } from '../lib/paths.js';
-import type { WorkerJob, WorkerResult } from './worker.js';
+import { CURVE_FILE, EVAL_MAPS_DIR, LOGS_DIR, MAPS_DIR, OPPONENTS_FILE, SAMPLES_DIR, STATE_FILE, V1_V45_WEIGHTS, V2_ROOT, WEIGHTS_DIR } from '../lib/paths.js';
+import type { SelfplaySide, WorkerJob, WorkerResult } from './worker.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PY = path.join(V2_ROOT, 'python');
 
-interface Args {
-  workers: number;
-  gamesPerRound: number;
-  gateGames: number;
-  gateSims: number;
-  dataSimsMin: number;
-  dataSimsMax: number;
-  tauStart: number;
-  tauEnd: number;
-  tauGames: number;
-  epochs: number;
-  lr: number;
-  maxSamples: number;
-  maxRounds: number;
-  maxSteps: number | undefined;
-  /** 保留最近 N 轮样本（0/负 = 全部保留；磁盘占用约 10GB+/轮，默认 2 轮） */
-  keepRounds: number;
-  /** warmup（v1 示范拟合种子）轮数（缺省 10：小数据多拟合几轮） */
-  warmupEpochs: number;
-  /** 示范损失初始权重与每轮衰减（决策定稿 §7：λ_bc 初始 1.0、每轮 ×0.9） */
-  lambdaBcInit: number;
-  lambdaBcDecay: number;
-}
-
+/** 仅保留的 CLI 选项：--params <path> 指定参数 json（缺省 v2/train-params.json）；
+ *  --stage <name> 调试覆盖 json 的 stage（临时只跑单个阶段）。其余训练参数一律从参数 json 读取。 */
 function get(key: string): string | undefined {
   const i = process.argv.indexOf(`--${key}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
-function num(key: string, dft: number): number {
-  const v = get(key);
-  return v === undefined ? dft : Number(v);
-}
 
-const args: Args = {
-  // 钉线程后每 worker ≈ 1 核真算力：默认 = 逻辑核数一半，留余量给 Python 拟合阶段（torch 同样吃满 CPU）
-  workers: num('workers', Math.max(1, Math.floor(os.cpus().length / 2))),
-  gamesPerRound: num('games-per-round', 1000),
-  gateGames: num('gate-games', 100),
-  gateSims: num('gate-sims', 100),
-  dataSimsMin: num('data-sims-min', 5),
-  dataSimsMax: num('data-sims-max', 200),
-  tauStart: num('tau-start', 10),
-  tauEnd: num('tau-end', 0.5),
-  tauGames: num('tau-games', 10000),
-  epochs: num('epochs', 3),
-  lr: num('lr', 1e-3),
-  maxSamples: num('max-samples', 300_000),
-  maxRounds: num('max-rounds', Infinity),
-  keepRounds: num('keep-rounds', 2),
-  warmupEpochs: num('warmup-epochs', 10),
-  maxSteps: get('max-steps') === undefined ? undefined : Number(get('max-steps')),
-  lambdaBcInit: num('lambda-bc-init', 1.0),
-  lambdaBcDecay: num('lambda-bc-decay', 0.9),
-};
+const paramsFile = get('params') ?? path.join(V2_ROOT, 'train-params.json');
+const args: TrainParams = loadParamsFile(paramsFile);
+// stage：CLI 覆盖 json（调试便利；正式使用在 json 中指定）
+const stageCli = get('stage');
+const stage: TrainParams['stage'] = stageCli !== undefined ? (stageCli as TrainParams['stage']) : args.stage;
 
 interface RunState {
   round: number;
@@ -188,23 +157,37 @@ function prepareRound(state: RunState): RoundCtx {
   return { round, roundTag, roundSamples, roundLogs, resume, legacyTotal, leftoverLegacy };
 }
 
-/** a. 自对弈：跑当前轮（断点续跑只补缺失局；样本/日志按 jobId 命名 game-j<gi>） */
+/** a. 自对弈：跑当前轮（断点续跑只补缺失局；样本/日志按 jobId 命名 game-j<gi>）。
+ *  双方来源按概率抽取（对手池 : v45 : 规则 AI，参数权重；至少一方来自对手池），
+ *  对局结果聚合为外部对手胜率，达到阈值即移除该对手（runs/opponents.json 持久化）。 */
 async function runSelfplay(ctx: RoundCtx, state: RunState, pool: PoolState, maps: MapFullData[]): Promise<void> {
   const { round, roundSamples, roundLogs, resume, legacyTotal, leftoverLegacy } = ctx;
-  console.log(`\n[train-v2] === round ${round} === 自对弈 ${args.gamesPerRound} 局（${args.workers} workers）…`);
+  const oppState = loadOpponents(OPPONENTS_FILE);
+  const oppWeights: OpponentWeights = { v45: args.opponentV45Weight, rule: args.opponentRuleWeight };
+  const oppThresholds: OpponentRemoveThresholds = { v45: args.opponentV45RemoveWinRate, rule: args.opponentRuleRemoveWinRate };
+  console.log(
+    `\n[train-v2] === round ${round} === 自对弈 ${args.gamesPerRound} 局（${args.workers} workers）` +
+      `，对手抽取：池 ${(1 - oppWeights.v45 - oppWeights.rule).toFixed(1)} / v45 ${oppWeights.v45} / 规则AI ${oppWeights.rule}` +
+      `（v45 ${oppState.v45.enabled ? '启用' : '已移除'}、规则AI ${oppState.rule.enabled ? '启用' : '已移除'}）`,
+  );
   const jobs: WorkerJob[] = [];
+  const kindsByJob = new Map<number, [SelfplaySide, SelfplaySide]>();
   for (let i = 0; i < args.gamesPerRound; i++) {
     const gi = state.gamesDone + i;
     if (resume.completed.has(gi)) continue; // 上次中断前已完成：跳过不重跑
-    const [oppA, oppB] = drawOpponents(pool);
+    const [oppA, oppB] = drawOpponents(pool); // 池模型候选（两侧可能都来自池）
+    const [kindA, kindB] = drawOpponentKinds(oppState, oppWeights);
+    const sides: [SelfplaySide, SelfplaySide] = [
+      { seat: 1, kind: kindA, model: kindA === 'pool' ? modelPath(oppA) : undefined },
+      { seat: 2, kind: kindB, model: kindB === 'pool' ? modelPath(oppB) : undefined },
+    ];
+    kindsByJob.set(gi, sides);
     jobs.push({
       type: 'selfplay',
       jobId: gi,
       map: maps[gi % maps.length],
-      modelA: modelPath(oppA),
-      modelB: modelPath(oppB),
-      seatA: 1,
-      seatB: 2,
+      sides,
+      v45WeightsPath: V1_V45_WEIGHTS,
       simsMin: args.dataSimsMin,
       simsMax: args.dataSimsMax,
       temperature: tauAt(gi),
@@ -225,16 +208,35 @@ async function runSelfplay(ctx: RoundCtx, state: RunState, pool: PoolState, maps
     [...resume.completed.values()].reduce((a, b) => a + b, 0) + resume.legacyCounts.reduce((a, b) => a + b, 0);
   let rejects = 0;
   const reasons: Record<string, number> = {};
+  const kindCounts: Record<string, number> = {};
   for (const r of results) {
     if (r.kind === 'selfplay') {
       sampleCount += r.sampleCount;
       rejects += r.stats.rejects;
       reasons[r.stats.reason] = (reasons[r.stats.reason] ?? 0) + 1;
+      // 外部对手胜率统计：池模型 vs v45 / 规则 AI 的对局（双方都来自池不统计）
+      const sides = kindsByJob.get(r.jobId);
+      if (sides) {
+        for (const side of sides) kindCounts[side.kind] = (kindCounts[side.kind] ?? 0) + 1;
+        const poolSide = sides.find((s) => s.kind === 'pool');
+        const extSide = sides.find((s) => s.kind !== 'pool');
+        if (poolSide && extSide && extSide.kind !== 'pool') {
+          const removed = recordOpponentGame(oppState, extSide.kind, r.outcomes[poolSide.seat] === 1, oppThresholds);
+          if (removed) {
+            console.log(
+              `[train-v2] ★ 移除外部对手 ${extSide.kind}：池模型胜率 ${(oppState[extSide.kind].poolWins / oppState[extSide.kind].poolGames * 100).toFixed(1)}%（${oppState[extSide.kind].poolWins}/${oppState[extSide.kind].poolGames}）超阈值`,
+            );
+          }
+        }
+      }
     }
   }
+  saveOpponents(OPPONENTS_FILE, oppState);
   if (rejects > 0) console.warn(`[train-v2] 警告：本轮意图拒绝 ${rejects} 条（应恒为 0）`);
   console.log(
-    `[train-v2] 自对弈完成：${results.length} 局，样本 ${sampleCount}，原因 ${JSON.stringify(reasons)}，耗时 ${((Date.now() - t0) / 60000).toFixed(1)} min`,
+    `[train-v2] 自对弈完成：${results.length} 局，样本 ${sampleCount}，原因 ${JSON.stringify(reasons)}，` +
+      `来源分布 ${JSON.stringify(kindCounts)}，外部对手 v45 ${oppState.v45.poolGames}局/${oppState.v45.poolWins}胜、规则AI ${oppState.rule.poolGames}局/${oppState.rule.poolWins}胜，` +
+      `耗时 ${((Date.now() - t0) / 60000).toFixed(1)} min`,
   );
 }
 
@@ -347,14 +349,11 @@ async function runFitAndGate(ctx: RoundCtx, state: RunState, pool: PoolState, ev
 }
 
 async function main(): Promise<void> {
-  const stage = get('stage');
-  if (stage !== undefined && stage !== 'selfplay' && stage !== 'extract' && stage !== 'fit' && stage !== 'warmup') {
-    throw new Error(`未知 --stage ${stage}（可选 selfplay / extract / fit / warmup；缺省 = 全自动连续循环）`);
-  }
-
   console.log(
-    `[train-v2] 启动：workers=${args.workers} gamesPerRound=${args.gamesPerRound} gate=${args.gateGames}局/${args.gateSims}模拟 ` +
+    `[train-v2] 参数来源：${paramsFile}` +
+      `，workers=${args.workers} gamesPerRound=${args.gamesPerRound} gate=${args.gateGames}局/${args.gateSims}模拟 ` +
       `dataSims=[${args.dataSimsMin},${args.dataSimsMax}] τ=${args.tauStart}→${args.tauEnd}/${args.tauGames} epochs=${args.epochs} maxSamples=${args.maxSamples}` +
+      ` 对手 v45=${args.opponentV45Weight} 规则AI=${args.opponentRuleWeight}（移除阈值 ${args.opponentV45RemoveWinRate}/${args.opponentRuleRemoveWinRate}）` +
       (stage ? ` stage=${stage}` : ''),
   );
   console.log(
