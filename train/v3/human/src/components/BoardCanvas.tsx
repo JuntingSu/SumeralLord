@@ -35,6 +35,8 @@ const SQRT3 = Math.sqrt(3);
 const DRAG_THRESHOLD = 4;
 const MIN_SCALE = 0.3;
 const MAX_SCALE = 4;
+/** 滚轮 / +− 按钮的单步缩放倍率 */
+const ZOOM_STEP = 1.12;
 /** 地块间隔：绘制六边形半径相对布局边长的缩小比例（≈4% 边长），仅对局内棋盘生效 */
 const TILE_GAP = 0.04;
 /** 旗帜图片内六边形外接圆半径（与 backend/scripts/gen-flags.mjs 的 R=100 耦合，改动需同步） */
@@ -167,6 +169,23 @@ export default function BoardCanvas({
   };
   useEffect(() => () => cancelAnimationFrame(viewSyncRaf.current), []);
 
+  /** 以画布内点 (px,py) 为锚缩放（滚轮/按钮共用；夹取 MIN/MAX_SCALE 后同步静态层） */
+  const zoomAt = (factor: number, px: number, py: number) => {
+    const v = viewRef.current;
+    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor));
+    const k = scale / v.scale;
+    viewRef.current = { scale, offX: px - (px - v.offX) * k, offY: py - (py - v.offY) * k };
+    syncView();
+  };
+
+  /** +/− 按钮：以棋盘中心为锚缩放 */
+  const zoomStep = (dir: 1 | -1) => {
+    const canvas = staticRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(dir === 1 ? ZOOM_STEP : 1 / ZOOM_STEP, rect.width / 2, rect.height / 2);
+  };
+
   const geoRef = useRef({ rows: board.rows, columns: board.columns, cylindrical: board.cylindrical });
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -256,26 +275,6 @@ export default function BoardCanvas({
     },
     [],
   );
-
-  // 滚轮缩放（以指针为锚点；原生 listener 以 preventDefault 阻止页面滚动）
-  useEffect(() => {
-    const canvas = staticRef.current;
-    if (!canvas) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const v = viewRef.current;
-      const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor));
-      const k = scale / v.scale;
-      viewRef.current = { scale, offX: px - (px - v.offX) * k, offY: py - (py - v.offY) * k };
-      syncView();
-    };
-    canvas.addEventListener('wheel', onWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', onWheel);
-  }, []);
 
   // 静态层绘制（dirty 重绘，view 变化时重绘）：地形 + 迷雾遮罩 + 据点归属圆点（兵在 overlay 层）
   useEffect(() => {
@@ -628,16 +627,33 @@ export default function BoardCanvas({
           syncView();
           onTilePointerUp?.();
         }}
-        onDoubleClick={() => {
-          viewRef.current = { scale: 1, offX: 0, offY: 0 };
-          syncView();
-        }}
         onPointerLeave={() => {
           hoverRef.current = null;
           onTileHover(null);
         }}
       />
       <canvas ref={overlayRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />
+      {/* 棋盘缩放控件：+/−，浮于棋盘右上方；缩放仅通过按钮（禁用滚轮/双击等其他方式） */}
+      <div className="absolute right-2 top-2 z-10 flex select-none flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => zoomStep(1)}
+          title="放大"
+          disabled={view.scale >= MAX_SCALE}
+          className="flex h-8 w-8 items-center justify-center rounded bg-slate-800/90 text-xl leading-none text-slate-200 shadow hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-800/50 disabled:text-slate-500"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomStep(-1)}
+          title="缩小"
+          disabled={view.scale <= MIN_SCALE}
+          className="flex h-8 w-8 items-center justify-center rounded bg-slate-800/90 text-xl leading-none text-slate-200 shadow hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-800/50 disabled:text-slate-500"
+        >
+          −
+        </button>
+      </div>
     </div>
   );
 }

@@ -11,6 +11,7 @@ const DATA_ROOT = path.join(HUMAN_ROOT, 'data');
 const ADDPOINT_DIR = path.join(DATA_ROOT, 'addpoint');
 const UNLABELED_DIR = path.join(ADDPOINT_DIR, 'unlabeled');
 const LABELED_DIR = path.join(ADDPOINT_DIR, 'labeled');
+const TRASH_DIR = path.join(ADDPOINT_DIR, 'trash');
 
 /** json 文件列表（不含隐藏文件） */
 function jsonFiles(dir: string): string[] {
@@ -23,6 +24,7 @@ function jsonFiles(dir: string): string[] {
  *  GET  /api/addpoint/count   → 计数（labeled / unlabeled）
  *  GET  /api/addpoint/pick    → 从 unlabeled 随机抽一个题目 + 计数（labeled / unlabeled）
  *  POST /api/addpoint/submit  → 回填 endPosition + addpointPlan → 写入 labeled、从 unlabeled 移除
+ *  POST /api/addpoint/reject  → 拒绝作答：题目从 unlabeled 移入 trash
  */
 const saver: Plugin = {
   name: 'v3-human-saver',
@@ -80,6 +82,29 @@ const saver: Plugin = {
           fs.mkdirSync(LABELED_DIR, { recursive: true });
           fs.writeFileSync(path.join(LABELED_DIR, `${id}.json`), JSON.stringify(question, null, 2));
           fs.rmSync(src);
+          const labeled = jsonFiles(LABELED_DIR).length;
+          const unlabeled = jsonFiles(UNLABELED_DIR).length;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: true, file: `${id}.json`, labeled, unlabeled }));
+        } catch (e) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: false, error: String(e) }));
+        }
+      });
+    });
+    server.middlewares.use('/api/addpoint/reject', (req, res, next) => {
+      if (req.method !== 'POST') return next();
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        try {
+          const { id } = JSON.parse(body) as { id: string };
+          if (!id || typeof id !== 'string') throw new Error('缺少 id');
+          const src = path.join(UNLABELED_DIR, `${id}.json`);
+          if (!fs.existsSync(src)) throw new Error(`题目不存在（可能已提交）：${id}`);
+          fs.mkdirSync(TRASH_DIR, { recursive: true });
+          fs.renameSync(src, path.join(TRASH_DIR, `${id}.json`));
           const labeled = jsonFiles(LABELED_DIR).length;
           const unlabeled = jsonFiles(UNLABELED_DIR).length;
           res.setHeader('Content-Type', 'application/json');

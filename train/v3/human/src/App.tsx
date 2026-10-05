@@ -211,6 +211,30 @@ export default function App() {
     }
   };
 
+  /** 拒绝作答：当前题目移入 trash（不再参与标注）→ 自动下一题 */
+  const rejectQuestion = async () => {
+    const q = question;
+    if (!q || saving || loading) return;
+    setSaving(true);
+    setError('');
+    try {
+      const res = await fetch('/api/addpoint/reject', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: q.id }),
+      });
+      const data = (await res.json()) as { ok: boolean; file?: string; error?: string; labeled: number; unlabeled: number };
+      if (!data.ok) throw new Error(data.error ?? '拒绝失败');
+      setStats({ labeled: data.labeled, unlabeled: data.unlabeled });
+      showToast(`已拒绝 ${data.file ?? q.id}（剩余 ${data.unlabeled} 题）`);
+      void loadQuestion();
+    } catch (e) {
+      setError(`拒绝失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const backToMenu = () => {
     setMode('menu');
     setQuestion(null);
@@ -253,7 +277,6 @@ export default function App() {
   const cur = workState;
   const total = stats.labeled + stats.unlabeled;
   const remaining = cur ? (cur.forces.find((f) => f.seat === q?.seat)?.points ?? 0) : 0;
-  const roundEnded = !!cur && !!q && cur.currentSeat !== q.seat;
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-900 text-white">
@@ -272,7 +295,6 @@ export default function App() {
           )}
         </div>
         <div className="flex items-center gap-3">
-          {roundEnded && <span className="rounded bg-amber-700 px-2 py-0.5 text-xs">点数已用尽，回合自动结束</span>}
           <button
             onClick={() => void loadQuestion()}
             disabled={loading || saving}
@@ -286,7 +308,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="relative flex-1 overflow-hidden px-6 py-4">
+      <main className="relative flex-1 overflow-hidden px-6 py-4 pb-14">
         {loading && (
           <div className="flex h-full items-center justify-center text-slate-400">加载题目中…</div>
         )}
@@ -323,7 +345,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="flex items-center gap-3 border-t border-slate-700 bg-slate-900/95 px-6 py-2.5">
+      <footer className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-slate-700 bg-slate-900/95 px-6 py-2.5">
         <button
           onClick={undo}
           disabled={history.length === 0}
@@ -336,7 +358,14 @@ export default function App() {
           disabled={!q || saving || loading}
           className="rounded bg-amber-700 px-3 py-1 text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500"
         >
-          {saving ? '提交中…' : '结束回合'}
+          {saving ? '提交中…' : '提交走法'}
+        </button>
+        <button
+          onClick={() => void rejectQuestion()}
+          disabled={!q || saving || loading}
+          className="rounded bg-slate-700 px-3 py-1 text-slate-200 hover:bg-slate-600 disabled:cursor-not-allowed disabled:text-slate-500"
+        >
+          拒绝作答
         </button>
       </footer>
 
