@@ -55,6 +55,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 进入加点示范界面时弹出的使用说明窗口（帮助按钮可再次打开） */
+  const [showHelp, setShowHelp] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -226,10 +228,10 @@ export default function App() {
       const data = (await res.json()) as { ok: boolean; file?: string; error?: string; labeled: number; unlabeled: number };
       if (!data.ok) throw new Error(data.error ?? '拒绝失败');
       setStats({ labeled: data.labeled, unlabeled: data.unlabeled });
-      showToast(`已拒绝 ${data.file ?? q.id}（剩余 ${data.unlabeled} 题）`);
+      showToast(`已投降 ${data.file ?? q.id}（剩余 ${data.unlabeled} 题）`);
       void loadQuestion();
     } catch (e) {
-      setError(`拒绝失败：${e instanceof Error ? e.message : String(e)}`);
+      setError(`投降失败：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setSaving(false);
     }
@@ -258,6 +260,7 @@ export default function App() {
           <button
             onClick={() => {
               setMode('addpoint');
+              setShowHelp(true);
               void loadQuestion();
             }}
             className="rounded-lg bg-amber-700 px-10 py-4 text-lg font-semibold text-white shadow-lg transition-colors hover:bg-amber-600"
@@ -296,11 +299,10 @@ export default function App() {
         </div>
         <div className="flex items-center gap-3">
           <button
-            onClick={() => void loadQuestion()}
-            disabled={loading || saving}
-            className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600 disabled:cursor-not-allowed disabled:text-slate-500"
+            onClick={() => setShowHelp(true)}
+            className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600"
           >
-            下一题
+            帮助
           </button>
           <button onClick={backToMenu} className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600">
             退出
@@ -365,13 +367,42 @@ export default function App() {
           disabled={!q || saving || loading}
           className="rounded bg-slate-700 px-3 py-1 text-slate-200 hover:bg-slate-600 disabled:cursor-not-allowed disabled:text-slate-500"
         >
-          拒绝作答
+          投降
+        </button>
+        <button
+          onClick={() => void loadQuestion()}
+          disabled={loading || saving}
+          className="rounded bg-slate-700 px-3 py-1 text-slate-200 hover:bg-slate-600 disabled:cursor-not-allowed disabled:text-slate-500"
+        >
+          下一题
         </button>
       </footer>
 
       {toast && (
         <div className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded bg-slate-800 px-4 py-2 text-sm text-amber-300 shadow-lg">
           {toast}
+        </div>
+      )}
+
+      {/* 使用说明弹窗：进入加点示范时自动弹出；帮助按钮可再次打开；右上角 ✕ 关闭 */}
+      {showHelp && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+          <div className="relative max-w-lg rounded-lg border border-slate-700 bg-slate-900 p-6 pt-8 shadow-2xl">
+            <button
+              onClick={() => setShowHelp(false)}
+              title="关闭"
+              className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            >
+              ✕
+            </button>
+            <div className="space-y-3 text-sm leading-relaxed text-slate-200">
+              <p>欢迎使用判题工作台，当前模式为加点示范模式，您需要演示当前加点阶段做出的操作。</p>
+              <p>棋盘中，黄色表示据点，绿色表示平原，灰色表示山脉，蓝色表示海洋。</p>
+              <p>
+                如果你完成了演示，点击“提交走法”，如果你走错了，可以点击“悔棋”，如果你不想做这道题，或者认为题目难以回答，可以点“下一题”，如果你认为当前局面没有演示的价值（大劣势），可以点“投降”。
+              </p>
+            </div>
+          </div>
         </div>
       )}
     </div>

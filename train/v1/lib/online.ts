@@ -6,6 +6,9 @@ import { mctsDecide } from './mcts.js';
 import { SEED_TE_WEIGHTS } from './eval.js';
 import type { TeWeights } from './eval.js';
 
+// v3 价值蒸馏用：E_te 打分入口（re-export，不改语义）
+export { evalTe } from './eval.js';
+
 let currentWeights: TeWeights = { mid: [...SEED_TE_WEIGHTS.mid], late: [...SEED_TE_WEIGHTS.late] };
 
 /** 注入训练权重（bot 启动时从权重文件加载；缺省 = 种子权重） */

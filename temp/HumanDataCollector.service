@@ -1,0 +1,14 @@
+[Unit]
+Description=HumanDataCollector - v3 human addpoint annotation workbench (vite dev, port 5178)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/human
+ExecStart=/usr/bin/npm run dev -- --port 5178 --strictPort
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=development
+
+[Install]
+WantedBy=multi-user.target

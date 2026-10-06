@@ -41,7 +41,7 @@ npm run dev          # http://localhost:5181
 | `/api/addpoint/count` | GET | 计数：`{ labeled, unlabeled }` |
 | `/api/addpoint/pick` | GET | 从 unlabeled 随机抽一题 + 计数（不移动文件） |
 | `/api/addpoint/submit` | POST | 回填 `endPosition` + `addpointPlan` → 写入 labeled、从 unlabeled 移除 |
-| `/api/addpoint/reject` | POST | 拒绝作答：题目从 unlabeled 移入 trash |
+| `/api/addpoint/reject` | POST | 投降：题目从 unlabeled 移入 trash |
 
 ## 5. 标注流程（加点示范）
 

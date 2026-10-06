@@ -20,7 +20,15 @@
     "export-py": "python v2/python/export.py",
     "typecheck": "tsc --noEmit",
     "typecheck:v2": "tsc --noEmit -p v2/tsconfig.json",
-    "train:v2": "tsx v2/scripts/train-v2.ts"
+    "typecheck:v3": "tsc --noEmit -p v3/tsconfig.json",
+    "train:v2": "tsx v2/scripts/train-v2.ts",
+    "test:v3": "vitest run --config v3/vitest.config.ts",
+    "pretrain:v3": "tsx v3/scripts/pretrain-v3.ts",
+    "extract-v1-actions": "tsx v3/scripts/extract-v1-actions.ts",
+    "extract-v1-values": "tsx v3/scripts/extract-v1-values.ts",
+    "annotations-to-samples": "tsx v3/scripts/annotations-to-samples.ts",
+    "train-py:v3": "python v3/python/train.py",
+    "export-py:v3": "python v3/python/export.py"
   },
   "dependencies": {
     "@dl/shared": "*",
