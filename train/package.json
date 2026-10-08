@@ -7,6 +7,10 @@
   "types": "v1/lib/online.ts",
   "scripts": {
     "gen-maps": "tsx v1/scripts/gen-maps.ts",
+    "gen-sym-map": "tsx mapgen-sym/scripts/gen-sym-map.ts",
+    "gen-sym-pool": "tsx mapgen-sym/scripts/gen-sym-pool.ts",
+    "typecheck:sym": "tsc --noEmit -p mapgen-sym/tsconfig.json",
+    "test:sym": "vitest run --config mapgen-sym/vitest.config.ts",
     "smoke": "tsx v1/scripts/smoke.ts",
     "dryrun": "tsx v1/scripts/dryrun.ts",
     "profile": "tsx v1/scripts/profile.ts",
@@ -28,7 +32,15 @@
     "extract-v1-values": "tsx v3/scripts/extract-v1-values.ts",
     "annotations-to-samples": "tsx v3/scripts/annotations-to-samples.ts",
     "train-py:v3": "python v3/python/train.py",
-    "export-py:v3": "python v3/python/export.py"
+    "export-py:v3": "python v3/python/export.py",
+    "typecheck:ppo": "tsc --noEmit -p il-ppo/tsconfig.json",
+    "il-extract:ppo": "tsx il-ppo/scripts/il-extract.ts",
+    "il-check:ppo": "tsx il-ppo/scripts/il-check.ts",
+    "il-smoke:ppo": "tsx il-ppo/scripts/smoke.ts",
+    "train-py:ppo": "python il-ppo/python/train_il.py",
+    "export-py:ppo": "python il-ppo/python/export.py",
+    "ppo-rollout:ppo": "tsx il-ppo/scripts/ppo-rollout.ts",
+    "ppo-train:ppo": "python il-ppo/python/ppo.py"
   },
   "dependencies": {
     "@dl/shared": "*",
