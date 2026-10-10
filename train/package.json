@@ -16,6 +16,7 @@
     "profile": "tsx v1/scripts/profile.ts",
     "train": "tsx v1/scripts/train.ts",
     "eval": "tsx v1/scripts/eval.ts",
+    "gen-pool-selfplay": "tsx v1/scripts/gen-pool-selfplay.ts",
     "test": "vitest run --config vitest.config.ts",
     "test:v2": "vitest run --config v2/vitest.config.ts",
     "random-games": "tsx v2/scripts/random-games.ts",

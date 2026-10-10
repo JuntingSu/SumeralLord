@@ -8,6 +8,7 @@ import type { BoardGeometry, GameState, PlayerIntent } from '@dl/shared';
 import {
   neighborsOf,
   isFullBreak,
+  isHalf,
   isStrongholdTerrain,
   TERRAIN,
   TERRAIN_PROPS,
@@ -32,8 +33,10 @@ import {
   PREV_DIM,
   CAND_CAP,
   CAND_DIM,
+  DIR_COUNT,
   EVENT_KINDS,
   AMOUNT_BINS,
+  AMOUNT_BIN_COUNT,
   normStrength,
   normTile,
   normDist,
@@ -47,9 +50,11 @@ import {
 } from './format.js';
 
 export interface Candidate {
-  kind: 'MOVE' | 'ATTACK' | 'ADD_POINT';
+  kind: 'MOVE' | 'ATTACK' | 'ADD_POINT' | 'SWITCH';
   from: number;
   to: number; // 加点阶段 = coordinate
+  /** 加点组合候选的档位索引（0-5，对应 AMOUNT_BINS）；非加点候选无意义 */
+  amountBin: number;
 }
 
 /** 观测结果（已量化 uint8 / int16 meta） */
@@ -75,10 +80,83 @@ export interface TensorizerInput {
   events: GameEvent[];
   /** 前动作（锚势力上一个意图；null = 无） */
   prevIntent: PlayerIntent | null;
-  /** 候选动作（已按标签优先排序、截断到 CAND_CAP） */
+  /** 候选动作（已按标签优先排序、截断到 CAND_CAP；双池：ACTION=(from,to)+SWITCH，ADD_POINT=(坐标,档位)+SWITCH） */
   candidates: Candidate[];
   /** 本回合锚势力已执行意图数 */
   turnIntents: number;
+  /** 位置价值缓存（每 tile 敌兵距/敌据点距/开放性；调用方可跨帧缓存，缺省内部现算） */
+  positionValue?: PositionValue;
+  /** 打击力缓存（每 tile：Σ 我方有移动力兵 max(0, str−dist)；缺省内部现算） */
+  strike?: Int16Array;
+}
+
+/** 每 tile 位置价值（P 池特征）：敌兵距 / 敌据点距（结构距离，不可达 99）/ 开放性布尔 */
+export interface PositionValue {
+  enemyDist: Int16Array;
+  enemyStrongDist: Int16Array;
+  openable: Uint8Array;
+}
+
+/** 预计算每 tile 位置价值（敌兵集合签名不变时可跨帧缓存） */
+export function buildPositionValue(state: GameState, geo: BoardGeometry, structure: StructureInfo, seat: number): PositionValue {
+  const n = state.tiles.length;
+  const enemyDist = new Int16Array(n).fill(99);
+  const enemyStrongDist = new Int16Array(n).fill(99);
+  const openable = new Uint8Array(n);
+  const enemies: number[] = [];
+  const enemyStrongs: number[] = [];
+  for (let j = 0; j < n; j++) {
+    const sj = state.tiles[j].soldier;
+    const isStrong = isStrongholdTerrain(state.tiles[j].terrain);
+    if (sj && sj.owner !== seat && !isNeutralOwner(sj.owner)) enemies.push(j);
+    if (isStrong && (!sj || sj.owner !== seat)) enemyStrongs.push(j);
+  }
+  for (let t = 0; t < n; t++) {
+    const row = structure.dist[t];
+    if (!row) continue;
+    for (const j of enemies) {
+      const d = row[j];
+      if (d >= 0 && d < enemyDist[t]) enemyDist[t] = d;
+    }
+    for (const j of enemyStrongs) {
+      const d = row[j];
+      if (d >= 0 && d < enemyStrongDist[t]) enemyStrongDist[t] = d;
+    }
+    // 开放性：存在"非友兵且地形非全断/半断"的邻格（敌兵可攻/空地可进/空据点可占）
+    for (const nb of neighborsOf(t, geo)) {
+      const s = state.tiles[nb].soldier;
+      if (isFullBreak(state.tiles[nb].terrain) || isHalf(state.tiles[nb].terrain)) continue;
+      if (!s || s.owner !== seat) {
+        openable[t] = 1;
+        break;
+      }
+    }
+  }
+  return { enemyDist, enemyStrongDist, openable };
+}
+
+/** 预计算每 tile 打击力：Σ_{我方有移动力兵 i} max(0, strength_i − 结构距离(i, t))（我方兵签名变化时重算） */
+export function buildStrike(state: GameState, structure: StructureInfo, seat: number): Int16Array {
+  const n = state.tiles.length;
+  const strike = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = state.tiles[i].soldier;
+    if (!s || s.owner !== seat || !s.hasMovement) continue;
+    if (s.isLinked && s.strength === 1) continue; // 连兵 1 无移动力
+    const row = structure.dist[i];
+    if (!row) continue;
+    for (let t = 0; t < n; t++) {
+      const d = row[t];
+      if (d >= 0) strike[t] += Math.max(0, s.strength - d);
+    }
+  }
+  return strike;
+}
+
+/** 六方向索引：to 在 from 的邻格表中的位置（0-5）；非邻格返回 -1 */
+export function directionOf(from: number, to: number, geo: BoardGeometry): number {
+  const nbs = neighborsOf(from, geo);
+  return nbs.indexOf(to);
 }
 
 // ---------- 移动力 BFS ----------
@@ -151,51 +229,74 @@ export function moveRange(
   return [...reach];
 }
 
-// ---------- 候选枚举 ----------
+// ---------- 候选枚举（v3 双池） ----------
 
-/** 行动阶段候选 = 引擎 listAiActions；加点阶段候选 = 己方连兵列表 */
-export function enumCandidates(state: GameState, geo: BoardGeometry): Candidate[] {
+/** SWITCH 槽（两池末尾追加，kind='SWITCH'，from/to/amountBin 置 0，特征其余字段全零） */
+function switchSlot(): Candidate {
+  return { kind: 'SWITCH', from: 0, to: 0, amountBin: 0 };
+}
+
+/**
+ * 按当前阶段枚举候选：
+ *  - ACTION：listAiActions 的 (from,to)（MOVE/ATTACK 不区分，kind 由目标地块决定）+ SWITCH 槽
+ *  - ADD_POINT：(己方连兵坐标 × 全部档位) 组合 + SWITCH 槽
+ * usedBins：每兵已用档位（from → 档位索引数组）；**提取与推理双侧均排除已用组合**（每兵每档至多一次），
+ * 保持训练/推理一致（不设"已用标记"特征维）。
+ */
+export function enumCandidates(
+  state: GameState,
+  geo: BoardGeometry,
+  usedBins?: Map<number, number[]>,
+): Candidate[] {
   if (state.phase === 'ACTION') {
-    return listAiActions(state, state.currentSeat).map((a) => ({ kind: a.kind, from: a.from, to: a.to }));
+    const out: Candidate[] = listAiActions(state, state.currentSeat).map((a) => ({
+      kind: a.kind,
+      from: a.from,
+      to: a.to,
+      amountBin: 0,
+    }));
+    out.push(switchSlot());
+    return out;
   }
   if (state.phase === 'ADD_POINT') {
     const out: Candidate[] = [];
     for (let i = 0; i < state.tiles.length; i++) {
       const s = state.tiles[i].soldier;
-      if (s && s.owner === state.currentSeat && s.isLinked) out.push({ kind: 'ADD_POINT', from: i, to: i });
+      if (s && s.owner === state.currentSeat && s.isLinked) {
+        const used = usedBins?.get(i);
+        for (let b = 0; b < AMOUNT_BIN_COUNT; b++) {
+          if (used?.includes(b)) continue; // 已用档位排除
+          out.push({ kind: 'ADD_POINT', from: i, to: i, amountBin: b });
+        }
+      }
     }
+    out.push(switchSlot());
     return out;
   }
   return [];
 }
 
-/** 标签动作 → 候选索引；容忍 MOVE/ATTACK 转换（§8.1.1 第 5 条：目标有敌兵 MOVE 转进攻） */
+/** 标签动作 → 候选索引；MOVE/ATTACK 容忍互转（§8.1.1：目标有敌兵 MOVE 转进攻）；ADD_POINT 按 (坐标, 档位) 匹配 */
 export function matchCandidate(cands: Candidate[], intent: PlayerIntent): number {
   if (intent.intentType === 'MOVE' || intent.intentType === 'ATTACK') {
-    // 精确匹配（kind 一致）
     const exact = cands.findIndex((c) => c.kind === intent.intentType && c.from === intent.from && c.to === intent.to);
     if (exact >= 0) return exact;
-    // 模糊匹配：容忍 MOVE→ATTACK（目标有敌兵被 reducer 转进攻）
     return cands.findIndex((c) => c.from === intent.from && c.to === intent.to);
   }
   if (intent.intentType === 'ADD_POINT') {
-    return cands.findIndex((c) => c.kind === 'ADD_POINT' && c.from === intent.coordinate);
+    const bin = amountToBin(intent.amount);
+    if (bin < 0) return -1;
+    return cands.findIndex((c) => c.kind === 'ADD_POINT' && c.from === intent.coordinate && c.amountBin === bin);
   }
   return -1;
 }
 
-/** amount → bin 索引（{1,2,3,4,5,10,20,全部}）；剩余点数 ≤ amount 视为"全部" */
-export function amountToBin(amount: number, pointsLeft: number): number {
-  if (amount >= pointsLeft) return AMOUNT_BINS.length - 1; // 全部
-  let bin = 0;
-  for (let i = 0; i < AMOUNT_BINS.length - 1; i++) {
-    if (amount === AMOUNT_BINS[i]) return i;
-    if (amount > AMOUNT_BINS[i]) bin = i + 1;
-  }
-  return bin;
+/** 具体点数 → 档位索引（精确匹配：点数必须恰为某档位值；否则 -1）。v1 数据经二进制分解后 amount 必为档位值 */
+export function amountToBin(amount: number): number {
+  return AMOUNT_BINS.indexOf(amount as (typeof AMOUNT_BINS)[number]);
 }
 
-/** 标签优先排序：标签动作置前（IL 候选容量开大 + 标签优先，文档 §6） */
+/** 标签优先排序：标签动作置前（IL 候选容量 + 标签优先，文档 §6） */
 export function sortCandidatesLabelFirst(cands: Candidate[], intent: PlayerIntent): Candidate[] {
   const idx = matchCandidate(cands, intent);
   if (idx <= 0) return cands;
@@ -232,6 +333,9 @@ export function tensorize(input: TensorizerInput): { obs: QuantizedObs; overflow
   const nTiles = state.tiles.length;
   const me = state.forces.find((f) => f.seat === seat);
   const columns = state.columns;
+  // 位置价值 / 打击力：调用方可跨帧缓存传入；缺省内部现算
+  const pv = input.positionValue ?? buildPositionValue(state, geo, structure, seat);
+  const strike = input.strike ?? buildStrike(state, structure, seat);
 
   const scalar = new Uint8Array(SCALAR_DIM);
   const force = new Uint8Array(FORCE_CAP * FORCE_DIM);
@@ -498,24 +602,52 @@ export function tensorize(input: TensorizerInput): { obs: QuantizedObs; overflow
     if ('amount' in prevIntent) prev[8] = q(normPoints(prevIntent.amount));
   }
 
-  // ---- 候选动作（容量 CAND_CAP） ----
+  // ---- 候选动作（v3 双池，统一 CAND_DIM=23；布局按池不同，多余维恒 0） ----
+  // A 池（ACTION）：[0]kind [1]from [2..7]direction6 [8]from兵 [9]to兵 [10]dist [11]to据点 [12]to地形
+  //   [13]from断 [14]to反击 [15]点数 [16]turn [17]打击力 [18]有效 [19]SWITCH标记 [20..22]零
+  // P 池（ADD_POINT）：[0]kind [1]坐标 [2..7]档位6 [8]兵力 [9]地形 [10]敌兵距 [11]敌据点距
+  //   [12]开放性 [13]点数 [14]turn [15]有效 [16]SWITCH标记 [17..22]零
+  const isAction = state.phase === 'ACTION';
   for (let ci = 0; ci < Math.min(candidates.length, CAND_CAP); ci++) {
     const c = candidates[ci];
     const base = ci * CAND_DIM;
-    cand[base] = q(c.kind === 'MOVE' ? 0 : c.kind === 'ATTACK' ? 0.5 : 1);
-    cand[base + 1] = q(normTile(c.from));
-    cand[base + 2] = q(normTile(c.to));
-    const fromS = state.tiles[c.from].soldier;
-    const toS = c.kind === 'ADD_POINT' ? state.tiles[c.to].soldier : state.tiles[c.to].soldier;
-    cand[base + 3] = q(normStrength(fromS?.strength ?? 0));
-    cand[base + 4] = q(normStrength(toS?.strength ?? 0));
-    cand[base + 5] = q(normDist(structure.dist[c.from]?.[c.to] ?? 0));
-    cand[base + 6] = q(isStrongholdTerrain(state.tiles[c.to].terrain) ? 1 : 0);
-    cand[base + 7] = q(normTerrain(state.tiles[c.to].terrain));
-    cand[base + 8] = q(fromS && !fromS.isLinked ? 1 : 0);
-    cand[base + 9] = q(toS && toS.counter > 0 ? 1 : 0);
-    cand[base + 10] = q(normPoints(me?.points ?? 0));
-    cand[base + 11] = 255; // 有效标记（Python 端掩码用）
+    if (c.kind === 'SWITCH') {
+      cand[base + (isAction ? 18 : 15)] = 255; // 有效
+      cand[base + (isAction ? 19 : 16)] = 255; // SWITCH 标记
+      continue;
+    }
+    if (isAction) {
+      cand[base] = q(c.kind === 'MOVE' ? 0 : 0.5); // ATTACK
+      cand[base + 1] = q(normTile(c.from));
+      const dir = directionOf(c.from, c.to, geo);
+      for (let d = 0; d < DIR_COUNT; d++) cand[base + 2 + d] = q(dir === d ? 1 : 0);
+      const fromS = state.tiles[c.from].soldier;
+      const toS = state.tiles[c.to].soldier;
+      cand[base + 8] = q(normStrength(fromS?.strength ?? 0));
+      cand[base + 9] = q(normStrength(toS?.strength ?? 0));
+      cand[base + 10] = q(normDist(structure.dist[c.from]?.[c.to] ?? 0));
+      cand[base + 11] = q(isStrongholdTerrain(state.tiles[c.to].terrain) ? 1 : 0);
+      cand[base + 12] = q(normTerrain(state.tiles[c.to].terrain));
+      cand[base + 13] = q(fromS && !fromS.isLinked ? 1 : 0);
+      cand[base + 14] = q(toS && toS.counter > 0 ? 1 : 0);
+      cand[base + 15] = q(normPoints(me?.points ?? 0));
+      cand[base + 16] = q(normTurn(state.turn));
+      cand[base + 17] = q(normCount(strike[c.to] ?? 0)); // 目标打击力
+      cand[base + 18] = 255; // 有效
+    } else {
+      cand[base] = q(1); // ADD_POINT
+      cand[base + 1] = q(normTile(c.from));
+      for (let b = 0; b < AMOUNT_BIN_COUNT; b++) cand[base + 2 + b] = q(c.amountBin === b ? 1 : 0);
+      const ps = state.tiles[c.from].soldier;
+      cand[base + 8] = q(normStrength(ps?.strength ?? 0));
+      cand[base + 9] = q(normTerrain(state.tiles[c.from].terrain));
+      cand[base + 10] = q(normDist(pv.enemyDist[c.from])); // 敌兵距
+      cand[base + 11] = q(normDist(pv.enemyStrongDist[c.from])); // 敌据点距
+      cand[base + 12] = q(pv.openable[c.from] ? 1 : 0); // 开放性（进攻转化能力）
+      cand[base + 13] = q(normPoints(me?.points ?? 0));
+      cand[base + 14] = q(normTurn(state.turn));
+      cand[base + 15] = 255; // 有效
+    }
   }
 
   return {

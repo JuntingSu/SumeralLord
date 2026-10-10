@@ -62,6 +62,10 @@ export interface GameResult {
 
 export interface DriveOptions extends Pick<MctsOptions, 'simulations' | 'turnPlan'> {
   weights: TeWeights;
+  /** 按座位指定权重（对手池混战用）：提供时覆盖 weights（座 1/2 各取各的） */
+  seatWeights?: Record<number, TeWeights>;
+  /** 对局 id（缺省随机；对手池生成用确定性 id 便于溯源/续跑） */
+  gameId?: string;
   /** 根决策模式：sample（自对弈，缺省）/ argmax（基准与验收） */
   mode?: 'argmax' | 'sample';
   temperature?: number;
@@ -79,7 +83,7 @@ function forceLogEntry(state: GameState, seat: number): { seat: number; playerId
 
 /** 跑一局自对弈（双方同权重同引擎；根决策默认温度采样） */
 export function playSelfPlayGame(map: MapFullData, opts: DriveOptions): GameResult {
-  const gameId = 't' + Math.random().toString(36).slice(2, 10);
+  const gameId = opts.gameId ?? 't' + Math.random().toString(36).slice(2, 10);
   const seatAssignments = [
     { seat: 1, playerId: TRAIN_PLAYER_IDS[1], isAI: false },
     { seat: 2, playerId: TRAIN_PLAYER_IDS[2], isAI: false },
@@ -131,7 +135,7 @@ export function playSelfPlayGame(map: MapFullData, opts: DriveOptions): GameResu
     const seat = state.currentSeat;
     const turnStart = state;
     // 决策（回合级 MCTS，自对弈温度采样）
-    const decision = mctsDecide(state, seat, opts.weights, {
+    const decision = mctsDecide(state, seat, opts.seatWeights?.[seat] ?? opts.weights, {
       simulations: opts.simulations,
       mode: opts.mode ?? 'sample',
       temperature: opts.temperature ?? 1,

@@ -29,10 +29,10 @@ from model import (
     CAND_DIM,
 )
 
-META_DIM = 8
+META_DIM = 6  # v3：gate/amount_bin 删除（双候选池），CAND_IDX/VALID/SEG_BOUNDARY/PHASE/SEAT/GAE_CUT
 HEADER_BYTES = 64
 MAGIC = b'V4ILCACHE'
-VERSION = 2  # v2：NET_FEATURES 101→133 + META_DIM 7→8（2026-10-08）
+VERSION = 3  # v3：双候选池 CAND_DIM 12→23 + META_DIM 8→6（2026-10-09）
 
 BYTES_PER_RECORD = (
     SCALAR_DIM
@@ -54,10 +54,8 @@ class Segment:
     spatial: np.ndarray     # (T,18,15,17)
     events: np.ndarray      # (T,16,22)
     prev: np.ndarray        # (T,12)
-    cand: np.ndarray        # (T,128,12)
-    gate: np.ndarray        # (T,) int16
+    cand: np.ndarray        # (T,128,23)
     cand_idx: np.ndarray    # (T,)
-    amount_bin: np.ndarray  # (T,)
     valid: np.ndarray       # (T,) 1=标签在候选集
     phase: np.ndarray       # (T,) 0=ACTION 1=ADD_POINT
     seat: np.ndarray        # (T,)
@@ -110,8 +108,7 @@ def feats_to_segment(feats: np.ndarray, meta: np.ndarray) -> Segment:
     cand = feats[p : p + CAND_CAP * CAND_DIM].reshape(1, CAND_CAP, CAND_DIM)
     return Segment(
         scalar=scalar, force=force, net=net, spatial=spatial, events=events, prev=prev, cand=cand,
-        gate=meta[0:1], cand_idx=meta[1:2], amount_bin=meta[2:3], valid=meta[3:4],
-        phase=meta[5:6], seat=meta[6:7], gae_cut=meta[7:8],
+        cand_idx=meta[0:1], valid=meta[1:2], phase=meta[3:4], seat=meta[4:5], gae_cut=meta[5:6],
     )
 
 
@@ -138,7 +135,7 @@ def load_segments_file(cache_dir: str, fname: str) -> list[Segment]:
         else:
             for k in ('scalar', 'force', 'net', 'spatial', 'events', 'prev', 'cand'):
                 cur.__dict__[k] = np.concatenate([cur.__dict__[k], seg.__dict__[k]], axis=0)
-            for k in ('gate', 'cand_idx', 'amount_bin', 'valid', 'phase', 'seat', 'gae_cut'):
+            for k in ('cand_idx', 'valid', 'phase', 'seat', 'gae_cut'):
                 cur.__dict__[k] = np.concatenate([cur.__dict__[k], seg.__dict__[k]], axis=0)
     if cur is not None:
         segments.append(cur)
@@ -164,7 +161,7 @@ def load_segments(cache_dir: str, max_games: int = 0, seed: int = 0) -> list[Seg
 def is_val_segment(seg: Segment, val_ratio: float, seed: int) -> bool:
     """按段内容确定性 hash 划分验证集（跨 epoch 稳定；只用不含标签的字段——座次/相位/段长，
     避免标签信息泄漏进划分；val 集全量入内存，train 集流式）"""
-    h = (seed * 1000003 + int(seg.seat[0]) * 101 + int(seg.phase[0]) * 503 + seg.gate.shape[0] * 17) & 0x7FFFFFFF
+    h = (seed * 1000003 + int(seg.seat[0]) * 101 + int(seg.phase[0]) * 503 + seg.cand_idx.shape[0] * 17) & 0x7FFFFFFF
     return h % 100 < val_ratio * 100
 
 
@@ -186,7 +183,7 @@ def bucket_segments(segments: list[Segment]) -> dict[int, list[Segment]]:
     """按段长分桶（变长段按长度分桶 padding，文档 §6 PPO 同款策略）"""
     buckets: dict[int, list[Segment]] = {}
     for s in segments:
-        T = s.gate.shape[0]
+        T = s.cand_idx.shape[0]
         buckets.setdefault(T, []).append(s)
     return buckets
 
@@ -194,7 +191,7 @@ def bucket_segments(segments: list[Segment]) -> dict[int, list[Segment]]:
 def collate_bucket(bucket: list[Segment]) -> dict[str, torch.Tensor]:
     """同长段 → 张量批（B=段数, T=段长）"""
     B = len(bucket)
-    T = bucket[0].gate.shape[0]
+    T = bucket[0].cand_idx.shape[0]
     out: dict[str, torch.Tensor] = {}
     for k, shape in (
         ('scalar', (B, T, SCALAR_DIM)),
@@ -207,10 +204,8 @@ def collate_bucket(bucket: list[Segment]) -> dict[str, torch.Tensor]:
     ):
         arr = np.stack([s.__dict__[k] for s in bucket]).astype(np.float32) / 255.0
         out[k] = torch.from_numpy(arr)
-    out['gate'] = torch.from_numpy(np.stack([s.gate for s in bucket]).astype(np.int64))
-    out['cand_idx'] = torch.from_numpy(np.stack([s.cand_idx for s in bucket]).astype(np.int64))
-    out['amount_bin'] = torch.from_numpy(np.stack([s.amount_bin for s in bucket]).astype(np.int64))
-    out['valid'] = torch.from_numpy(np.stack([s.valid for s in bucket]).astype(np.bool_))
+        out['cand_idx'] = torch.from_numpy(np.stack([s.cand_idx for s in bucket]).astype(np.int64))
+        out['valid'] = torch.from_numpy(np.stack([s.valid for s in bucket]).astype(np.bool_))
     out['phase'] = torch.from_numpy(np.stack([s.phase for s in bucket]).astype(np.int64))
     return out
 

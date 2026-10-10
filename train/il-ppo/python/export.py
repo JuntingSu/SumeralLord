@@ -46,7 +46,7 @@ def main() -> None:
         (scalar, force, net, spatial, events, prev, cand),
         args.out,
         input_names=['scalar', 'force', 'net', 'spatial', 'events', 'prev', 'cand'],
-        output_names=['gate', 'cand_logits', 'amount', 'value'],
+        output_names=['cand_A', 'cand_P', 'value'],
         dynamic_axes={
             'scalar': {0: 'batch', 1: 'seq'},
             'force': {0: 'batch', 1: 'seq'},
@@ -55,9 +55,8 @@ def main() -> None:
             'events': {0: 'batch', 1: 'seq'},
             'prev': {0: 'batch', 1: 'seq'},
             'cand': {0: 'batch', 1: 'seq'},
-            'gate': {0: 'batch', 1: 'seq'},
-            'cand_logits': {0: 'batch', 1: 'seq'},
-            'amount': {0: 'batch', 1: 'seq'},
+            'cand_A': {0: 'batch', 1: 'seq'},
+            'cand_P': {0: 'batch', 1: 'seq'},
             'value': {0: 'batch', 1: 'seq'},
         },
         opset_version=17,
@@ -65,7 +64,7 @@ def main() -> None:
 
     sess = ort.InferenceSession(args.out, providers=['CPUExecutionProvider'])
     ort_out = sess.run(
-        ['gate', 'cand_logits', 'amount', 'value'],
+        ['cand_A', 'cand_P', 'value'],
         {
             'scalar': scalar.numpy().astype(np.float32),
             'force': force.numpy().astype(np.float32),
@@ -77,12 +76,11 @@ def main() -> None:
         },
     )
     with torch.no_grad():
-        g, c, a, v = model(scalar, force, net, spatial, events, prev, cand)
+        cA, cP, v = model(scalar, force, net, spatial, events, prev, cand)
     errs = [
-        ('gate', g.numpy(), ort_out[0]),
-        ('cand', c.numpy(), ort_out[1]),
-        ('amount', a.numpy(), ort_out[2]),
-        ('value', v.numpy(), ort_out[3]),
+        ('cand_A', cA.numpy(), ort_out[0]),
+        ('cand_P', cP.numpy(), ort_out[1]),
+        ('value', v.numpy(), ort_out[2]),
     ]
     ok = True
     for name, p, o in errs:

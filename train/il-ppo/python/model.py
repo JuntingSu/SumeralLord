@@ -1,19 +1,18 @@
-# model.py — il-ppo 网络：多编码器 + LSTM 核 + 分层自回归解码器（il-ppo 技术文档 §5）
+# model.py — il-ppo 网络：多编码器 + LSTM 核 + 双候选头（v3，2026-10-09 改进方案）
 #
 # 观测（段批 B×T）：
 #   scalar  (B,T,32)     全局标量
 #   force   (B,T,8,8)    势力 token（容量 8）
-#   net     (B,T,4,101)  连兵网络 token（容量 4，含割集/据点距离）
+#   net     (B,T,4,133)  连兵网络 token（容量 4，含割集/据点距离）
 #   spatial (B,T,18,15,17) 空间平面（CNN 编码）
 #   events  (B,T,16,22)  最近事件（tile 地址）
 #   prev    (B,T,12)     前动作
-#   cand    (B,T,128,12) 候选动作（指针选择）
+#   cand    (B,T,128,23) 候选动作（双池统一 23 维：A 池行动 20 有效 / P 池加点 18 有效）
 #
-# 输出：
-#   gate_logits   (B,T,2)   0=继续行动 1=切换阶段
-#   cand_logits   (B,T,128) 候选指针 logits
-#   amount_logits (B,T,8)   加点 bins {1,2,3,4,5,10,20,全部}
-#   value         (B,T)     （PPO 用，IL 不监督）
+# 输出（v3：gate/amount 头删除，双候选头按 phase 路由，一拍只用一头）：
+#   cand_logits_A (B,T,128)  行动池：MOVE/ATTACK (from,to) + SWITCH 槽
+#   cand_logits_P (B,T,128)  加点池：(坐标, 档位) 组合 + SWITCH 槽
+#   value         (B,T)      （PPO 用，IL 不监督）
 #
 # 超参（2026-10-07 共识）：token_dim 128、transformer 3 层 × 4 头、空间 48 通道、
 #   LSTM 256、解码器 256。
@@ -28,7 +27,7 @@ SCALAR_DIM = 32
 FORCE_CAP = 8
 FORCE_DIM = 8
 NET_CAP = 4
-NET_FEATURES = 133  # 基础 5 + 割集 16×4（坐标×3+残集）+ 据点距离 64（2026-10-08 修订）
+NET_FEATURES = 133
 SPATIAL_CHANNELS = 18
 SPATIAL_ROWS = 15
 SPATIAL_COLS = 17
@@ -36,8 +35,8 @@ EVENT_CAP = 16
 EVENT_DIM = 22
 PREV_DIM = 12
 CAND_CAP = 128
-CAND_DIM = 12
-AMOUNT_BIN_COUNT = 8
+CAND_DIM = 23
+AMOUNT_BIN_COUNT = 6
 
 
 class SpatialEncoder(nn.Module):
@@ -158,22 +157,23 @@ class NumeralLordNetILPPO(nn.Module):
             nn.LayerNorm(decoder_dim),
             nn.Dropout(dropout),
         )
-        self.gate_head = nn.Linear(decoder_dim, 2)
-        self.amount_head = nn.Linear(decoder_dim, AMOUNT_BIN_COUNT)
+        # 双候选头（v3）：A=行动池 / P=加点池，各自 query/proj（共享 decoder 输出）
+        self.cand_query_A = nn.Linear(decoder_dim, d_model)
+        self.cand_proj_A = nn.Linear(CAND_DIM, d_model)
+        self.cand_query_P = nn.Linear(decoder_dim, d_model)
+        self.cand_proj_P = nn.Linear(CAND_DIM, d_model)
         self.value_head = nn.Sequential(nn.Linear(decoder_dim, 32), nn.GELU(), nn.Linear(32, 1))
-        self.cand_query = nn.Linear(decoder_dim, d_model)
-        self.cand_proj = nn.Linear(CAND_DIM, d_model)
 
     def forward(
         self,
         scalar: torch.Tensor,   # (B,T,32)
         force: torch.Tensor,    # (B,T,8,8)
-        net: torch.Tensor,      # (B,T,4,101)
+        net: torch.Tensor,      # (B,T,4,133)
         spatial: torch.Tensor,  # (B,T,18,15,17)
         events: torch.Tensor,   # (B,T,16,22)
         prev: torch.Tensor,     # (B,T,12)
-        cand: torch.Tensor,     # (B,T,128,12)
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        cand: torch.Tensor,     # (B,T,128,23)
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         B, T = scalar.shape[:2]
         s = self.scalar_enc(scalar)
         t = self.token_enc(force, net)
@@ -183,13 +183,16 @@ class NumeralLordNetILPPO(nn.Module):
         fused = self.fuse(torch.cat([s, t, sp, ev, pv], dim=-1))  # (B,T,256)
         h, _ = self.lstm(fused)  # (B,T,256)
         d = self.decoder(h)
-        gate_logits = self.gate_head(d)
-        amount_logits = self.amount_head(d)
-        value = self.value_head(d).squeeze(-1)  # 原始标量，不钳制（2026-10-08 修订：去 tanh）
-        # 候选指针：query 与候选 token 点乘（无效候选槽 -inf）
-        q = self.cand_query(d)  # (B,T,128)
-        c = self.cand_proj(cand)  # (B,T,128,128)
-        cand_logits = (q.unsqueeze(2) * c).sum(-1)  # (B,T,128)
-        cand_mask = cand[..., 11:12] > 0.5  # (B,T,128,1)
-        cand_logits = cand_logits.masked_fill(~cand_mask.squeeze(-1), float('-inf'))
-        return gate_logits, cand_logits, amount_logits, value
+        value = self.value_head(d).squeeze(-1)  # 原始标量，不钳制
+        # 候选指针：query 与候选 token 点乘（无效候选槽 -inf）；A/P 两池各算
+        cand_A = self._cand_logits(d, self.cand_query_A, self.cand_proj_A, cand)
+        cand_P = self._cand_logits(d, self.cand_query_P, self.cand_proj_P, cand)
+        return cand_A, cand_P, value
+
+    def _cand_logits(self, d: torch.Tensor, query: nn.Linear, proj: nn.Linear, cand: torch.Tensor) -> torch.Tensor:
+        q = query(d)  # (B,T,128)
+        c = proj(cand)  # (B,T,128,128)
+        logits = (q.unsqueeze(2) * c).sum(-1)  # (B,T,128)
+        # 有效掩码：A 池（含其 SWITCH 槽）有效位 [18]、P 池（含其 SWITCH 槽）有效位 [15]
+        valid = (cand[..., 18:19] > 0.5) | (cand[..., 15:16] > 0.5)
+        return logits.masked_fill(~valid.squeeze(-1), float('-inf'))

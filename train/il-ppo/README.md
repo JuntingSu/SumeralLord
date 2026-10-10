@@ -137,3 +137,4 @@ rollout 每拍 `reward = β × 原始 shaping + 终局(±1000)`（β 由 `--beta
 - IL 提取为单线程（~5.7s/局，全量约 3-4 小时）；未来可 worker 并行。
 - onnxruntime 导出 LSTM 动态 T 轴会产生 shape 校验 warning（无害，前向一致性自检通过）。
 - 威胁/可达 BFS 每拍重算（O(兵数×可达集)）；PPO 阶段若嫌慢可缓存"无战斗变化"的帧。
+からくり卍ばーすと

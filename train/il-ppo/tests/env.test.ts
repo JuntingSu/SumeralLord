@@ -61,22 +61,60 @@ describe('il-ppo 环境', () => {
     expect(frames).toBeGreaterThan(500);
   });
 
-  it('候选匹配率 100%（标签优先排序后 index=0）', () => {
+  it('候选匹配率 100%（v3 口径：加点二进制分解后逐操作匹配）', () => {
     const env = ILPPOEnv.fromLogText(text)!;
     const pd = parseLogText(text)!;
     let matched = 0;
     let total = 0;
-    for (const item of pd.intents) {
-      if (env.state.phase === 'ACTION' || env.state.phase === 'ADD_POINT') {
+    // 加点阶段缓冲（与 il-extract 同口径：合并 → 二进制分解 → 排序）
+    let pendingAdd: Array<{ coordinate: number; amount: number }> = [];
+    const flush = (): void => {
+      if (pendingAdd.length === 0) return;
+      const byCoord = new Map<number, number>();
+      for (const p of pendingAdd) byCoord.set(p.coordinate, (byCoord.get(p.coordinate) ?? 0) + p.amount);
+      const ops: Array<{ coordinate: number; amount: number }> = [];
+      for (const [coord, tot] of byCoord) {
+        if (tot <= 0 || tot > 63) continue;
+        let rem = tot;
+        for (let i = 5; i >= 0; i--) {
+          const v = 1 << i;
+          if (rem >= v) {
+            ops.push({ coordinate: coord, amount: v });
+            rem -= v;
+          }
+        }
+      }
+      ops.sort((a, b) => a.coordinate - b.coordinate || a.amount - b.amount);
+      for (const op of ops) {
         const all = enumCandidates(env.state, env.geo);
+        total++;
+        const intent = { intentType: 'ADD_POINT' as const, coordinate: op.coordinate, amount: op.amount };
+        if (matchCandidate(all, intent) >= 0) matched++;
+        env.step(intent, env.state.currentSeat);
+      }
+      pendingAdd = [];
+    };
+    for (const item of pd.intents) {
+      const phase = env.state.phase;
+      if (phase === 'ADD_POINT' && item.intent.intentType === 'ADD_POINT' && item.intent.amount > 0) {
+        pendingAdd.push({ coordinate: item.intent.coordinate, amount: item.intent.amount });
+        continue;
+      }
+      if (phase === 'ADD_POINT') flush();
+      if (phase === 'ACTION' || phase === 'ADD_POINT') {
         if (item.intent.intentType !== 'SWITCH_PHASE') {
+          if (item.intent.intentType === 'ADD_POINT') {
+            pendingAdd.push({ coordinate: item.intent.coordinate, amount: item.intent.amount });
+            continue;
+          }
+          const all = enumCandidates(env.state, env.geo);
           total++;
-          const idx = matchCandidate(all, item.intent);
-          if (idx >= 0) matched++;
+          if (matchCandidate(all, item.intent) >= 0) matched++;
         }
       }
       env.step(item.intent, item.fromSeat);
     }
+    flush();
     expect(matched).toBe(total);
   });
 

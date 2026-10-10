@@ -101,3 +101,20 @@ export function loadTrainState(file: string): TrainState | null {
 export function saveTrainState(file: string, state: TrainState): void {
   safeWrite(file, JSON.stringify(state, null, 2));
 }
+
+/** 读取 [fromV, toV] 区间的权重版本（按版本升序；缺失版本跳过，全缺则报错）。
+ *  对手池混战生成用：一次载入 v45~v65 供按座位随机抽取。 */
+export function loadWeightRange(dir: string, fromV: number, toV: number): WeightRecord[] {
+  const out: WeightRecord[] = [];
+  for (let v = fromV; v <= toV; v++) {
+    const file = path.join(dir, `v${v}.json`);
+    if (!existsSync(file)) continue;
+    const rec = JSON.parse(readFileSync(file, 'utf8')) as WeightRecord;
+    if (!Array.isArray(rec.weights?.mid) || !Array.isArray(rec.weights?.late)) {
+      throw new Error(`权重文件格式异常（缺 weights.mid/late）：${file}`);
+    }
+    out.push({ ...rec, version: rec.version ?? v });
+  }
+  if (out.length === 0) throw new Error(`权重区间为空：${dir} 内未找到 v${fromV}~v${toV}`);
+  return out.sort((a, b) => a.version - b.version);
+}

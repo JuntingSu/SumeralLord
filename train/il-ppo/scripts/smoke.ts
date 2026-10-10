@@ -111,5 +111,5 @@ for (let i = 0; i < st.tiles.length; i++) {
   }
 }
 // amount bin 抽查
-console.log('amount bins:', [1, 2, 3, 4, 5, 6, 10, 15, 20, 25].map((a) => `${a}->${amountToBin(a, 30)}`).join(' '), '（30 点剩余）');
+console.log('amount bins:', [1, 2, 4, 8, 16, 32, 3, 7].map((a) => `${a}->${amountToBin(a)}`).join(' '));
 console.log('bins 数:', AMOUNT_BIN_COUNT);

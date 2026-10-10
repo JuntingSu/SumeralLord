@@ -1,0 +1,51 @@
+{
+  "model": "il-ppo/runs/smoke-v3/il-model.onnx",
+  "games": 2,
+  "finishedGames": 1,
+  "actAccuracy": 0.48484848484848486,
+  "addAccuracy": 0.12138728323699421,
+  "modelActionDist": {
+    "MOVE": 0.21893491124260356,
+    "ATTACK": 0.23668639053254437,
+    "ADD_POINT": 0.5029585798816568,
+    "SWITCH": 0.04142011834319527
+  },
+  "v1ActionDist": {
+    "MOVE": 0.2455621301775148,
+    "ATTACK": 0.15976331360946747,
+    "ADD_POINT": 0.5,
+    "SWITCH": 0.09467455621301775
+  },
+  "rawCounts": {
+    "model": {
+      "MOVE": 74,
+      "ATTACK": 80,
+      "ADD_POINT": 170,
+      "SWITCH": 14
+    },
+    "v1": {
+      "MOVE": 83,
+      "ATTACK": 54,
+      "ADD_POINT": 169,
+      "SWITCH": 32
+    }
+  },
+  "criteria": {
+    "act": {
+      "pass": true,
+      "value": 48.484848484848484,
+      "thresh": 45
+    },
+    "add": {
+      "pass": false,
+      "value": 12.138728323699421,
+      "thresh": 45
+    },
+    "finished": {
+      "pass": false,
+      "value": 50,
+      "thresh": 80
+    }
+  },
+  "overallPass": false
+}

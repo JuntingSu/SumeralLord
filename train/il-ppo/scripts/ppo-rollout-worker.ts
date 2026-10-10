@@ -32,11 +32,10 @@ import { enumCandidates } from '../env/tensorizer.js';
 import type { QuantizedObs } from '../env/tensorizer.js';
 import {
   CAND_CAP,
+  CAND_DIM,
   AMOUNT_BINS,
   META_DIM,
-  META_GATE,
   META_CAND_IDX,
-  META_AMOUNT_BIN,
   META_VALID,
   META_SEG_BOUNDARY,
   META_PHASE,
@@ -44,6 +43,7 @@ import {
   META_GAE_CUT,
   BYTES_PER_RECORD,
   encodeHeader,
+  IL_CACHE_VERSION,
 } from '../env/format.js';
 import { captureBefore, stepReward, terminalReward } from '../env/reward.js';
 import { writeGameJsonLog, type AppliedIntent } from '../env/jsonlog.js';
@@ -127,17 +127,21 @@ function softmaxSample(logits: Float32Array, validCount: number, temp: number, r
 
 interface Decision {
   intent: PlayerIntent;
-  gate: number;
   candIdx: number;
-  amountBin: number;
-  lg: number;
-  lc: number;
-  la: number;
+  lc: number; // 候选 logp（v3 单一候选头，按 phase 路由）
   value: number;
 }
 
-async function decide(sess: ort.InferenceSession, env: ILPPOEnv, temp: number, rng: () => number): Promise<Decision> {
-  const all = enumCandidates(env.state, env.geo);
+async function decide(
+  sess: ort.InferenceSession,
+  env: ILPPOEnv,
+  temp: number,
+  rng: () => number,
+  usedBins: Map<number, number[]>,
+): Promise<Decision> {
+  if (env.state.phase === 'ACTION') usedBins.clear(); // 加点阶段结束，重置已用档位
+  // 已用档位由枚举内部排除（每兵每档至多一次；提取/推理双侧一致）
+  const all = enumCandidates(env.state, env.geo, usedBins);
   const view = env.observe(all.slice(0, CAND_CAP));
   const out = await sess.run({
     scalar: new ort.Tensor('float32', Array.from(view.obs.scalar, (v) => v / 255), [1, 1, 32]),
@@ -146,48 +150,32 @@ async function decide(sess: ort.InferenceSession, env: ILPPOEnv, temp: number, r
     spatial: new ort.Tensor('float32', Array.from(view.obs.spatial, (v) => v / 255), [1, 1, 18, 15, 17]),
     events: new ort.Tensor('float32', Array.from(view.obs.events, (v) => v / 255), [1, 1, 16, 22]),
     prev: new ort.Tensor('float32', Array.from(view.obs.prev, (v) => v / 255), [1, 1, 12]),
-    cand: new ort.Tensor('float32', Array.from(view.obs.cand, (v) => v / 255), [1, 1, CAND_CAP, 12]),
+    cand: new ort.Tensor('float32', Array.from(view.obs.cand, (v) => v / 255), [1, 1, CAND_CAP, CAND_DIM]),
   });
-  const gateL = out['gate'].data as Float32Array;
-  const candL = out['cand_logits'].data as Float32Array;
-  const amountL = out['amount'].data as Float32Array;
+  const candL = (env.state.phase === 'ADD_POINT' ? out['cand_P'] : out['cand_A']).data as Float32Array;
   const value = (out['value'].data as Float32Array)[0];
 
-  const hasAction = view.candCount > 0;
-  const g = softmaxSample(gateL, 2, temp, rng);
-  // SWITCH 仅在无合法动作时强制（与 il-play 一致：gateSw=+Inf）
-  const gate = hasAction ? g.idx : 1;
-  const lg = hasAction ? g.logp : 0;
-
-  if (gate === 1) {
-    return { intent: { intentType: 'SWITCH_PHASE' }, gate: 1, candIdx: 0, amountBin: 0, lg, lc: 0, la: 0, value };
-  }
-  const c = softmaxSample(candL, view.candCount, temp, rng);
+  const c = softmaxSample(candL, Math.max(1, view.candCount), temp, rng);
   const cand = view.candidates[c.idx];
-  let amountBin = 0;
-  let la = 0;
+  if (!cand || cand.kind === 'SWITCH') {
+    return { intent: { intentType: 'SWITCH_PHASE' }, candIdx: c.idx, lc: c.logp, value };
+  }
   if (env.state.phase === 'ADD_POINT') {
-    const a = softmaxSample(amountL, AMOUNT_BINS.length, temp, rng);
-    amountBin = a.idx;
-    la = a.logp;
-    const points = env.state.forces.find((f) => f.seat === env.state.currentSeat)?.points ?? 0;
-    const binVal = AMOUNT_BINS[amountBin];
-    const amount = Math.min(binVal === -1 ? points : binVal, points);
     return {
-      intent: { intentType: 'ADD_POINT', coordinate: cand.from, amount },
-      gate: 0, candIdx: c.idx, amountBin, lg, lc: c.logp, la, value,
+      intent: { intentType: 'ADD_POINT', coordinate: cand.from, amount: AMOUNT_BINS[cand.amountBin] },
+      candIdx: c.idx, lc: c.logp, value,
     };
   }
   return {
     intent: cand.kind === 'MOVE' ? { intentType: 'MOVE', from: cand.from, to: cand.to } : { intentType: 'ATTACK', from: cand.from, to: cand.to },
-    gate: 0, candIdx: c.idx, amountBin: 0, lg, lc: c.logp, la, value,
+    candIdx: c.idx, lc: c.logp, value,
   };
 }
 
 interface RolloutRecord {
   obs: QuantizedObs;
   meta: Int16Array;
-  rl: Float32Array; // [lg, lc, la, reward, value, done]
+  rl: Float32Array; // v3 [lc, reward, value, done]
 }
 
 function writeGame(outDir: string, idx: number, records: RolloutRecord[]): void {
@@ -202,14 +190,14 @@ function writeGame(outDir: string, idx: number, records: RolloutRecord[]): void 
     }
     for (let m = 0; m < META_DIM; m++) featBuf.writeInt16LE(rec.meta[m], p + m * 2);
   });
-  const head = encodeHeader({ version: 2, recordBytes: BYTES_PER_RECORD, rows: 15, cols: 17, records: records.length });
+  const head = encodeHeader({ version: IL_CACHE_VERSION, recordBytes: BYTES_PER_RECORD, rows: 15, cols: 17, records: records.length });
   const tail = Buffer.alloc(4);
   tail.writeUInt32LE(records.length, 0);
   writeFileSync(path.join(outDir, `game-${String(idx).padStart(6, '0')}.feat`), Buffer.concat([head, featBuf, tail]));
 
-  const rlBuf = Buffer.alloc(records.length * 6 * 4);
+  const rlBuf = Buffer.alloc(records.length * 4 * 4);
   records.forEach((rec, i) => {
-    for (let k = 0; k < 6; k++) rlBuf.writeFloatLE(rec.rl[k], i * 24 + k * 4);
+    for (let k = 0; k < 4; k++) rlBuf.writeFloatLE(rec.rl[k], i * 16 + k * 4);
   });
   const rlHead = Buffer.alloc(16);
   rlHead.write('V4RLDATA', 0, 'utf8');
@@ -255,6 +243,7 @@ async function playOne(
   const lastIdxBySeat = new Map<number, number>();
   const oppSeat = modelSeat === 1 ? 2 : 1;
   const oppIsCur = !oppV1 && sessOpp === sessCur; // 同策略自对弈：两方拍都记录（logp 同策略）
+  const usedBins = new Map<number, number[]>(); // 当前加点阶段已用档位（每兵每档至多一次）
   let prevPhase: string | null = null;
   let stall = 0;
   let nextGaeCut = false; // 上一记录拍触发事件切口（原始 shaping 正项 > 30）→ 本记录拍标记
@@ -270,16 +259,21 @@ async function playOne(
     let d: Decision | null = null;
     let intent: PlayerIntent;
     if (isModel) {
-      d = await decide(sessCur, env, temp, rng);
+      d = await decide(sessCur, env, temp, rng, usedBins);
       intent = d.intent;
     } else if (oppV1) {
       if (v1Queue === null || v1Queue.length === 0) v1Queue = planMctsTurn(env.state, seat);
       intent = v1Queue.shift() ?? { intentType: 'SWITCH_PHASE' };
     } else {
-      d = await decide(sessOpp, env, temp, rng);
+      d = await decide(sessOpp, env, temp, rng, usedBins);
       intent = d.intent;
     }
     let chain = env.step(intent, seat);
+    if (chain.length > 0 && intent.intentType === 'ADD_POINT') {
+      const arr = usedBins.get(intent.coordinate) ?? [];
+      arr.push(AMOUNT_BINS.indexOf(intent.amount as (typeof AMOUNT_BINS)[number]));
+      usedBins.set(intent.coordinate, arr);
+    }
     let applied: PlayerIntent = intent;
     if (chain.length === 0) {
       // 被拒：防御性强制切换；仍拒则计卡死
@@ -302,9 +296,7 @@ async function playOne(
       prevPhase = phaseKey;
 
       const meta = new Int16Array(META_DIM);
-      meta[META_GATE] = d.gate;
       meta[META_CAND_IDX] = d.candIdx;
-      meta[META_AMOUNT_BIN] = d.amountBin;
       meta[META_VALID] = 1;
       meta[META_SEG_BOUNDARY] = segBoundary;
       meta[META_PHASE] = phaseKey === 'ADD_POINT' ? 1 : 0;
@@ -313,7 +305,7 @@ async function playOne(
       nextGaeCut = false;
 
       const view = env.observe();
-      records.push({ obs: view.obs, meta, rl: new Float32Array([d.lg, d.lc, d.la, beta * rw.reward, d.value, 0]) });
+      records.push({ obs: view.obs, meta, rl: new Float32Array([d.lc, beta * rw.reward, d.value, 0]) });
       lastIdxBySeat.set(seat, records.length - 1);
 
       // reward ledger（§5.1）+ 事件切口判定（§5.2：原始 shaping 正项总分 > 30，不含负项）
@@ -332,8 +324,8 @@ async function playOne(
   for (const seat of [modelSeat, oppSeat]) {
     const idx = lastIdxBySeat.get(seat);
     if (idx !== undefined) {
-      records[idx].rl[3] += terminalReward(env, seat);
-      records[idx].rl[5] = 1;
+      records[idx].rl[1] += terminalReward(env, seat);
+      records[idx].rl[3] = 1;
     }
   }
   return {

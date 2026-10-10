@@ -1,0 +1,17 @@
+{
+  "model": "il-ppo/runs/smoke-v3/il-model.onnx",
+  "opponent": "random",
+  "games": 2,
+  "finishedGames": 2,
+  "finishedRate": 1,
+  "halfRate": 1,
+  "wins": 2,
+  "ties": 0,
+  "avgSteps": 195.5,
+  "actionDist": {
+    "MOVE": 0.32805429864253394,
+    "ATTACK": 0.167420814479638,
+    "ADD_POINT": 0.4751131221719457,
+    "SWITCH": 0.029411764705882353
+  }
+}

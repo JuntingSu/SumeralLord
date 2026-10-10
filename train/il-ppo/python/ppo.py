@@ -6,7 +6,7 @@
 #     [--entropy 0.01] [--vf-coef 0.5] [--minibatch-beats 4096] [--beta 0.9] [--seed 0]
 #
 # 数据：rollout 目录每局 game-XXXXXX.feat（IL cache 格式 v2，meta = 采样动作 + 段边界 +
-#   GAE_CUT 事件切口标记）+ game-XXXXXX.rl（float32 N×6：gate_logp, cand_logp, amount_logp,
+#   GAE_CUT 事件切口标记）+ game-XXXXXX.rl（float32 N×4：cand_logp,
 #   reward(=β×shaping+终局，已在 rollout 侧施加), value, done）
 # 段（§5.2/§2.3）：LSTM 段 = 阶段边界切（min{阶段意图数,3}，短段保留不丢弃）；GAE 在
 #   阶段边界 ∪ 事件切口 ∪ 局末处 bootstrap（切口只切 GAE，LSTM 跨切口连续）
@@ -22,7 +22,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
-from model import NumeralLordNetILPPO, CAND_CAP, AMOUNT_BIN_COUNT, NET_FEATURES
+from model import NumeralLordNetILPPO, CAND_CAP, CAND_DIM, NET_FEATURES
 from data import (
     read_cache_file,
     feats_to_segment,
@@ -48,7 +48,7 @@ def get_args() -> argparse.Namespace:
 
 
 RL_MAGIC = b'V4RLDATA'
-RL_K = 6  # gate_logp, cand_logp, amount_logp, reward, value, done
+RL_K = 4  # v3 [cand_logp, reward, value, done]
 
 
 def read_rl_file(path: str) -> np.ndarray:
@@ -64,7 +64,7 @@ def read_rl_file(path: str) -> np.ndarray:
 
 class RLRecord:
     """一拍：Segment（T=1）+ rl 字段（logps/reward/value/done/adv/ret）+ 段/切口标记"""
-    __slots__ = ('seg', 'logp_g', 'logp_c', 'logp_a', 'reward', 'value', 'done', 'adv', 'ret', 'is_seg_start', 'is_gae_cut')
+    __slots__ = ('seg', 'logp_c', 'reward', 'value', 'done', 'adv', 'ret', 'is_seg_start', 'is_gae_cut')
 
 
 def load_game(feat_path: str, rl_path: str) -> list[list[RLRecord]]:
@@ -80,12 +80,12 @@ def load_game(feat_path: str, rl_path: str) -> list[list[RLRecord]]:
         seg = feats_to_segment(feats[i], meta[i])
         rec = RLRecord()
         rec.seg = seg
-        rec.logp_g, rec.logp_c, rec.logp_a, rec.reward, rec.value, rec.done = (float(v) for v in rl[i])
+        rec.logp_c, rec.reward, rec.value, rec.done = (float(v) for v in rl[i])
         rec.adv = 0.0
         rec.ret = 0.0
-        rec.is_seg_start = bool(meta[i, 4] == 1)
-        rec.is_gae_cut = bool(meta[i, 7] == 1)
-        if meta[i, 4] == 1 and cur:
+        rec.is_seg_start = bool(meta[i, 2] == 1)
+        rec.is_gae_cut = bool(meta[i, 5] == 1)
+        if meta[i, 2] == 1 and cur:
             segments.append(cur)
             cur = []
         cur.append(rec)
@@ -126,7 +126,7 @@ def compute_gae(game_segments: list[list[RLRecord]], gamma: float, lam: float) -
 def collate_segments(bucket: list[list[RLRecord]]) -> dict[str, torch.Tensor]:
     """同长段 → 批张量（含动作/logp/adv/ret）"""
     B = len(bucket)
-    T = bucket[0][0].seg.gate.shape[0]
+    T = bucket[0][0].seg.cand_idx.shape[0]
     out: dict[str, torch.Tensor] = {}
     for k, shape in (
         ('scalar', (B, T, 32)),
@@ -135,7 +135,7 @@ def collate_segments(bucket: list[list[RLRecord]]) -> dict[str, torch.Tensor]:
         ('spatial', (B, T, 18, 15, 17)),
         ('events', (B, T, 16, 22)),
         ('prev', (B, T, 12)),
-        ('cand', (B, T, CAND_CAP, 12)),
+        ('cand', (B, T, CAND_CAP, CAND_DIM)),
     ):
         arr = np.stack([[rec.seg.__dict__[k][0] for rec in seg] for seg in bucket]).astype(np.float32) / 255.0
         out[k] = torch.from_numpy(arr)
@@ -143,65 +143,48 @@ def collate_segments(bucket: list[list[RLRecord]]) -> dict[str, torch.Tensor]:
         return torch.from_numpy(
             np.stack([[getattr(rec.seg, name)[0] for rec in seg] for seg in bucket]).astype(dtype)
         )
-    out['gate'] = col('gate', np.int64)
     out['cand_idx'] = col('cand_idx', np.int64)
-    out['amount_bin'] = col('amount_bin', np.int64)
     out['valid'] = col('valid', np.bool_)
     out['phase'] = col('phase', np.int64)
     def rcol(name):
         return torch.from_numpy(
             np.stack([[getattr(rec, name) for rec in seg] for seg in bucket]).astype(np.float32)
         )
-    out['logp_g'] = rcol('logp_g')
     out['logp_c'] = rcol('logp_c')
-    out['logp_a'] = rcol('logp_a')
     out['adv'] = rcol('adv')
     out['ret'] = rcol('ret')
     return out
 
 
 def ppo_losses(model: nn.Module, batch: dict[str, torch.Tensor], clip: float, entropy_coef: float, vf_coef: float, device: torch.device) -> dict:
-    gate_logits, cand_logits, amount_logits, value = model(
+    """v3：单一候选头按 phase 路由，policy logp = 候选头 logp（无 gate/amount）。"""
+    cand_A, cand_P, value = model(
         batch['scalar'].to(device), batch['force'].to(device), batch['net'].to(device),
         batch['spatial'].to(device), batch['events'].to(device), batch['prev'].to(device),
         batch['cand'].to(device),
     )
-    B, T = batch['gate'].shape
     valid = batch['valid'].reshape(-1).bool()
-    gate = batch['gate'].reshape(-1)
-    phase = batch['phase'].reshape(-1)
+    cand_idx = batch['cand_idx'].reshape(-1).to(device)
+    phase = batch['phase'].reshape(-1).to(device)
 
     # 候选 logits 含 ±Inf 掩码槽，CE/熵前替换为有限大负值（避免 NaN）
-    cand_all = torch.where(
-        torch.isfinite(cand_logits.reshape(-1, CAND_CAP)),
-        cand_logits.reshape(-1, CAND_CAP),
-        torch.full_like(cand_logits.reshape(-1, CAND_CAP), -1e9),
-    )
+    def masked(logits: torch.Tensor) -> torch.Tensor:
+        flat = logits.reshape(-1, CAND_CAP)
+        return torch.where(torch.isfinite(flat), flat, torch.full_like(flat, -1e9))
 
-    # 策略头 logp（记录动作；子集头只对有效拍计算，散射回全长）
-    new_lg = -F.cross_entropy(gate_logits.reshape(-1, 2), gate, reduction='none')
-    new_lc = torch.zeros_like(new_lg)
-    v_act = valid & (gate == 0)
-    if bool(v_act.any()):
-        new_lc[v_act] = -F.cross_entropy(
-            cand_all[v_act],
-            batch['cand_idx'].reshape(-1)[v_act],
-            reduction='none',
-        )
-    new_la = torch.zeros_like(new_lg)
-    ap = (phase == 1) & v_act
-    if bool(ap.any()):
-        new_la[ap] = -F.cross_entropy(
-            amount_logits.reshape(-1, AMOUNT_BIN_COUNT)[ap],
-            batch['amount_bin'].reshape(-1)[ap],
-            reduction='none',
-        )
-    old_lg = batch['logp_g'].reshape(-1).to(device)
+    candA_all = masked(cand_A)
+    candP_all = masked(cand_P)
+    act = valid & (phase == 0)
+    add = valid & (phase == 1)
+
+    # 策略 logp（按 phase 选头）
+    new_lc = torch.zeros(cand_idx.shape[0], device=device)
+    if bool(act.any()):
+        new_lc[act] = -F.cross_entropy(candA_all[act], cand_idx[act], reduction='none')
+    if bool(add.any()):
+        new_lc[add] = -F.cross_entropy(candP_all[add], cand_idx[add], reduction='none')
     old_lc = batch['logp_c'].reshape(-1).to(device)
-    old_la = batch['logp_a'].reshape(-1).to(device)
-    logp_new = new_lg + new_lc + new_la
-    logp_old = old_lg + old_lc + old_la
-    ratio = torch.exp(logp_new - logp_old)
+    ratio = torch.exp(new_lc - old_lc)
     adv = batch['adv'].reshape(-1).to(device)
     adv = (adv - adv[valid].mean()) / (adv[valid].std() + 1e-8)
     adv_masked = torch.where(valid, adv, torch.zeros_like(adv))
@@ -213,24 +196,25 @@ def ppo_losses(model: nn.Module, batch: dict[str, torch.Tensor], clip: float, en
     value_flat = value.reshape(-1)
     vf_loss = F.mse_loss(value_flat[valid], ret[valid])
 
-    # 熵正则：gate + cand + amount 分布熵均值（cand 用已掩码的 cand_all）
-    ent_g = F.softmax(gate_logits.reshape(-1, 2), dim=-1).mul(
-        F.log_softmax(gate_logits.reshape(-1, 2), dim=-1)).sum(dim=-1)
-    ent = -ent_g.mean()
-    if bool(v_act.any()):
-        log_p = F.log_softmax(cand_all[v_act], dim=-1)
+    # 熵正则：按 phase 对应头的分布熵
+    ent = torch.zeros((), device=device)
+    n_head = 0
+    if bool(act.any()):
+        log_p = F.log_softmax(candA_all[act], dim=-1)
         ent = ent - (torch.exp(log_p) * log_p).sum(dim=-1).mean()
-    if bool(ap.any()):
-        amt_v = amount_logits.reshape(-1, AMOUNT_BIN_COUNT)[ap]
-        log_p = F.log_softmax(amt_v, dim=-1)
+        n_head += 1
+    if bool(add.any()):
+        log_p = F.log_softmax(candP_all[add], dim=-1)
         ent = ent - (torch.exp(log_p) * log_p).sum(dim=-1).mean()
+        n_head += 1
+    if n_head > 1:
+        ent = ent / n_head
 
     total = policy_loss + vf_coef * vf_loss - entropy_coef * ent
     return {
         'total': total, 'policy': policy_loss, 'vf': vf_loss, 'entropy': ent,
         'mean_adv': float(adv[valid].mean()), 'mean_ret': float(ret[valid].mean()),
     }
-
 
 def main() -> None:
     args = get_args()

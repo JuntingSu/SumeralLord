@@ -14,6 +14,6 @@ gui-test-screenshots/
 # v3 人类标注题库（采样产物，--seed 确定性可再生成；labeled 人工标注不入忽略）
 train/v3/human/data/addpoint/unlabeled/
 # il-ppo IL cache / rollout（几十 GB 级，可确定性再生成；weights/曲线/报告入库）
-train/v4/runs/il-cache/
-train/ppo_il/runs/il-cache/
-train/il-ppo/runs/il-cache/
+train/v4/runs/**/il-cache/
+train/ppo_il/runs/**/il-cache/
+train/il-ppo/runs/**/il-cache/

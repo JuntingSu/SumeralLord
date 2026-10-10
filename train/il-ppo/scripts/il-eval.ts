@@ -30,7 +30,7 @@ import { ILPPOEnv, FORCED_END_STEPS } from '../env/env.js';
 import { writeGameJsonLog, type AppliedIntent } from '../env/jsonlog.js';
 import { enumCandidates } from '../env/tensorizer.js';
 import type { QuantizedObs } from '../env/tensorizer.js';
-import { CAND_CAP, AMOUNT_BINS, NET_FEATURES } from '../env/format.js';
+import { CAND_CAP, CAND_DIM, AMOUNT_BINS, NET_FEATURES } from '../env/format.js';
 import { initMctsWeights, planMctsTurn } from '../../v1/lib/online.js';
 import { WEIGHTS_DIR } from '../../v1/lib/paths.js';
 
@@ -47,6 +47,7 @@ function get(key: string): string | undefined {
   const i = process.argv.indexOf(`--${key}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
+
 
 function mulberry32(seedNum: number): () => number {
   let a = seedNum >>> 0;
@@ -69,37 +70,26 @@ function feedsFromObs(obs: QuantizedObs): Record<string, ort.Tensor> {
     spatial: new ort.Tensor('float32', d255(obs.spatial), [1, 1, 18, 15, 17]),
     events: new ort.Tensor('float32', d255(obs.events), [1, 1, 16, 22]),
     prev: new ort.Tensor('float32', d255(obs.prev), [1, 1, 12]),
-    cand: new ort.Tensor('float32', d255(obs.cand), [1, 1, CAND_CAP, 12]),
+    cand: new ort.Tensor('float32', d255(obs.cand), [1, 1, CAND_CAP, CAND_DIM]),
   };
 }
 
-/** 模型决策（argmax）：返回意图（null = 强制切换/异常） */
-async function modelDecision(sess: ort.InferenceSession, env: ILPPOEnv): Promise<PlayerIntent | null> {
-  const all = enumCandidates(env.state, env.geo);
+/** 模型决策（v3 双池 argmax）；usedBins：当前加点阶段模型已用档位（硬性排除重复） */
+async function modelDecision(sess: ort.InferenceSession, env: ILPPOEnv, usedBins: Map<number, number[]>): Promise<PlayerIntent | null> {
+  if (env.state.phase === 'ACTION') usedBins.clear();
+  const all = enumCandidates(env.state, env.geo, usedBins); // 已用档位由枚举内部排除（每兵每档至多一次）
   const view = env.observe(all.slice(0, CAND_CAP));
   const out = await sess.run(feedsFromObs(view.obs));
-  const gate = out['gate'].data as Float32Array;
-  const candL = out['cand_logits'].data as Float32Array;
-  const amountL = out['amount'].data as Float32Array;
-
-  const hasAction = view.candCount > 0;
-  const gateAct = gate[0];
-  const gateSw = hasAction ? gate[1] : Infinity;
-  if (gateSw > gateAct) return { intentType: 'SWITCH_PHASE' };
-  if (view.candCount === 0) return { intentType: 'SWITCH_PHASE' };
+  const candL = (env.state.phase === 'ADD_POINT' ? out['cand_P'] : out['cand_A']).data as Float32Array;
 
   let bestC = 0;
   for (let c = 1; c < CAND_CAP; c++) {
     if (Number.isFinite(candL[c]) && candL[c] > candL[bestC]) bestC = c;
   }
   const c = view.candidates[bestC];
+  if (!c || c.kind === 'SWITCH') return { intentType: 'SWITCH_PHASE' };
   if (env.state.phase === 'ADD_POINT') {
-    let bestB = 0;
-    for (let b = 1; b < 8; b++) if (amountL[b] > amountL[bestB]) bestB = b;
-    const points = env.state.forces.find((f) => f.seat === env.state.currentSeat)?.points ?? 0;
-    const binVal = AMOUNT_BINS[bestB];
-    const amount = Math.min(binVal === -1 ? points : binVal, points);
-    return { intentType: 'ADD_POINT', coordinate: c.from, amount };
+    return { intentType: 'ADD_POINT', coordinate: c.from, amount: AMOUNT_BINS[c.amountBin] };
   }
   return c.kind === 'MOVE'
     ? { intentType: 'MOVE', from: c.from, to: c.to }
@@ -193,6 +183,7 @@ async function playOne(
   const env = ILPPOEnv.fromState(state);
   const strength: number[] = [];
   const appliedIntents: AppliedIntent[] = [];
+  const usedBins = new Map<number, number[]>(); // 模型当前加点阶段已用档位
   let queue: PlayerIntent[] | null = null; // 对手整回合计划（v1/规则 AI 共用）
   let stall = 0;
   let lastSeat: number | null = null;
@@ -205,7 +196,7 @@ async function playOne(
     let intent: PlayerIntent | null;
     if (seat === modelSeat) {
       queue = null;
-      intent = await modelDecision(sess, env);
+      intent = await modelDecision(sess, env, usedBins);
     } else if (scenario === 'c') {
       intent = randomDecision(env, rng);
     } else {
@@ -232,6 +223,12 @@ async function playOne(
     } else {
       stall = 0;
       appliedIntents.push({ intent: intent!, fromSeat: seat });
+      // 模型加点执行成功 → 记录已用档位（每兵每档至多一次）
+      if (seat === modelSeat && intent?.intentType === 'ADD_POINT') {
+        const arr = usedBins.get(intent.coordinate) ?? [];
+        arr.push(AMOUNT_BINS.indexOf(intent.amount as (typeof AMOUNT_BINS)[number]));
+        usedBins.set(intent.coordinate, arr);
+      }
     }
     lastSeat = seat;
   }
