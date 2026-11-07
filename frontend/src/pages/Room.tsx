@@ -554,7 +554,7 @@ export default function Room() {
                 />
               </label>
               <label className="flex items-center justify-between">
-                <span className="text-slate-300">随机出生点</span>
+                <span className="text-slate-300">随机分配势力</span>
                 <input
                   type="checkbox"
                   checked={room.randomSpawn}

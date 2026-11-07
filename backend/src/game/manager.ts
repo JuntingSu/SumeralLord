@@ -2,7 +2,6 @@ import { randomUUID, randomBytes, randomInt } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TERRAIN } from '@dl/shared';
 import { matchHistory } from '../db/schema.js';
 import type { Db } from '../db/client.js';
 import type {
@@ -10,7 +9,6 @@ import type {
   IntentBroadcastMsg,
   MapFullData,
   SeatAssignment,
-  SpawnAssignment,
 } from '@dl/shared';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -40,7 +38,6 @@ export interface Game {
   roomId: string;
   reducerVersion: string;
   seed: string;
-  spawnAssignments: SpawnAssignment[];
   seatAssignments: SeatAssignment[];
   /** 开局地图（重连/观战初始状态数据源，随 meta 接口下发） */
   map: MapFullData;
@@ -71,15 +68,6 @@ export interface StartGameResult {
   startMsg: GameStartMsg;
 }
 
-/** 从 battlefield 提取某 seat 的据点地块 index（terrain=1 且 belongs=seat；原"王城"编码 2 已并入据点，见地图结构变更说明） */
-export function findKingdom(map: MapFullData, seat: number): number {
-  for (let i = 0; i < map.battlefield.length; i++) {
-    const [terrain, belongs] = map.battlefield[i];
-    if (terrain === TERRAIN.CITY && belongs === seat) return i;
-  }
-  return -1;
-}
-
 /** 对局生命周期与对局流持久化（v1 服务器不跑 reducer，只做元信息 + 事件日志） */
 export class GameManager {
   private readonly games = new Map<string, Game>();
@@ -93,18 +81,12 @@ export class GameManager {
 
   create(input: StartGameInput): StartGameResult {
     const gameId = 'g' + randomUUID().replace(/-/g, '').slice(0, 8);
-    // 出生点恒等映射：随机化发生在玩家-势力分配（seatAssignments），出生点跟随势力不动
-    const spawnAssignments: SpawnAssignment[] = input.map.player_list.map((p) => ({
-      seat: p.seat,
-      spawnIndex: findKingdom(input.map, p.seat),
-    }));
 
     const game: Game = {
       id: gameId,
       roomId: input.roomId,
       reducerVersion: input.reducerVersion,
       seed: randomBytes(8).toString('hex'),
-      spawnAssignments,
       seatAssignments: input.seatAssignments,
       map: input.map,
       timeSettings: input.timeSettings,
@@ -126,7 +108,6 @@ export class GameManager {
       gameId,
       map: input.map,
       seatAssignments: input.seatAssignments,
-      spawnAssignments,
       seed: game.seed,
       timeSettings: input.timeSettings,
       reducerVersion: input.reducerVersion,

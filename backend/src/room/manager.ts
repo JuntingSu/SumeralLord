@@ -10,7 +10,6 @@ import type {
   RoomListItem,
   RoomManagerEvent,
   SeatAssignment,
-  SpawnAssignment,
 } from '@dl/shared';
 
 export class RoomError extends Error {
@@ -480,7 +479,6 @@ export class RoomManager {
     payload: {
       gameId: string;
       seatAssignments: SeatAssignment[];
-      spawnAssignments: SpawnAssignment[];
       seed: string;
       reducerVersion: string;
       map: MapFullData;
@@ -508,7 +506,6 @@ export class RoomManager {
       gameId: payload.gameId,
       map: payload.map,
       seatAssignments: payload.seatAssignments,
-      spawnAssignments: payload.spawnAssignments,
       seed: payload.seed,
       timeSettings: payload.timeSettings,
       reducerVersion: payload.reducerVersion,

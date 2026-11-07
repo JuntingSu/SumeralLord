@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { TIME_OPTIONS, AI_LEVEL } from './constants.js';
 import type { MapFullData, RoomData, RoomPlayer } from './types.js';
-import type { SeatAssignment, SpawnAssignment } from './game/types.js';
+import type { SeatAssignment } from './game/types.js';
 
 const oneOf = (options: readonly number[], label: string) =>
   z
@@ -432,7 +432,7 @@ export interface ReconnectAckMsg {
 }
 
 // ---------- 对局：开局（P4：不带 initialBoardState，带随机源） ----------
-// SeatAssignment / SpawnAssignment 定义于 game/types.ts（开局构造同源使用）
+// SeatAssignment 定义于 game/types.ts（开局构造同源使用）
 
 export interface GameStartMsg {
   type: 'GAME_START';
@@ -440,7 +440,6 @@ export interface GameStartMsg {
   gameId: string;
   map: MapFullData;
   seatAssignments: SeatAssignment[];
-  spawnAssignments: SpawnAssignment[];
   seed: string;
   timeSettings: { stepTime: number; gameTime: number; additionalTime: number };
   reducerVersion: string;

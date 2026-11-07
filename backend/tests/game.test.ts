@@ -186,7 +186,7 @@ describe('BM4：开局与意图中继', () => {
   let roomId = '';
   let gameId = '';
 
-  it('GAME_START 广播：结构完整（seatAssignments isAI、spawnAssignments、seed、reducerVersion）', async () => {
+  it('GAME_START 广播：结构完整（seatAssignments isAI、seed、reducerVersion）', async () => {
     roomId = await setupRoom('alice', 'bob');
     aliceC = await wsConnect(roomId, 'alice');
     bobC = await wsConnect(roomId, 'bob');
@@ -200,8 +200,6 @@ describe('BM4：开局与意图中继', () => {
       { seat: 1, playerId: users.get('alice')!.id, isAI: false },
       { seat: 2, playerId: users.get('bob')!.id, isAI: false },
     ]);
-    expect(a.spawnAssignments).toHaveLength(2);
-    expect((a.spawnAssignments as Array<{ seat: number; spawnIndex: number }>)[0]).toMatchObject({ seat: 1, spawnIndex: expect.any(Number) });
     expect(b.gameId).toBe(gameId);
   });
 

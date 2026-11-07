@@ -2,7 +2,7 @@
 // 与真实后端同构：eventId 分配、INTENT_ACK 回发送者、INTENT_BROADCAST 广播其他端、
 // CONSENSUS_RESULT 延迟回 CONSENSUS_CONFIRMED、脚本对手注入（走同一 submitIntent 路径）。
 // 额外支持跳号模拟（dropEventId 丢弃广播，验证 EVENT_GAP 补发）。
-import type { MapFullData, PlayerIntent, RoomServerMsg, SeatAssignment, SpawnAssignment } from '@dl/shared';
+import type { MapFullData, PlayerIntent, RoomServerMsg, SeatAssignment } from '@dl/shared';
 import { ConsensusPayloadSchema } from '@dl/shared';
 import type { GameTransport } from '../stores/game';
 
@@ -214,17 +214,12 @@ export class MockWsServer implements GameTransport {
   private startMsg(): RoomServerMsg {
     const map = this.opts.map ?? mockMap();
     const seats = this.opts.seatAssignments ?? defaultMockSeats();
-    const spawnAssignments: SpawnAssignment[] = map.player_list.map((p) => {
-      const idx = map.battlefield.findIndex(([terrain, belongs]) => terrain === 1 && belongs === p.seat);
-      return { seat: p.seat, spawnIndex: idx >= 0 ? idx : 0 };
-    });
     return {
       type: 'GAME_START',
       roomId: 'mock-room',
       gameId: this.gameId,
       map,
       seatAssignments: seats,
-      spawnAssignments,
       seed: 'mock-seed',
       timeSettings: this.opts.timeSettings ?? { stepTime: 90, gameTime: 1200, additionalTime: 0 },
       reducerVersion: '0.1.0+mock',

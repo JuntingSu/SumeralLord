@@ -128,7 +128,7 @@ export default function CreateRoom() {
                 ) : null}
               </div>
 
-              {/* 允许观战/战争迷雾/随机出生点/使用个人皮肤：宽屏在左列一行四列；窄屏移入右列预览图下方 */}
+              {/* 允许观战/战争迷雾/随机分配势力/使用个人皮肤：宽屏在左列一行四列；窄屏移入右列预览图下方 */}
               <div className="hidden gap-2 pt-2 sm:grid sm:grid-cols-4">
                 <label className="flex items-center gap-1.5 text-sm text-slate-300">
                   <input type="checkbox" checked={allowSpectate} onChange={(e) => setAllowSpectate(e.target.checked)} />
@@ -140,7 +140,7 @@ export default function CreateRoom() {
                 </label>
                 <label className="flex items-center gap-1.5 text-sm text-slate-300">
                   <input type="checkbox" checked={randomSpawn} onChange={(e) => setRandomSpawn(e.target.checked)} />
-                  随机出生点
+                  随机分配势力
                 </label>
                 <label
                   className="flex items-center gap-1.5 text-sm text-slate-300"
@@ -207,7 +207,7 @@ export default function CreateRoom() {
                 ) : null;
               })()}
 
-              {/* 窄屏：观战/迷雾/出生点/个人皮肤选项放在预览图下方 */}
+              {/* 窄屏：观战/迷雾/随机分配势力/个人皮肤选项放在预览图下方 */}
               <div className="mt-4 grid grid-cols-1 gap-2 sm:hidden">
                 <label className="flex items-center gap-1.5 text-sm text-slate-300">
                   <input type="checkbox" checked={allowSpectate} onChange={(e) => setAllowSpectate(e.target.checked)} />
@@ -219,7 +219,7 @@ export default function CreateRoom() {
                 </label>
                 <label className="flex items-center gap-1.5 text-sm text-slate-300">
                   <input type="checkbox" checked={randomSpawn} onChange={(e) => setRandomSpawn(e.target.checked)} />
-                  随机出生点
+                  随机分配势力
                 </label>
                 <label
                   className="flex items-center gap-1.5 text-sm text-slate-300"

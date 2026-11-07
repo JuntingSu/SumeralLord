@@ -105,7 +105,7 @@ export const TILE_OWNER = {
   WILD: 0,
 } as const;
 
-/** 地图内嵌玩家定义（出生点由 battlefield 中 belongs=seat 的据点地块表达，恒等映射） */
+/** 地图内嵌玩家定义（初始驻军由 battlefield 中 belongs=seat 且有兵力的地块表达，不存在独立出生点字段） */
 export interface MapPlayer {
   name: string;
   team: number;

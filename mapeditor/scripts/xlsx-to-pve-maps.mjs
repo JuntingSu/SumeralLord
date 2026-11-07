@@ -159,20 +159,6 @@ function hardError(m) {
   return null;
 }
 
-function softWarnings(m) {
-  const warns = [];
-  let terrain2 = 0;
-  const births = new Map();
-  for (const [t, o, s] of m.battlefield) {
-    if (t === 2) terrain2++;
-    if (t === 1 && o >= 1 && o <= 127 && s > 0) births.set(o, (births.get(o) || 0) + 1);
-  }
-  if (terrain2) warns.push(`地形2x${terrain2}`);
-  const off = m.player_list.filter((p) => (births.get(p.seat) || 0) !== 1);
-  if (off.length) warns.push(`出生点异常seat${off.map((p) => `${p.seat}:${births.get(p.seat) || 0}`).join(',')}`);
-  return warns;
-}
-
 /* ---------------- 主流程 ---------------- */
 const read = readZip(readFileSync(XLSX));
 const sheetPath = firstSheetPath(read);
@@ -186,7 +172,6 @@ const seen = new Map(); // code -> 首次出现的行号
 const written = [];
 const skipped = [];
 const duplicate = [];
-const warnings = [];
 const trimmed = [];
 
 mkdirSync(OUT, { recursive: true });
@@ -233,8 +218,6 @@ for (const rowNum of dataRows) {
     skipped.push({ row: rowNum, title: xlsxTitle, reason: `结构校验失败：${bad}` });
     continue;
   }
-  const warn = softWarnings(map);
-  if (warn.length) warnings.push({ row: rowNum, title: map.title, warn: warn.join(';') });
 
   const id = `pve_${String(rowNum).padStart(4, '0')}`;
   const file = `${id}.json`;
@@ -276,7 +259,6 @@ writeFileSync(MANIFEST, `\ufeff${lines.join('\n')}\n`);
 console.log(`源文件：${XLSX}（工作表 ${sheetPath}）`);
 console.log(`目标目录：${OUT}（清理旧文件 ${removed} 个）`);
 console.log(`数据行：${dataRows.length} | 写入：${written.length} | 跳过：${skipped.length} | 重复跳过：${duplicate.length}`);
-console.log(`软性警告（不阻塞）：${warnings.length}`);
 console.log(`首尾空白清理：${trimmed.length} 处（仅 title/author）`);
 if (skipped.length) {
   console.log('\n跳过明细：');

@@ -1,6 +1,6 @@
 /**
- * 独立校验脚本：按 backend/src/maps/catalog.ts 的 validateMapData + maps.test.ts 软性规则
- * 校验地图 JSON 文件。用法：node scripts/check-map.mjs <file.json...>
+ * 独立校验脚本：按 backend/src/maps/catalog.ts 的 validateMapData 校验地图 JSON 文件。
+ * 用法：node scripts/check-map.mjs <file.json...>
  */
 import { readFileSync } from 'node:fs';
 
@@ -61,23 +61,6 @@ function validateMapData(raw) {
   return true;
 }
 
-/** 软性规则（maps.test.ts 断言官方图应满足） */
-function softChecks(m) {
-  const warns = [];
-  let terrain2 = 0;
-  const births = new Map();
-  for (const [t, o, s] of m.battlefield) {
-    if (t === 2) terrain2++;
-    if (t === TERRAIN.CITY && o >= 1 && o <= 127 && s > 0) births.set(o, (births.get(o) || 0) + 1);
-  }
-  if (terrain2) warns.push(`存在 ${terrain2} 个废弃地形编码 2`);
-  for (const p of m.player_list) {
-    const n = births.get(p.seat) || 0;
-    if (n !== 1) warns.push(`势力「${p.name}」(seat=${p.seat}) 出生据点数量 = ${n}（应恰为 1）`);
-  }
-  return warns;
-}
-
 let fail = 0;
 for (const file of process.argv.slice(2)) {
   let raw;
@@ -93,8 +76,7 @@ for (const file of process.argv.slice(2)) {
     fail++;
     continue;
   }
-  const warns = softChecks(raw);
-  console.log(`✅ ${file}: 结构通过${warns.length ? ' | 警告: ' + warns.join('; ') : ''}`);
+  console.log(`✅ ${file}: 结构通过`);
 }
 console.log(fail ? `\n共 ${fail} 个文件未通过` : '\n全部通过');
 process.exit(fail ? 1 : 0);

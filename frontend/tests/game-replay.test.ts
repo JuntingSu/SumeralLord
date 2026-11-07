@@ -126,7 +126,6 @@ describe('观战/重连回放积压：不回落当前局面（防交替闪烁）
       gameId: 'g-test',
       map,
       seatAssignments: ASG,
-      spawnAssignments: [],
       seed: 'test-seed',
       timeSettings: TIME,
       reducerVersion: 'test',

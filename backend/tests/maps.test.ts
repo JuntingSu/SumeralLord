@@ -55,18 +55,13 @@ describe('GET /api/maps/:id/preview', () => {
 });
 
 describe('GET /api/maps/:id', () => {
-  it('返回完整地图数据，出生据点归属与 player_list 对应且地块三元组合法', async () => {
+  it('返回完整地图数据且地块三元组合法', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/maps/map_quad_ocean' });
     expect(res.statusCode).toBe(200);
     const map = res.json().data;
     expect(map.player_num).toBe(4);
     expect(map.player_list).toHaveLength(4);
     expect(map.battlefield).toHaveLength(map.row * map.column);
-    // 王城已迁移为据点（编码 2 空缺）：每个玩家恰有一座归属自己的出生据点（terrain=1、belongs=seat、初始兵力 1）
-    for (const p of map.player_list) {
-      const spawns = map.battlefield.filter((t: number[]) => t[0] === 1 && t[1] === p.seat && t[2] === 1);
-      expect(spawns).toHaveLength(1);
-    }
     // 全图不再出现 terrain=2
     expect(map.battlefield.some((t: number[]) => t[0] === 2)).toBe(false);
     const validTerrain = new Set([0, 1, 3, 4, 5]);

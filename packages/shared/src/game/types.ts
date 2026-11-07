@@ -183,18 +183,11 @@ export interface SeatAssignment {
   computer?: number;
 }
 
-export interface SpawnAssignment {
-  seat: number;
-  spawnIndex: number;
-}
-
 export interface InitStateInput {
   map: MapFullData;
   seatAssignments: SeatAssignment[];
   /** 随机种子（GAME_START.seed 透传；AI 决策与确定性随机使用，双端一致） */
   seed: string;
-  /** 恒等映射（randomSpawn 洗玩家分配而非出生点，2026-08-16 拍板）；reducer 仅透传签名，不参与演算 */
-  spawnAssignments?: SpawnAssignment[];
   timeSettings: RoomTimeSettings;
   /** 战役触发器模式；缺省 false（普通对局） */
   triggerMode?: boolean;

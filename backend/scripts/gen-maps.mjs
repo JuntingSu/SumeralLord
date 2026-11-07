@@ -58,14 +58,14 @@ function buildMap(cfg) {
     if (terrain[i] === TERRAIN.PLAIN && rnd() < mountainRate) terrain[i] = TERRAIN.MOUNTAIN;
   }
 
-  // 出生点设为据点（原王城，2026-08-16 迁移 2→1），周边强制平原（保证开局可动）
+  // 起点强制为平原（不强制据点），周边强制平原（保证开局可动）
   const spawnIdx = spawns.map((s) => idx(s.col, s.row));
   for (const i of spawnIdx) {
-    terrain[i] = TERRAIN.CITY;
+    terrain[i] = TERRAIN.PLAIN;
     const col = i % columns;
     const row = Math.floor(i / columns);
     for (const [c, r] of neighbors(col, row, columns, rows)) {
-      if (terrain[idx(c, r)] !== TERRAIN.CITY) terrain[idx(c, r)] = TERRAIN.PLAIN;
+      terrain[idx(c, r)] = TERRAIN.PLAIN;
     }
   }
 
@@ -76,7 +76,7 @@ function buildMap(cfg) {
 
   const battlefield = terrain.map((tr) => [tr, OWNER_EMPTY, 0]);
   spawnIdx.forEach((i, seatIdx) => {
-    battlefield[i] = [TERRAIN.CITY, seatIdx + 1, 1]; // 据点归属该座次，初始兵力 1
+    battlefield[i] = [terrain[i], seatIdx + 1, 1]; // 该座次的初始驻军，保留原地形
   });
 
   return {
@@ -108,7 +108,7 @@ const MAPS = [
   {
     id: 'map_duo_plain',
     title: '平原双雄',
-    description: '小型 1v1 对抗图，中央浅湖，出生点位于对角。',
+    description: '小型 1v1 对抗图，中央浅湖，双方起点位于对角。',
     author: '官方示例',
     tags: ['2人', '1v1', '平原'],
     columns: 10,
@@ -167,5 +167,5 @@ for (const cfg of MAPS) {
   const file = path.join(outDir, `${cfg.id}.json`);
   writeFileSync(file, JSON.stringify(map, null, 2) + '\n');
   const spawns = map.battlefield.map((t, i) => (t[1] >= 1 && t[1] <= 127 ? i : -1)).filter((i) => i >= 0);
-  console.log(`written ${file} (${map.player_num}P, ${map.column}x${map.row}, 出生据点 ${spawns.join('/')})`);
+  console.log(`written ${file} (${map.player_num}P, ${map.column}x${map.row}, 初始驻军 ${spawns.join('/')})`);
 }

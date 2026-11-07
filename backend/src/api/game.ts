@@ -43,7 +43,6 @@ export const gameRoutes: FastifyPluginAsync = async (app) => {
       roomId: game.roomId,
       map: game.map,
       seatAssignments: game.seatAssignments,
-      spawnAssignments: game.spawnAssignments,
       seed: game.seed,
       timeSettings: game.timeSettings,
       reducerVersion: game.reducerVersion,

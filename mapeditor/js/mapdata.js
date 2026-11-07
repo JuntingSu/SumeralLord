@@ -2,7 +2,7 @@
  * mapdata.js — 地图数据模型操作（对齐 MapFullData；battlefield 一维，index 0 = 左下）
  */
 const MapData = (() => {
-  const { TERRAIN, TILE_OWNER, DEFAULT_STRENGTH } = MapConst;
+  const { TERRAIN, TILE_OWNER } = MapConst;
 
   const pad = (n, l = 2) => String(n).padStart(l, '0');
 
@@ -43,7 +43,7 @@ const MapData = (() => {
     return loggedInUsername() || 'Unknown';
   }
 
-  /** 新建默认地图：全平原无主 + 每势力一座出生据点（环形分布） */
+  /** 新建默认地图：全平原无主，不生成初始驻军 */
   function createDefaultMap(row, column, playerNum) {
     const map = {
       version: 1,
@@ -67,29 +67,7 @@ const MapData = (() => {
     }
     const total = row * column;
     for (let i = 0; i < total; i++) map.battlefield.push(newEmptyTile());
-    const cities = defaultCityPositions(row, column, playerNum);
-    for (let i = 0; i < playerNum; i++) {
-      const [r, c] = cities[i];
-      map.battlefield[r * column + c] = [TERRAIN.CITY, i + 1, DEFAULT_STRENGTH];
-    }
     return map;
-  }
-
-  function defaultCityPositions(row, column, n) {
-    const r0 = Math.floor(row / 2);
-    const c0 = Math.floor(column / 2);
-    const radius = Math.max(1, Math.min(Math.floor(row / 2), Math.floor(column / 2)) - 1);
-    if (n === 1) return [[r0, c0]];
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      const angle = (2 * Math.PI * i) / n - Math.PI / 2;
-      let r = Math.round(r0 + Math.sin(angle) * radius);
-      let c = Math.round(c0 + Math.cos(angle) * radius);
-      r = Math.max(1, Math.min(row - 2, r));
-      c = Math.max(1, Math.min(column - 2, c));
-      out.push([r, c]);
-    }
-    return out;
   }
 
   /** battlefield → 二维 grid[r][c]（grid[0] = 底行，与 index 0 左下一致） */

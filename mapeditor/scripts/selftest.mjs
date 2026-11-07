@@ -11,9 +11,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const load = (f) => readFileSync(join(root, 'js', f), 'utf8');
 
 // 在共享作用域内求值纯逻辑模块
-const loaded = new Function(`${load('constants.js')}\n${load('mapdata.js')}\n${load('generator.js')}\n${load('mapcode.js')}\nreturn { MapData, Generator, MapConst, MapCode };`)();
+const loaded = new Function(`${load('constants.js')}\n${load('mapdata.js')}\n${load('symgen.js')}\n${load('generator.js')}\n${load('mapcode.js')}\nreturn { MapData, SymGen, Generator, MapConst, MapCode };`)();
 
-const { MapData, Generator, MapConst, MapCode } = loaded;
+const { MapData, SymGen, Generator, MapConst, MapCode } = loaded;
 
 // 复用校验逻辑（与 check-map.mjs 相同规则的精简版）
 const TERRAIN = MapConst.TERRAIN;
@@ -36,6 +36,14 @@ function valid(m) {
   return null;
 }
 
+/** 默认图不再自带驻军：为需要验证归属重映射的用例手工布置各势力初始驻军 */
+function seedStarts(map) {
+  for (const p of map.player_list) {
+    map.battlefield[p.seat - 1] = [TERRAIN.PLAIN, p.seat, 5];
+  }
+  return map;
+}
+
 let pass = 0;
 let fail = 0;
 const report = (name, cond, extra = '') => {
@@ -46,11 +54,34 @@ const report = (name, cond, extra = '') => {
 // 1. 默认地图
 const m1 = MapData.createDefaultMap(7, 10, 2);
 report('createDefaultMap(7,10,2)', valid(m1) === null, valid(m1) || '');
+report(
+  'createDefaultMap 不生成初始驻军',
+  m1.battlefield.every(([, o, s]) => o === OWNER.EMPTY && s === 0),
+  JSON.stringify([...new Set(m1.battlefield.map(([, o, s]) => `${o}/${s}`))]),
+);
 
 // 2. 生成器各模式
 for (const mode of ['plain', 'random', 'river', 'pvp']) {
   const g = Generator.generate({ row: 9, column: 11, playerNum: 2, mode });
   report(`generator(${mode})`, valid(g) === null, valid(g) || '');
+}
+
+// 2b. 对称 1v1 生成器：两起点为对称的有主据点（先手3兵/后手4兵）
+for (const symmetry of ['center', 'axis']) {
+  const res = SymGen.generate({ row: 11, column: 13, symmetry });
+  const owned = res.map.battlefield
+    .map((tile, i) => ({ tile, i }))
+    .filter(({ tile }) => tile[1] === 1 || tile[1] === 2);
+  const startsOk =
+    owned.length === 2 &&
+    owned.every(({ tile }) => tile[0] === TERRAIN.CITY) &&
+    owned.some(({ tile }) => tile[1] === 1 && tile[2] === 3) &&
+    owned.some(({ tile }) => tile[1] === 2 && tile[2] === 4);
+  report(
+    `symgen(${symmetry})`,
+    valid(res.map) === null && res.spawnDistance >= 4 && startsOk,
+    `${valid(res.map) || ''} distance=${res.spawnDistance} starts=${JSON.stringify(owned.map(({ tile }) => tile))}`,
+  );
 }
 
 // 3. 尺寸调整（四边 +1 与 -1）
@@ -61,15 +92,15 @@ MapData.resizeMap(m3, { top: -1, bottom: -1, left: -1, right: -1 });
 report('resize -1 四边 (7×10)', valid(m3) === null && m3.row === 7 && m3.column === 10, `${valid(m3) || ''} ${m3.row}x${m3.column}`);
 
 // 4. 删除势力级联（seat 压缩）
-const m4 = MapData.createDefaultMap(6, 6, 3);
-const oldCityIdx = m4.battlefield.findIndex(([t, o]) => t === 1 && o === 2); // 原 seat2 的出生点
-const oldSeat3CityIdx = m4.battlefield.findIndex(([t, o]) => t === 1 && o === 3); // 原 seat3 的出生点
+const m4 = seedStarts(MapData.createDefaultMap(6, 6, 3));
+const oldSeat2Start = m4.battlefield.findIndex(([, o]) => o === 2); // 原 seat2 的初始驻军
+const oldSeat3Start = m4.battlefield.findIndex(([, o]) => o === 3); // 原 seat3 的初始驻军
 MapData.removePlayer(m4, 2);
 report('removePlayer(seat=2) → 2 势力', m4.player_num === 2 && valid(m4) === null, `${valid(m4) || ''} player_num=${m4.player_num}`);
 const seatsAfter = m4.player_list.map((p) => p.seat).sort((a, b) => a - b);
 report('删除后 seat 为 1,2', JSON.stringify(seatsAfter) === '[1,2]', JSON.stringify(seatsAfter));
-report('原 seat2 出生点已清空归无主', JSON.stringify(m4.battlefield[oldCityIdx]) === '[1,128,0]', JSON.stringify(m4.battlefield[oldCityIdx]));
-report('原 seat3 出生点已重编号为 seat2 且保留兵力', m4.battlefield[oldSeat3CityIdx][1] === 2 && m4.battlefield[oldSeat3CityIdx][2] === 5, JSON.stringify(m4.battlefield[oldSeat3CityIdx]));
+report('原 seat2 驻军已清空归无主', JSON.stringify(m4.battlefield[oldSeat2Start]) === '[0,128,0]', JSON.stringify(m4.battlefield[oldSeat2Start]));
+report('原 seat3 驻军已重编号为 seat2 且保留兵力', m4.battlefield[oldSeat3Start][1] === 2 && m4.battlefield[oldSeat3Start][2] === 5, JSON.stringify(m4.battlefield[oldSeat3Start]));
 
 // 5. 新增势力
 const m5 = MapData.createDefaultMap(5, 5, 2);
@@ -84,21 +115,21 @@ const m7 = { ...m6, id: 'should_not_appear' };
 report('serialize 剔除 id', !('id' in MapData.serialize(m7)), JSON.stringify(Object.keys(MapData.serialize(m7)).slice(0, 3)));
 
 // 7. 座次调整（movePlayerSeat 战场归属重映射）
-const m8 = MapData.createDefaultMap(6, 6, 3);
-const city1 = m8.battlefield.findIndex(([t, o]) => t === 1 && o === 1);
-const city2 = m8.battlefield.findIndex(([t, o]) => t === 1 && o === 2);
-const city3 = m8.battlefield.findIndex(([t, o]) => t === 1 && o === 3);
+const m8 = seedStarts(MapData.createDefaultMap(6, 6, 3));
+const start1 = m8.battlefield.findIndex(([, o]) => o === 1);
+const start2 = m8.battlefield.findIndex(([, o]) => o === 2);
+const start3 = m8.battlefield.findIndex(([, o]) => o === 3);
 MapData.movePlayerSeat(m8, 3, 1);
 report('moveSeat 3→1 座次重排', JSON.stringify(m8.player_list.map((p) => p.seat)) === '[2,3,1]', JSON.stringify(m8.player_list.map((p) => p.seat)));
-report('moveSeat 3→1 战场归属重映射', m8.battlefield[city3][1] === 1 && m8.battlefield[city1][1] === 2 && m8.battlefield[city2][1] === 3, `${m8.battlefield[city3][1]},${m8.battlefield[city1][1]},${m8.battlefield[city2][1]}`);
+report('moveSeat 3→1 战场归属重映射', m8.battlefield[start3][1] === 1 && m8.battlefield[start1][1] === 2 && m8.battlefield[start2][1] === 3, `${m8.battlefield[start3][1]},${m8.battlefield[start1][1]},${m8.battlefield[start2][1]}`);
 report('moveSeat 3→1 后仍通过校验', valid(m8) === null, valid(m8) || '');
-const m9 = MapData.createDefaultMap(6, 6, 3);
-const c1 = m9.battlefield.findIndex(([t, o]) => t === 1 && o === 1);
-const c2 = m9.battlefield.findIndex(([t, o]) => t === 1 && o === 2);
-const c3 = m9.battlefield.findIndex(([t, o]) => t === 1 && o === 3);
+const m9 = seedStarts(MapData.createDefaultMap(6, 6, 3));
+const s1 = m9.battlefield.findIndex(([, o]) => o === 1);
+const s2 = m9.battlefield.findIndex(([, o]) => o === 2);
+const s3 = m9.battlefield.findIndex(([, o]) => o === 3);
 MapData.movePlayerSeat(m9, 1, 3);
 report('moveSeat 1→3 座次重排', JSON.stringify(m9.player_list.map((p) => p.seat)) === '[3,1,2]', JSON.stringify(m9.player_list.map((p) => p.seat)));
-report('moveSeat 1→3 战场归属重映射', m9.battlefield[c1][1] === 3 && m9.battlefield[c2][1] === 1 && m9.battlefield[c3][1] === 2, `${m9.battlefield[c1][1]},${m9.battlefield[c2][1]},${m9.battlefield[c3][1]}`);
+report('moveSeat 1→3 战场归属重映射', m9.battlefield[s1][1] === 3 && m9.battlefield[s2][1] === 1 && m9.battlefield[s3][1] === 2, `${m9.battlefield[s1][1]},${m9.battlefield[s2][1]},${m9.battlefield[s3][1]}`);
 report('moveSeat 1→3 后仍通过校验', valid(m9) === null, valid(m9) || '');
 
 // 8. 随机 id 与作者默认值

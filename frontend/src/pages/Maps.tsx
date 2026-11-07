@@ -133,7 +133,7 @@ export default function Maps() {
                 <span>尺寸 {selected.column}×{selected.row}</span>
                 <span>势力 {selected.player_num}</span>
                 <span>迷雾 {selected.fog_mode ? '开' : '关'}</span>
-                <span>随机出生 {selected.random_spawn ? '开' : '关'}</span>
+                <span>随机分配 {selected.random_spawn ? '开' : '关'}</span>
               </div>
               <div className="mt-3 flex flex-wrap gap-3 text-sm">
                 {selected.player_list.map((p) => (

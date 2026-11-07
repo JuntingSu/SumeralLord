@@ -199,7 +199,7 @@ export const roomRoutes: FastifyPluginAsync = async (app) => {
         ...(f.aiLevel !== null ? { computer: f.aiLevel } : {}),
       }));
       // 随机出生：在已选势力（有玩家扮演）集合内随机重排玩家-势力分配，未选势力/AI 位不参与。
-      // 重排结果为最终分配，随 GAME_START 的 seatAssignments 下发；出生点恒等、跟随势力不动。
+      // 重排结果为最终分配，随 GAME_START 的 seatAssignments 下发；地图上没有独立出生点，初始驻军由 battlefield 决定。
       if (roomData.randomSpawn) {
         seatAssignments = shuffleAssignments(seatAssignments);
       }
@@ -236,7 +236,6 @@ export const roomRoutes: FastifyPluginAsync = async (app) => {
       app.rooms.startGame(user.id, id, {
         gameId: game.id,
         seatAssignments: startMsg.seatAssignments,
-        spawnAssignments: startMsg.spawnAssignments,
         seed: game.seed,
         reducerVersion: config.reducerVersion,
         map: gameMap,

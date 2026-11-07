@@ -40,7 +40,6 @@ function makeGame(overrides: Partial<Game> = {}): Game {
     roomId: 'r1',
     reducerVersion: 'dev-0.1.0',
     seed: 'abc',
-    spawnAssignments: [],
     seatAssignments: [
       { seat: 1, playerId: 101, isAI: false },
       { seat: 2, playerId: null, isAI: true, computer: 255 },

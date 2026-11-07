@@ -22,6 +22,8 @@ const Generator = (() => {
   const CODE_ORDER = [TERRAIN.PLAIN, TERRAIN.CITY, TERRAIN.OCEAN, TERRAIN.MOUNTAIN, TERRAIN.VOID];
   // 可连通地形：全断（山地/虚空）除外。当前游戏中海洋可通行（半断），故计入。
   const WALKABLE = new Set([TERRAIN.PLAIN, TERRAIN.CITY, TERRAIN.OCEAN]);
+  // 初始驻军优先落在可接/全接地形（平原/据点），不强制生成据点
+  const LINKABLE = new Set([TERRAIN.PLAIN, TERRAIN.CITY]);
 
   // 邻接表（对齐 coord.ts：奇数行右移半格）
   const NEIGHBORS = [
@@ -86,7 +88,7 @@ const Generator = (() => {
 
   /**
    * 生成随机地图。opts: {row, column, playerNum, mode}
-   * 返回 MapFullData；每势力一座出生据点。
+   * 返回 MapFullData；每势力一个初始驻军点（保留原地形，不强制据点）。
    */
   function generate({ row, column, playerNum, mode }) {
     const weights = WEIGHTS[mode] || WEIGHTS.random;
@@ -100,15 +102,19 @@ const Generator = (() => {
       if (connected(terrain, row, column)) break;
     }
 
-    // 覆盖地形并清空归属/兵力（避免残留默认出生点）
+    // 覆盖地形并清空归属/兵力（避免残留默认驻军）
     for (let i = 0; i < size; i++) {
       map.battlefield[i] = [terrain[i], TILE_OWNER.EMPTY, 0];
     }
 
-    // 从可走格中随机取每势力的出生点
-    const candidates = [];
-    for (let i = 0; i < size; i++) if (WALKABLE.has(terrain[i])) candidates.push(i);
-    shuffle(candidates);
+    // 从可走格中随机取每势力的初始驻军点：优先平原/据点，不足时退到海洋
+    const primary = [];
+    const secondary = [];
+    for (let i = 0; i < size; i++) {
+      if (LINKABLE.has(terrain[i])) primary.push(i);
+      else if (WALKABLE.has(terrain[i])) secondary.push(i);
+    }
+    const candidates = [...shuffle(primary), ...shuffle(secondary)];
     const picked = candidates.slice(0, playerNum);
     const used = new Set(picked);
     let extra = playerNum - picked.length;
@@ -117,7 +123,8 @@ const Generator = (() => {
       if (!used.has(idx)) { picked.push(idx); used.add(idx); extra--; }
     }
     for (let i = 0; i < playerNum; i++) {
-      map.battlefield[picked[i]] = [TERRAIN.CITY, i + 1, DEFAULT_STRENGTH];
+      const idx = picked[i];
+      map.battlefield[idx] = [terrain[idx], i + 1, DEFAULT_STRENGTH];
     }
     return map;
   }
