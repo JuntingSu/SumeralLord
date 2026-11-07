@@ -86,6 +86,45 @@ export function openDb(dbPath?: string): DbHandle {
       created_at INTEGER NOT NULL,
       PRIMARY KEY (map_id, user_id)
     );
+    CREATE TABLE IF NOT EXISTS assets (
+      id TEXT PRIMARY KEY,
+      owner_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      author TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_assets_owner ON assets(owner_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_assets_kind ON assets(kind);
+    CREATE TABLE IF NOT EXISTS asset_versions (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      tags TEXT NOT NULL DEFAULT '[]',
+      logic TEXT NOT NULL,
+      texture_file TEXT,
+      preview_file TEXT,
+      published INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (asset_id, version)
+    );
+    CREATE INDEX IF NOT EXISTS idx_asset_versions_published ON asset_versions(published, asset_id);
+    CREATE INDEX IF NOT EXISTS idx_asset_versions_updated ON asset_versions(updated_at);
+    CREATE TABLE IF NOT EXISTS asset_subscriptions (
+      user_id INTEGER NOT NULL,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, asset_id)
+    );
+    CREATE TABLE IF NOT EXISTS asset_map_refs (
+      map_id TEXT NOT NULL,
+      slot INTEGER NOT NULL,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      PRIMARY KEY (map_id, slot)
+    );
+    CREATE INDEX IF NOT EXISTS idx_asset_map_refs_asset ON asset_map_refs(asset_id);
   `);
   // 存量库补列（DEFAULT 使旧账号自动回填 100 分、旧对局 score_changes 回填 []）
   ensureColumn(sqlite, 'users', 'score', 'score REAL NOT NULL DEFAULT 100');

@@ -19,6 +19,9 @@ import Profile from './pages/Profile';
 import ProfileSettings from './pages/ProfileSettings';
 import SkinStudio from './pages/SkinStudio';
 import MyWorks from './pages/MyWorks';
+import MyAssets from './pages/MyAssets';
+import CommunityAssets from './pages/CommunityAssets';
+import TerrainEditor from './pages/TerrainEditor';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
@@ -159,6 +162,38 @@ export default function App() {
         element={
           <RequireAuth>
             <MyWorks />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profile/assets"
+        element={
+          <RequireAuth>
+            <MyAssets />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profile/assets/community"
+        element={
+          <RequireAuth>
+            <CommunityAssets />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profile/assets/new"
+        element={
+          <RequireAuth>
+            <TerrainEditor />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profile/assets/:id/edit"
+        element={
+          <RequireAuth>
+            <TerrainEditor />
           </RequireAuth>
         }
       />

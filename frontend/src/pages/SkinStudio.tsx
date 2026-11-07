@@ -6,35 +6,15 @@ import { Link } from 'react-router-dom';
 import { uploadSkin } from '../api/users';
 import { ApiError } from '../api/client';
 import { useAuth } from '../stores/auth';
-
-// 输出画布与六边形规格（与 backend/static/flags/*.png 一致：192×216、尖顶、外接圆 R=100、居中）
-const OUTPUT_W = 192;
-const OUTPUT_H = 216;
-const OUT_HEX_R = 100;
-
-/** 尖顶正六边形路径（不调用 beginPath，调用方管理路径生命周期） */
-function hexPath(c: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
-  for (let i = 0; i < 6; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 3;
-    const x = cx + r * Math.cos(a);
-    const y = cy + r * Math.sin(a);
-    if (i === 0) c.moveTo(x, y);
-    else c.lineTo(x, y);
-  }
-  c.closePath();
-}
-
-function drawCheckerboard(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  const s = 12;
-  c.fillStyle = '#1a1d24';
-  c.fillRect(x, y, w, h);
-  c.fillStyle = '#232733';
-  for (let r = 0; r < Math.ceil(h / s); r++) {
-    for (let col = 0; col < Math.ceil(w / s); col++) {
-      if ((r + col) % 2 === 0) c.fillRect(x + col * s, y + r * s, s, s);
-    }
-  }
-}
+import {
+  HEX_OUTPUT_HEIGHT,
+  HEX_OUTPUT_WIDTH,
+  drawCheckerboard,
+  fitImageToHex,
+  hexPath,
+  previewHexRadius,
+  renderHexCrop,
+} from '../lib/hexCrop';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return bytes + ' B';
@@ -73,7 +53,7 @@ export default function SkinStudio() {
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const getHexRadius = () => Math.max(60, Math.min(containerSize.w, containerSize.h) * 0.4);
+  const getHexRadius = () => previewHexRadius(containerSize.w, containerSize.h);
 
   // 容器尺寸跟踪（预览画布按容器自适应，DPR 感知）
   useEffect(() => {
@@ -97,12 +77,9 @@ export default function SkinStudio() {
     if (!img) return;
     const { w, h } = containerSize;
     if (w === 0 || h === 0) return;
-    const hexR = getHexRadius();
-    const sx = (hexR * Math.sqrt(3)) / img.naturalWidth;
-    const sy = (hexR * 2) / img.naturalHeight;
-    const s = Math.max(sx, sy);
+    const { scale: s, offset: next } = fitImageToHex(img, w, h, getHexRadius());
     setScale(s);
-    setOffset({ x: (w - img.naturalWidth * s) / 2, y: (h - img.naturalHeight * s) / 2 });
+    setOffset(next);
   };
 
   // 新图载入或容器尺寸变化时重置取景（cover 铺满六边形包围盒）。
@@ -211,36 +188,20 @@ export default function SkinStudio() {
   // 把当前取景（scale/offset）重投影到 192×216 输出画布（六边形 R=100 居中 + 深色内描边）
   const renderResult = (ctx: CanvasRenderingContext2D) => {
     const { w, h, hexR } = previewGeomRef.current;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, OUTPUT_W, OUTPUT_H);
-    ctx.save();
-    ctx.beginPath();
-    hexPath(ctx, OUTPUT_W / 2, OUTPUT_H / 2, OUT_HEX_R);
-    ctx.clip();
-    const ratio = OUT_HEX_R / hexR;
-    const s = scale * ratio;
-    const tx = (offset.x - w / 2) * ratio + OUTPUT_W / 2;
-    const ty = (offset.y - h / 2) * ratio + OUTPUT_H / 2;
-    ctx.setTransform(s, 0, 0, s, tx, ty);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img!, 0, 0);
-    // 深色内描边：先复位为单位变换（当前仍带图片变换），在六边形裁剪内绘制 → 仅内侧 ~3px，与本地旗帜边缘一致
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.beginPath();
-    hexPath(ctx, OUTPUT_W / 2, OUTPUT_H / 2, OUT_HEX_R);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.restore();
+    renderHexCrop(
+      ctx,
+      img!,
+      { scale, offset, viewW: w, viewH: h, hexR },
+      { width: HEX_OUTPUT_WIDTH, height: HEX_OUTPUT_HEIGHT, innerStroke: true },
+    );
   };
 
   const doCrop = () => {
     if (!img) return;
     // 结果画布离屏生成（192×216），避免“先有 canvas 才可裁剪、裁剪后才渲染 canvas”的循环
     const canvas = document.createElement('canvas');
-    canvas.width = OUTPUT_W;
-    canvas.height = OUTPUT_H;
+    canvas.width = HEX_OUTPUT_WIDTH;
+    canvas.height = HEX_OUTPUT_HEIGHT;
     renderResult(canvas.getContext('2d')!);
     setResultDataUrl(canvas.toDataURL('image/png'));
     setResultReady(true);

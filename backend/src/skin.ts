@@ -20,6 +20,12 @@ export interface DecodedPng {
 
 /** 从 data URL（data:image/png;base64,...）或裸 base64 解码出 PNG Buffer；非法返回 null */
 export function decodePngDataUrl(value: string): DecodedPng | null {
+  return decodePngDataUrlSized(value, SKIN_PNG_WIDTH, SKIN_PNG_HEIGHT);
+}
+
+/** 指定画布尺寸的 PNG 解码（地形贴图/预览图复用同一套安全校验） */
+export function decodePngDataUrlSized(value: string, expectedWidth: number, expectedHeight: number): DecodedPng | null {
+  if (typeof value !== 'string') return null;
   const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(value.trim());
   const b64 = m ? m[1] : value.trim();
   if (!/^[A-Za-z0-9+/=]+$/.test(b64) || b64.length % 4 !== 0) return null;
@@ -34,7 +40,7 @@ export function decodePngDataUrl(value: string): DecodedPng | null {
   // IHDR 紧随 8 字节签名：4 长度 + 4 'IHDR' + 宽(4) + 高(4)
   const width = buf.readUInt32BE(16);
   const height = buf.readUInt32BE(20);
-  if (width !== SKIN_PNG_WIDTH || height !== SKIN_PNG_HEIGHT) return null;
+  if (width !== expectedWidth || height !== expectedHeight) return null;
   return { buf, width, height };
 }
 

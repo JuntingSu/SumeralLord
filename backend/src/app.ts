@@ -25,6 +25,8 @@ import { userRoutes } from './api/users.js';
 import { leaderboardRoutes } from './api/leaderboard.js';
 import { demoRoutes } from './api/demo.js';
 import { userMapRoutes } from './api/userMaps.js';
+import { assetRoutes } from './api/assets.js';
+import { AssetStore } from './assets/store.js';
 import { ok } from './utils/respond.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +40,8 @@ export interface BuildAppOptions {
   skinDir?: string;
   /** 个人作品地图目录（默认 staticRoot/user-maps） */
   userMapsDir?: string;
+  /** 素材贴图目录（默认 staticRoot/assets；测试可指向临时目录） */
+  assetsDir?: string;
   /** 个人作品数量上限（默认 200；测试可注入小值） */
   userMapMaxPerUser?: number;
   authRate?: { registerPerMin?: number; loginPerMin?: number };
@@ -105,6 +109,11 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   });
   app.decorate('userMapsDir', userMapsDir);
   app.decorate('userMaps', userMaps);
+  // 素材库：贴图放 static/assets/<assetId>/v<version>.png，由 /static/** 直接托管。
+  const assetsDir = opts.assetsDir ?? path.join(staticRoot, 'assets');
+  const assetStore = new AssetStore({ db, dir: assetsDir });
+  app.decorate('assetsDir', assetsDir);
+  app.decorate('assets', assetStore);
   app.addHook('onRequest', async (request, reply) => {
     if (request.url.startsWith('/static/user-maps/')) {
       return reply.status(404).send({ success: false, code: 'MAP_NOT_FOUND', message: '地图不存在' });
@@ -140,6 +149,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await app.register(leaderboardRoutes);
   await app.register(demoRoutes);
   await app.register(userMapRoutes);
+  await app.register(assetRoutes);
 
   gatewayRef = new WsGateway(app, rooms, games, tickets, botSessions, aiBots, app.log, opts.gatewayOpts);
 

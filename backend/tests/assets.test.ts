@@ -1,0 +1,538 @@
+// 素材库 API 测试：创建/版本/发布/社区口径/订阅/引用值/校验/权限。
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import {
+  ASSET_SCHEMA_VERSION,
+  TERRAIN_RULE_SCHEMA_VERSION,
+  standardReachOffsets,
+} from '@dl/shared';
+import { buildApp } from '../src/app.js';
+import { assetMapRefs, assetVersions, assets, userMaps } from '../src/db/schema.js';
+
+let app: FastifyInstance;
+let dir: string;
+
+/** 构造最小合法 PNG（签名 + IHDR 宽高；解码器只校验这两处） */
+function fakePng(w = 192, h = 216): Buffer {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = Buffer.alloc(25);
+  ihdr.writeUInt32BE(13, 0);
+  ihdr.write('IHDR', 4, 'ascii');
+  ihdr.writeUInt32BE(w, 8);
+  ihdr.writeUInt32BE(h, 12);
+  return Buffer.concat([sig, ihdr]);
+}
+
+const pngDataUrl = (buf: Buffer) => `data:image/png;base64,${buf.toString('base64')}`;
+
+function logic(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schema_version: ASSET_SCHEMA_VERSION,
+    connectivity: 'NORMAL',
+    is_stronghold: false,
+    counter: 1,
+    inactivity: { enter: 'ocean', contact: null },
+    like: null,
+    reach_in: standardReachOffsets(),
+    reach_out: standardReachOffsets(),
+    style: { color: '#4a5d3a', transparent: false },
+    rule_schema_version: TERRAIN_RULE_SCHEMA_VERSION,
+    rules: [],
+    ...overrides,
+  };
+}
+
+function assetPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    name: '沼泽',
+    tags: ['地形', 'PVE'],
+    logic: logic(),
+    texture: pngDataUrl(fakePng()),
+    ...overrides,
+  };
+}
+
+beforeEach(async () => {
+  dir = mkdtempSync(path.join(tmpdir(), 'dl-assets-'));
+  app = await buildApp({
+    dbPath: path.join(dir, 'test.db'),
+    logger: false,
+    staticRoot: path.join(dir, 'static'),
+  });
+});
+
+afterEach(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function registerAndLogin(username: string): Promise<{ token: string; userId: number }> {
+  await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    payload: { username, password: 'password123' },
+  });
+  const login = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { username, password: 'password123' },
+  });
+  const data = login.json().data;
+  return { token: data.token as string, userId: data.user.id as number };
+}
+
+const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+async function createAsset(token: string, payload = assetPayload()): Promise<Record<string, unknown>> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/assets',
+    headers: auth(token),
+    payload,
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json().data as Record<string, unknown>;
+}
+
+async function listAssets(query: string, token?: string): Promise<Record<string, unknown>> {
+  const res = await app.inject({
+    method: 'GET',
+    url: `/api/assets${query}`,
+    headers: token ? auth(token) : {},
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json().data as Record<string, unknown>;
+}
+
+describe('素材创建与读取', () => {
+  it('创建地形素材：v1 未发布，作者快照正确，贴图可访问', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createAsset(alice.token);
+    expect(data.kind).toBe('terrain');
+    expect(data.name).toBe('沼泽');
+    expect(data.author).toBe('alice');
+    expect(data.version).toBe(1);
+    expect(data.published).toBe(false);
+    expect(data.hasPublished).toBe(false);
+    expect(data.latestPublishedVersion).toBeNull();
+    expect(data.referenceCount).toBe(0);
+    expect(data.subscribed).toBe(false);
+    expect(String(data.iconUrl)).toMatch(/^\/static\/assets\/t_[a-z0-9]{8}\/v1\.png$/);
+
+    const file = await app.inject({ method: 'GET', url: String(data.iconUrl) });
+    expect(file.statusCode).toBe(200);
+    expect(file.rawPayload.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+  });
+
+  it('无贴图也能保存草稿，但不能发布', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createAsset(alice.token, assetPayload({ texture: null }));
+    expect(data.iconUrl).toBeNull();
+
+    const publish = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${data.id}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(publish.statusCode).toBe(400);
+    expect(publish.json().code).toBe('INVALID_PARAMS');
+  });
+
+  it('详情：owner 看当前未发布版本；其他人 404', async () => {
+    const alice = await registerAndLogin('alice');
+    const bob = await registerAndLogin('bob');
+    const data = await createAsset(alice.token);
+
+    const owner = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${data.id}`,
+      headers: auth(alice.token),
+    });
+    expect(owner.statusCode).toBe(200);
+    expect(owner.json().data.version).toBe(1);
+
+    const other = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${data.id}`,
+      headers: auth(bob.token),
+    });
+    expect(other.statusCode).toBe(404);
+  });
+});
+
+describe('列表与筛选', () => {
+  it('我的素材包含未发布；按名称/tag 搜索；kind 筛选；分页', async () => {
+    const alice = await registerAndLogin('alice');
+    await createAsset(alice.token, assetPayload({ name: '沼泽', tags: ['毒'] }));
+    await createAsset(alice.token, assetPayload({ name: '要塞', tags: ['防御'] }));
+
+    const all = await listAssets('?scope=mine', alice.token);
+    expect(all.total).toBe(2);
+
+    const searchName = await listAssets(`?scope=mine&search=${encodeURIComponent('沼泽')}`, alice.token);
+    expect(searchName.total).toBe(1);
+    expect((searchName.assetList as Array<{ name: string }>)[0].name).toBe('沼泽');
+
+    const searchTag = await listAssets(`?scope=mine&search=${encodeURIComponent('防御')}`, alice.token);
+    expect(searchTag.total).toBe(1);
+
+    const noCombo = await listAssets('?scope=mine&kind=trigger_combo', alice.token);
+    expect(noCombo.total).toBe(0);
+
+    const page = await listAssets('?scope=mine&pageSize=1', alice.token);
+    expect(page.total).toBe(2);
+    expect((page.assetList as unknown[]).length).toBe(1);
+  });
+
+  it('未登录不能读取我的/订阅列表', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/assets?scope=mine' });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('发布与社区口径', () => {
+  it('发布后进入社区；取消发布后社区回退到 404', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createAsset(alice.token);
+    const id = String(data.id);
+
+    const publish = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(publish.statusCode).toBe(200);
+    expect(publish.json().data.published).toBe(true);
+
+    const community = await listAssets('?scope=community');
+    expect(community.total).toBe(1);
+
+    const anonymousDetail = await app.inject({ method: 'GET', url: `/api/assets/${id}` });
+    expect(anonymousDetail.statusCode).toBe(200);
+
+    const unpublish = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/unpublish`,
+      headers: auth(alice.token),
+    });
+    expect(unpublish.statusCode).toBe(200);
+    expect((await listAssets('?scope=community')).total).toBe(0);
+    expect((await app.inject({ method: 'GET', url: `/api/assets/${id}` })).statusCode).toBe(404);
+  });
+
+  it('新版本自动未发布；社区展示最新已发布版本；发布后切换', async () => {
+    const alice = await registerAndLogin('alice');
+    const v1 = await createAsset(alice.token, assetPayload({ name: '沼泽 v1' }));
+    const id = String(v1.id);
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(alice.token),
+    });
+
+    const versionRes = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/versions`,
+      headers: auth(alice.token),
+      payload: assetPayload({ name: '沼泽 v2', texture: undefined }),
+    });
+    expect(versionRes.statusCode).toBe(200);
+    const v2 = versionRes.json().data;
+    expect(v2.version).toBe(2);
+    expect(v2.published).toBe(false);
+    expect(v2.latestPublishedVersion).toBe(1);
+    expect(String(v2.iconUrl)).toMatch(/\/v2\.png$/);
+
+    // 社区仍展示 v1（最新已发布）
+    const community = await listAssets('?scope=community');
+    expect((community.assetList as Array<{ version: number; name: string }>)[0].version).toBe(1);
+    expect((community.assetList as Array<{ version: number; name: string }>)[0].name).toBe('沼泽 v1');
+
+    // owner 看当前 v2
+    const owner = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${id}`,
+      headers: auth(alice.token),
+    });
+    expect(owner.json().data.version).toBe(2);
+    expect(owner.json().data.versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
+
+    // 发布 v2 → 社区切到 v2
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(alice.token),
+    });
+    const community2 = await listAssets('?scope=community');
+    expect((community2.assetList as Array<{ version: number }>)[0].version).toBe(2);
+  });
+
+  it('新版本省略 texture 时继承上一版贴图；显式 null 则不继承', async () => {
+    const alice = await registerAndLogin('alice');
+    const v1 = await createAsset(alice.token);
+    const id = String(v1.id);
+
+    const v2Res = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/versions`,
+      headers: auth(alice.token),
+      payload: assetPayload({ texture: undefined }),
+    });
+    expect(v2Res.statusCode).toBe(200);
+    const v2 = v2Res.json().data;
+    expect(String(v2.iconUrl)).toMatch(/\/v2\.png$/);
+    expect((await app.inject({ method: 'GET', url: String(v2.iconUrl) })).statusCode).toBe(200);
+
+    const v3Res = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/versions`,
+      headers: auth(alice.token),
+      payload: assetPayload({ texture: null }),
+    });
+    expect(v3Res.statusCode).toBe(200);
+    expect(v3Res.json().data.iconUrl).toBeNull();
+  });
+});
+
+describe('订阅', () => {
+  it('只能订阅已发布版本；发布新版本后提示可更新；更新/取消订阅', async () => {
+    const alice = await registerAndLogin('alice');
+    const bob = await registerAndLogin('bob');
+    const v1 = await createAsset(alice.token);
+    const id = String(v1.id);
+
+    // 未发布不能订阅
+    const beforePublish = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/subscribe`,
+      headers: auth(bob.token),
+    });
+    expect(beforePublish.statusCode).toBe(409);
+    expect(beforePublish.json().code).toBe('ASSET_NOT_PUBLISHED');
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(alice.token),
+    });
+    const subscribe = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/subscribe`,
+      headers: auth(bob.token),
+    });
+    expect(subscribe.statusCode).toBe(200);
+    expect(subscribe.json().data.subscribed).toBe(true);
+    expect(subscribe.json().data.subscribedVersion).toBe(1);
+    expect(subscribe.json().data.hasNewerVersion).toBe(false);
+
+    // 作者保存 v2（未发布）→ 订阅仍 v1，不提示
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/versions`,
+      headers: auth(alice.token),
+      payload: assetPayload({ texture: undefined }),
+    });
+    const subscribedPending = await listAssets('?scope=subscribed', bob.token);
+    expect((subscribedPending.assetList as Array<{ version: number; hasNewerVersion: boolean }>)[0].version).toBe(1);
+    expect(
+      (subscribedPending.assetList as Array<{ version: number; hasNewerVersion: boolean }>)[0]
+        .hasNewerVersion,
+    ).toBe(false);
+
+    // 发布 v2 → 提示可更新
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(alice.token),
+    });
+    const subscribedNewer = await listAssets('?scope=subscribed', bob.token);
+    const item = (subscribedNewer.assetList as Array<{
+      version: number;
+      hasNewerVersion: boolean;
+      latestPublishedVersion: number;
+    }>)[0];
+    expect(item.version).toBe(1);
+    expect(item.hasNewerVersion).toBe(true);
+    expect(item.latestPublishedVersion).toBe(2);
+
+    // 更新订阅到最新已发布版本
+    const update = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/subscribe`,
+      headers: auth(bob.token),
+    });
+    expect(update.json().data.subscribedVersion).toBe(2);
+    expect(update.json().data.hasNewerVersion).toBe(false);
+
+    // 取消订阅
+    const remove = await app.inject({
+      method: 'DELETE',
+      url: `/api/assets/${id}/subscribe`,
+      headers: auth(bob.token),
+    });
+    expect(remove.statusCode).toBe(200);
+    expect(remove.json().data.subscribed).toBe(false);
+    expect((await listAssets('?scope=subscribed', bob.token)).total).toBe(0);
+  });
+});
+
+describe('权限与引用值', () => {
+  it('非 owner 不能新建版本/发布/取消发布', async () => {
+    const alice = await registerAndLogin('alice');
+    const bob = await registerAndLogin('bob');
+    const data = await createAsset(alice.token);
+    const id = String(data.id);
+
+    for (const [method, url] of [
+      ['POST', `/api/assets/${id}/versions`],
+      ['POST', `/api/assets/${id}/publish`],
+      ['POST', `/api/assets/${id}/unpublish`],
+    ] as const) {
+      const res = await app.inject({
+        method,
+        url,
+        headers: auth(bob.token),
+        payload: method === 'POST' && url.endsWith('/versions') ? assetPayload() : undefined,
+      });
+      expect(res.statusCode).toBe(403);
+    }
+  });
+
+  it('引用值按条目统计，只算已发布地图', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createAsset(alice.token);
+    const id = String(data.id);
+    const now = Date.now();
+    const mapRow = (mapId: string, published: number) => ({
+      id: mapId,
+      userId: alice.userId,
+      fileName: `${mapId}.json`,
+      title: mapId,
+      author: 'alice',
+      description: '',
+      tags: '[]',
+      playerNum: 2,
+      row: 2,
+      column: 2,
+      hasTriggers: 0,
+      published,
+      publishedAt: published ? now : null,
+      likes: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    app.db.insert(userMaps).values([mapRow('um_pub0001', 1), mapRow('um_priv001', 0)]).run();
+    app.db.insert(assetMapRefs).values([
+      { mapId: 'um_pub0001', slot: 64, assetId: id, version: 1 },
+      { mapId: 'um_pub0001', slot: 65, assetId: id, version: 1 },
+      { mapId: 'um_priv001', slot: 64, assetId: id, version: 1 },
+    ]).run();
+
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${id}`,
+      headers: auth(alice.token),
+    });
+    expect(detail.json().data.referenceCount).toBe(2);
+  });
+});
+
+describe('like 与旧数据兼容', () => {
+  it('like 随创建/详情持久化', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createAsset(alice.token, assetPayload({ logic: logic({ like: 'ocean' }) }));
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${data.id}`,
+      headers: auth(alice.token),
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().data.logic.like).toBe('ocean');
+  });
+
+  it('旧 schema 1 的 enter.from/contact 布尔值在详情中归一为当前 schema', async () => {
+    const alice = await registerAndLogin('alice');
+    const now = Date.now();
+    const oldLogic = {
+      schema_version: 1,
+      connectivity: 'NORMAL',
+      is_stronghold: false,
+      counter: 1,
+      inactivity: { enter: { from: ['ocean'] }, contact: false },
+      reach_in: [{ dq: 1, dr: 0 }],
+      reach_out: [{ dq: 1, dr: 0 }],
+      style: { color: '#4a5d3a', transparent: false },
+      rule_schema_version: 0,
+      rules: [],
+    };
+    app.db
+      .insert(assets)
+      .values({
+        id: 't_migrate1',
+        ownerId: alice.userId,
+        kind: 'terrain',
+        author: 'alice',
+        createdAt: now,
+      })
+      .run();
+    app.db
+      .insert(assetVersions)
+      .values({
+        assetId: 't_migrate1',
+        version: 1,
+        name: '旧地形',
+        tags: '[]',
+        logic: JSON.stringify(oldLogic),
+        textureFile: null,
+        previewFile: null,
+        published: 0,
+        updatedAt: now,
+      })
+      .run();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/assets/t_migrate1',
+      headers: auth(alice.token),
+    });
+    expect(res.statusCode).toBe(200);
+    const detail = res.json().data;
+    expect(detail.logic.schema_version).toBe(ASSET_SCHEMA_VERSION);
+    expect(detail.logic.inactivity).toEqual({ enter: 'ocean', contact: null });
+    expect(detail.logic.like).toBeNull();
+  });
+});
+
+describe('输入校验', () => {
+  it('拒绝非法地形逻辑与非法贴图', async () => {
+    const alice = await registerAndLogin('alice');
+    const cases: Array<Record<string, unknown>> = [
+      assetPayload({ name: '' }),
+      assetPayload({ tags: ['a', 'a'] }),
+      assetPayload({ logic: logic({ reach_in: [{ dq: 0, dr: 0 }] }) }),
+      assetPayload({ logic: logic({ reach_in: [{ dq: 7, dr: 0 }] }) }),
+      assetPayload({ logic: logic({ reach_in: [{ dq: 1, dr: 0 }, { dq: 1, dr: 0 }] }) }),
+      assetPayload({ logic: logic({ connectivity: 'FULL_BREAK', is_stronghold: true, counter: 0 }) }),
+      assetPayload({ logic: logic({ inactivity: { enter: 'swamp', contact: null } }) }),
+      assetPayload({ logic: logic({ inactivity: { enter: ['ocean'], contact: null } }) }),
+      assetPayload({ logic: logic({ like: 'any' }) }),
+      assetPayload({ logic: logic({ rules: [{}] }) }),
+      assetPayload({ texture: 'not-a-png' }),
+    ];
+    for (const payload of cases) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/assets',
+        headers: auth(alice.token),
+        payload,
+      });
+      expect(res.statusCode).toBe(400);
+    }
+    expect((await listAssets('?scope=mine', alice.token)).total).toBe(0);
+  });
+});

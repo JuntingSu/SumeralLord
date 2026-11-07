@@ -8,6 +8,7 @@ import type { MapCatalog } from './maps/catalog.js';
 import type { GameManager } from './game/manager.js';
 import type { AuthTokenPayload } from './auth/jwt.js';
 import type { UserMapStore } from './maps/userMaps.js';
+import type { AssetStore } from './assets/store.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -40,6 +41,10 @@ declare module 'fastify' {
     userMapsDir: string;
     /** 个人作品/社区地图索引与文件存储 */
     userMaps: UserMapStore;
+    /** 素材贴图目录（static/assets） */
+    assetsDir: string;
+    /** 素材库存储（地形 / 触发器组合） */
+    assets: AssetStore;
   }
 
   interface FastifyRequest {

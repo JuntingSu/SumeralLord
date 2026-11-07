@@ -85,3 +85,56 @@ export const userMapLikes = sqliteTable('user_map_likes', {
 
 export type UserMapLikeRow = typeof userMapLikes.$inferSelect;
 export type NewUserMapLikeRow = typeof userMapLikes.$inferInsert;
+
+// ---------- 素材库（地形 / 触发器组合） ----------
+
+/** 素材主体：id 为字符串，kind 决定逻辑与编辑器；author 为创建时用户名快照 */
+export const assets = sqliteTable('assets', {
+  id: text('id').primaryKey(),
+  ownerId: integer('owner_id').notNull(),
+  kind: text('kind').notNull(),
+  author: text('author').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+export type AssetRow = typeof assets.$inferSelect;
+export type NewAssetRow = typeof assets.$inferInsert;
+
+/** 素材版本：保存即新增版本；published 按版本记录，当前版本 = MAX(version) */
+export const assetVersions = sqliteTable('asset_versions', {
+  assetId: text('asset_id').notNull(),
+  version: integer('version').notNull(),
+  name: text('name').notNull(),
+  tags: text('tags').notNull().default('[]'),
+  logic: text('logic').notNull(),
+  textureFile: text('texture_file'),
+  previewFile: text('preview_file'),
+  published: integer('published').notNull().default(0),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export type AssetVersionRow = typeof assetVersions.$inferSelect;
+export type NewAssetVersionRow = typeof assetVersions.$inferInsert;
+
+/** 订阅：每用户每素材一条，记录钉住的版本 */
+export const assetSubscriptions = sqliteTable('asset_subscriptions', {
+  userId: integer('user_id').notNull(),
+  assetId: text('asset_id').notNull(),
+  version: integer('version').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export type AssetSubscriptionRow = typeof assetSubscriptions.$inferSelect;
+export type NewAssetSubscriptionRow = typeof assetSubscriptions.$inferInsert;
+
+/** 地图对素材的引用（后续地图编辑器导入落地后写入；本期只读计数） */
+export const assetMapRefs = sqliteTable('asset_map_refs', {
+  mapId: text('map_id').notNull(),
+  slot: integer('slot').notNull(),
+  assetId: text('asset_id').notNull(),
+  version: integer('version').notNull(),
+});
+
+export type AssetMapRefRow = typeof assetMapRefs.$inferSelect;
+export type NewAssetMapRefRow = typeof assetMapRefs.$inferInsert;
