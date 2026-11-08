@@ -217,13 +217,13 @@
     if (!availableTypes(kind, opts, data).includes(type)) return false;
     const target = targetKind(kind, data);
     const listParam = !!(data.isListKind && data.isListKind(kind));
+    const anyState = kind === 'stateAny';
     if (type === 'condition') {
-      if (!listParam) return false;
+      // 条件/列表在标量参数里也可作为筛选列表，由运行时展开
       const element = data.filterType(kind);
       return !!element && (!data.conditionTypeOf || data.conditionTypeOf(comp.cid) === element);
     }
     if (type === 'list') {
-      if (!listParam) return false;
       const element = data.filterType(kind);
       return !!element && listItemsFit(comp.items, element, opts.depth || 0, data);
     }
@@ -236,7 +236,7 @@
       const def = (data.statePathDefs() || []).find((d) => d.template === comp.path);
       if (!def) return false;
       if (isList(comp)) {
-        if (!listParam) return false;
+        if (anyState) return true;
         const element = data.filterType(kind);
         return !!element && data.stateKindOk(def.kind, element);
       }
@@ -256,6 +256,52 @@
     list: '列表值',
     any: '任意',
   };
+
+  const PATH_CATEGORY_LABELS = {
+    global: '全局',
+    force: '势力',
+    tile: '地块',
+    soldier: '地块上的兵',
+    fog: '迷雾',
+    trigger: '触发器',
+    text: '文本',
+    var: '数字变量',
+  };
+  const PATH_CATEGORY_ORDER = ['global', 'force', 'tile', 'soldier', 'fog', 'trigger', 'text', 'var'];
+  const PATH_ARG_LABELS = { seat: '座次', tile: '地块', trigger: '触发器', text: '文本', var: '数字变量' };
+  const PATH_SHORT_LABELS = {
+    'gamestate.forces.{seat}.points': '加点',
+    'gamestate.tiles.{tile}.soldier.owner': '归属',
+    'gamestate.tiles.{tile}.soldier.strength': '兵力',
+    'gamestate.tiles.{tile}.soldier.counter': '反击次数',
+    'gamestate.tiles.{tile}.soldier.isLinked': '连通性',
+    'gamestate.tiles.{tile}.soldier.hasMovement': '移动力',
+    'gamestate.tiles.{tile}.soldier.exists': '是否有兵',
+  };
+
+  /** 路径所属层级；地块守军归属同时出现在“地块”和“地块上的兵”下 */
+  function pathCategoriesOf(def) {
+    if (def.group === 'force') return ['force'];
+    if (def.group === 'tile') {
+      if (/\.soldier\./.test(def.template)) {
+        return def.template.endsWith('.soldier.owner') ? ['tile', 'soldier'] : ['soldier'];
+      }
+      return ['tile'];
+    }
+    if (def.group === 'fog') return ['fog'];
+    if (def.group === 'trigger') return ['trigger'];
+    if (def.group === 'text') return ['text'];
+    if (def.group === 'var') return ['var'];
+    return ['global'];
+  }
+
+  function pathShortLabel(def, category) {
+    if (PATH_SHORT_LABELS[def.template]) return PATH_SHORT_LABELS[def.template];
+    if (category === 'soldier') return def.label.replace(/^地块守军/, '');
+    if (category === 'tile') return def.label.replace(/^地块/, '');
+    if (category === 'force') return def.label.replace(/^势力\s*/, '');
+    return def.label;
+  }
 
   function renderSlot(opts) {
     const { value, kind, data } = opts;
@@ -539,79 +585,184 @@
           renderBody();
         });
         list.appendChild(add);
+        const pickType =
+          element === 'tile' ? 'tile'
+            : element === 'seat' ? 'force'
+              : element === 'trigger' ? 'trigger'
+                : element === 'text' ? 'textId'
+                  : element === 'var' ? 'varId'
+                    : null;
+        if (pickType) {
+          const pickBtn = document.createElement('button');
+          pickBtn.type = 'button';
+          pickBtn.className = 'trg-value-list-add';
+          pickBtn.textContent = '＋ 从地图拾取';
+          pickBtn.title = element === 'tile'
+            ? '暂时关闭弹窗，点击棋盘地块加入列表'
+            : element === 'seat'
+              ? '暂时关闭弹窗，点击势力加入列表'
+              : '暂时关闭弹窗，点击触发器拾取';
+          pickBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const overlays = [...document.querySelectorAll('.trg-value-overlay')];
+            const restore = () => {
+              overlays.forEach((el) => { el.style.display = ''; });
+              if (data.resetHint) data.resetHint();
+              renderBody();
+            };
+            overlays.forEach((el) => { el.style.display = 'none'; });
+            data.armPick?.({
+              type: pickType,
+              label: element === 'tile' ? '地块' : element === 'seat' ? '势力' : '触发器',
+              onValue: (picked) => {
+                const item = element === 'tile' || element === 'seat' ? Number(picked) : String(picked);
+                value.items = value.items || [];
+                if (!value.items.some((x) => !isComponent(x) && String(x) === String(item))) {
+                  value.items.push(item);
+                }
+              },
+              onSettled: restore,
+            });
+          });
+          list.appendChild(pickBtn);
+        }
         body.appendChild(list);
         return;
       }
 
-      // state / before
+      // state / before：对象 → 参数 → 属性 分级选择
       const target = targetKind(kind, data);
       const defs = data.statePathDefs() || [];
-      const row = document.createElement('label');
-      row.className = 'trg-value-row';
-      row.textContent = '状态路径';
-      const sel = document.createElement('select');
-      const compatible = opts.freeKindFilter === false
-        ? defs
-        : defs.filter((d) => data.stateKindOk(d.kind, target));
-      const current = defs.find((d) => d.template === value.path);
-      const options = current && !compatible.includes(current) ? [current, ...compatible] : compatible;
-      for (const d of options) {
-        const o = document.createElement('option');
-        o.value = d.template;
-        o.textContent = (current && d === current && !compatible.includes(d) ? '（不兼容）' : '') + d.label;
-        sel.appendChild(o);
-      }
-      sel.value = value.path || '';
-      sel.addEventListener('change', () => {
-        const def = defs.find((d) => d.template === sel.value);
-        if (!def) return;
-        value.path = def.template;
-        const args = {};
-        for (const p of def.params || []) args[p] = data.defaultArg(p);
-        value.args = args;
-        renderBody();
-      });
-      row.appendChild(sel);
-      body.appendChild(row);
-
-      const def = defs.find((d) => d.template === value.path);
-      value.args = value.args || {};
-      if (def) {
-        for (const p of def.params || []) {
-          const argKind = p;
-          const argValue = value.args[p];
-          const argRow = document.createElement('div');
-          argRow.className = 'trg-value-row';
-          const label = document.createElement('span');
-          label.className = 'trg-value-arg-label';
-          label.textContent = p;
-          argRow.appendChild(label);
-          const literal = data.literalControl(
-            argKind,
-            isComponent(argValue) ? data.defaultArg(argKind) : argValue === undefined ? data.defaultArg(argKind) : argValue,
-            (v) => {
-              if (!isComponent(value.args[p])) value.args[p] = v;
-            },
-          );
-          argRow.appendChild(
-            renderSlot({
-              ...opts,
-              value: isComponent(argValue) ? argValue : undefined,
-              kind: argKind,
-              allowAny: !opts.literalArgs,
-              allowList: !opts.literalArgs,
-              allowed: opts.literalArgs ? [] : null,
-              depth: baseDepth,
-              literal,
-              onChange: (comp) => {
-                value.args[p] = comp || data.defaultArg(argKind);
-                renderBody();
-              },
-              data,
-            }),
-          );
-          body.appendChild(argRow);
+      const kindOk = opts.freeKindFilter === false
+        ? () => true
+        : (def) => data.stateKindOk(def.kind, target);
+      let currentDef = defs.find((d) => d.template === value.path) || null;
+      if (!currentDef && data.resolveStatePath) {
+        const parsed = data.resolveStatePath(value.path);
+        if (parsed) {
+          value.path = parsed.template;
+          value.args = { ...parsed.args, ...(value.args || {}) };
+          currentDef = defs.find((d) => d.template === parsed.template) || null;
         }
+      }
+      const categories = PATH_CATEGORY_ORDER
+        .map((key) => {
+          const all = defs.filter((d) => pathCategoriesOf(d).includes(key));
+          const compatible = all.filter((d) => kindOk(d));
+          return { key, all, compatible };
+        })
+        .filter((cat) => cat.compatible.length || (currentDef && cat.all.includes(currentDef)));
+      let category = currentDef
+        ? pathCategoriesOf(currentDef).find((key) => categories.some((c) => c.key === key))
+        : null;
+      if (!category) category = (categories.find((c) => c.compatible.length) || categories[0])?.key;
+      const cat = categories.find((c) => c.key === category) || null;
+
+      const setDef = (def, resetArgs) => {
+        value.path = def.template;
+        const prev = value.args || {};
+        const args = {};
+        for (const p of def.params || []) {
+          args[p] = !resetArgs && prev[p] !== undefined ? prev[p] : data.defaultArg(p);
+        }
+        value.args = args;
+      };
+
+      if (cat) {
+        const subjectRow = document.createElement('label');
+        subjectRow.className = 'trg-value-row';
+        subjectRow.textContent = '对象';
+        const subjectSel = document.createElement('select');
+        for (const c of categories) {
+          const o = document.createElement('option');
+          o.value = c.key;
+          o.textContent = PATH_CATEGORY_LABELS[c.key] || c.key;
+          o.disabled = c.compatible.length === 0;
+          subjectSel.appendChild(o);
+        }
+        subjectSel.value = cat.key;
+        subjectSel.addEventListener('change', () => {
+          const next = categories.find((c) => c.key === subjectSel.value);
+          const nextDef = next?.compatible[0];
+          if (!nextDef) return;
+          setDef(nextDef, true);
+          renderBody();
+        });
+        subjectRow.appendChild(subjectSel);
+        body.appendChild(subjectRow);
+
+        const def = defs.find((d) => d.template === value.path);
+        value.args = value.args || {};
+        if (def) {
+          for (const p of def.params || []) {
+            const argKind = p;
+            const argValue = value.args[p];
+            const argRow = document.createElement('div');
+            argRow.className = 'trg-value-row';
+            const label = document.createElement('span');
+            label.className = 'trg-value-arg-label';
+            label.textContent = PATH_ARG_LABELS[p] || p;
+            argRow.appendChild(label);
+            const literal = data.literalControl(
+              argKind,
+              isComponent(argValue) ? data.defaultArg(argKind) : argValue === undefined ? data.defaultArg(argKind) : argValue,
+              (v) => {
+                if (!isComponent(value.args[p])) value.args[p] = v;
+              },
+            );
+            argRow.appendChild(
+              renderSlot({
+                ...opts,
+                value: isComponent(argValue) ? argValue : undefined,
+                kind: argKind,
+                allowAny: !opts.literalArgs,
+                allowList: !opts.literalArgs,
+                allowed: opts.literalArgs ? [] : null,
+                depth: baseDepth,
+                literal,
+                onChange: (comp) => {
+                  value.args[p] = comp || data.defaultArg(argKind);
+                  renderBody();
+                },
+                data,
+              }),
+            );
+            body.appendChild(argRow);
+          }
+        }
+
+        const attrRow = document.createElement('label');
+        attrRow.className = 'trg-value-row';
+        attrRow.textContent = '属性';
+        const attrSel = document.createElement('select');
+        const currentInCat = currentDef && cat.all.includes(currentDef) ? currentDef : null;
+        const options = currentInCat && !cat.compatible.includes(currentInCat)
+          ? [currentInCat, ...cat.compatible]
+          : cat.compatible;
+        if (!options.length) {
+          const o = document.createElement('option');
+          o.value = '';
+          o.textContent = '无匹配属性';
+          attrSel.appendChild(o);
+        }
+        for (const d of options) {
+          const o = document.createElement('option');
+          o.value = d.template;
+          o.textContent = (currentInCat && d === currentInCat && !cat.compatible.includes(d) ? '（不兼容）' : '')
+            + pathShortLabel(d, cat.key);
+          attrSel.appendChild(o);
+        }
+        attrSel.value = value.path || '';
+        attrSel.disabled = options.length === 0;
+        attrSel.addEventListener('change', () => {
+          const next = cat.all.find((d) => d.template === attrSel.value);
+          if (!next) return;
+          setDef(next, false);
+          renderBody();
+        });
+        attrRow.appendChild(attrSel);
+        body.appendChild(attrRow);
       }
 
       const typeHint = document.createElement('p');
@@ -642,6 +793,10 @@
     argToComponent: dslArgToComponent,
     createDefault,
     canUse,
+    PATH_CATEGORY_LABELS,
+    PATH_CATEGORY_ORDER,
+    pathCategoriesOf,
+    pathShortLabel,
     renderSlot,
     openConfig,
   };

@@ -403,6 +403,12 @@ describe('状态路径与文本校验', () => {
     ).toBe(true);
   });
 
+  it('可以读取地块守军反击次数', () => {
+    const state = start([]);
+    expect(resolveStatePath(state, 'gamestate.tiles.0.soldier.counter')).toBe(1);
+    expect(resolveStatePath(state, 'gamestate.tiles.1.soldier.counter')).toBeNull();
+  });
+
   it('文本状态断言只接受已有文本 id 与布尔值', () => {
     const ok = map([
       {

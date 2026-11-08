@@ -351,13 +351,21 @@ const ScriptEditor = (() => {
   }
   function defaultHint() {
     if (!state.editing) return '';
-    return `正在编辑「${state.editing.id}」：拖动 ⠿/标题调整或嵌套，右键删除；值组件在类别选「值」后点 ＋ 创建，再拖入参数槽。`;
+    return `正在编辑「${state.editing.id}」：拖动 ⠿/标题调整或嵌套，右键删除；参数聚焦后可直接点棋盘/势力/触发器拾取。`;
   }
   function setHint(message, isError = false) {
     const hint = $('trg-hint');
     if (!hint) return;
     hint.textContent = message;
     hint.classList.toggle('err', isError);
+  }
+
+  /** 用户开始修改后清除上一次提交留下的红色错误提示 */
+  function clearErrorHint() {
+    const hint = $('trg-hint');
+    if (!hint || !hint.classList.contains('err')) return;
+    if (state.pick) return;
+    setHint(defaultHint());
   }
 
   // ==================== 模型 ====================
@@ -896,6 +904,7 @@ const ScriptEditor = (() => {
   }
 
   function refFilterType(kind) {
+    if (kind === 'intList') return 'int';
     if (kind === 'tile' || kind === 'tileList') return 'tile';
     if (kind === 'seat' || kind === 'owner' || kind === 'seatList') return 'seat';
     if (kind === 'trigger') return 'trigger';
@@ -905,7 +914,7 @@ const ScriptEditor = (() => {
   }
 
   function isListRefKind(kind) {
-    return kind === 'tileList' || kind === 'seatList';
+    return kind === 'tileList' || kind === 'seatList' || kind === 'intList';
   }
 
   /** 状态路径类型能否作为该参数的值（与 shared params.ts 保持一致） */
@@ -2293,7 +2302,12 @@ const ScriptEditor = (() => {
     const ctx = mapStateCtx();
     return {
       statePathDefs: () => StatePaths.DEFS,
+      resolveStatePath: (path) => {
+        const parsed = StatePaths.parse(String(path || ''));
+        return parsed ? { template: parsed.def.template, args: parsed.args } : null;
+      },
       stateKindOk: (stateKind, kind) => {
+        if (kind === 'stateAny') return true;
         const target = isListRefKind(kind) ? refFilterType(kind) : kind;
         return refStateKindOk(stateKind, target);
       },
@@ -2316,6 +2330,10 @@ const ScriptEditor = (() => {
       },
       literalControl: (kind, value, onChange) => makeLiteralControl(kind, value, onChange),
       showMenu: (x, y, items) => showContextMenu(x, y, items),
+      armPick: (opts) => armPick(opts),
+      resetHint: () => {
+        if (state.editing) setHint(defaultHint());
+      },
       peekValueDrop: (raw) => peekFreeValue(raw),
       takeValueDrop: (raw) => takeFreeValue(raw),
       renderValueSources: (excludeComp) => renderFreeValueSources(excludeComp),
@@ -2389,6 +2407,30 @@ const ScriptEditor = (() => {
     return el;
   }
 
+  /** 跟随参数类型自动进入拾取：聚焦/点击控件后，点屏幕元素回填 */
+  function autoPick(control, type, label, apply) {
+    if (!control) return;
+    const arm = () => {
+      if (state.pick?.anchor === control && state.pick.type === type) return;
+      armPick({
+        type,
+        label,
+        anchor: control,
+        onValue: (value) => apply(String(value)),
+      });
+    };
+    control.addEventListener('focus', arm);
+    control.addEventListener('click', arm);
+    control.addEventListener('change', () => {
+      if (state.pick?.anchor === control) cancelPick();
+    });
+    if (control.tagName === 'INPUT') {
+      control.addEventListener('input', () => {
+        if (state.pick?.anchor === control) cancelPick();
+      });
+    }
+  }
+
   /** 参数槽：默认字面量，可嵌入当前值/前态值/变量/引用值/列表值 */
   function withParamRef(node, param, control) {
     const kind = refKindOf(node, param);
@@ -2449,6 +2491,15 @@ const ScriptEditor = (() => {
     return StatePaths.fill(def.template, args);
   }
 
+  /** 预期值可用的屏幕拾取：地形取地块地形，兵力取地块兵力，归属/座次取势力 */
+  function expectedPickType(node, kind) {
+    const path = String(node.params.path || '');
+    if (kind === 'terrain') return 'terrain';
+    if (kind === 'owner' || kind === 'seat') return 'force';
+    if (kind === 'int' && /\.soldier\.strength$/.test(path)) return 'tileStrength';
+    return null;
+  }
+
   /** 特殊字段：预期值 / 变量值。只开放字面量、当前值、变量当前值 */
   function renderSpecialValue(node, key, def) {
     node.specialValues = node.specialValues || {};
@@ -2473,6 +2524,18 @@ const ScriptEditor = (() => {
       if (pdef) kind = pdef.kind;
       const param = def.params.find((p) => p.key === 'value');
       literal = renderStateValueControl(node, param);
+      const pickType = expectedPickType(node, kind);
+      if (pickType) {
+        autoPick(
+          literal.querySelector('input.trg-param, select.trg-param'),
+          pickType,
+          '预期值',
+          (v) => {
+            node.params.value = String(v);
+            renderEditor();
+          },
+        );
+      }
     } else {
       literal = makeLiteralControl('int', node.params[key], (v) => {
         node.params[key] = String(v);
@@ -2710,9 +2773,238 @@ const ScriptEditor = (() => {
   function defaultPathArg(kind, ctx) {
     if (kind === 'seat') return ctx.seats.length ? String(ctx.seats[0].seat) : 'player';
     if (kind === 'tile') return '0';
+    if (kind === 'int') return '0';
     if (kind === 'text') return ctx.texts[0] ?? '';
     if (kind === 'var') return ctx.vars[0] ?? '';
     return ctx.ids[0] ?? '';
+  }
+
+  /** 断言当前路径的 kind（优先取吸附的值组件） */
+  function assertPathKind(node) {
+    const comp = node.assertSource;
+    if (comp) {
+      const mode = comp.mode === 'ref' ? 'condition' : comp.mode;
+      if (mode === 'variable') return 'int';
+      if (mode === 'state' || mode === 'before') {
+        const def =
+          StatePaths.DEFS.find((d) => d.template === comp.path) ||
+          StatePaths.parse(String(comp.path || ''))?.def;
+        return def?.kind || null;
+      }
+      return null;
+    }
+    const raw = String(node.params.path || '');
+    const def =
+      StatePaths.DEFS.find((d) => d.template === raw) ||
+      StatePaths.parse(raw)?.def;
+    return def?.kind || null;
+  }
+
+  /** 吸附的值组件 → 断言 path / filterArgs */
+  function syncAssertSource(node) {
+    const comp = node.assertSource;
+    if (!comp) return;
+    const mode = comp.mode === 'ref' ? 'condition' : comp.mode;
+    if (mode === 'variable') {
+      node.params.path = `gamestate.vars.${comp.varId}`;
+      node.filterArgs = {};
+    } else if (mode === 'state' || mode === 'before') {
+      node.params.path = comp.path;
+      node.filterArgs = { ...(comp.args || {}) };
+    }
+  }
+
+  function resetAssertExpectation(node) {
+    node.params.cmp = '=';
+    node.params.value_mode = 'literal';
+    node.params.value = '';
+    delete node.params.value_ref;
+    if (node.specialValues) delete node.specialValues.value;
+  }
+
+  /** 断言第一参数：内嵌分级路径选择，也可吸附当前值/变量值组件 */
+  function renderAssertPathPicker(node) {
+    const ctx = mapStateCtx();
+    const defs = StatePaths.DEFS;
+    const raw = String(node.params.path || '');
+    let currentDef = defs.find((d) => d.template === raw) || null;
+    if (!currentDef) {
+      const parsed = StatePaths.parse(raw);
+      if (parsed) {
+        currentDef = parsed.def;
+        node.params.path = parsed.def.template;
+        node.filterArgs = { ...parsed.args, ...(node.filterArgs || {}) };
+      }
+    }
+    if (!currentDef) {
+      currentDef = defs[0];
+      node.params.path = currentDef.template;
+      node.filterArgs = {};
+    }
+    const categories = ValueEditor.PATH_CATEGORY_ORDER
+      .map((key) => ({
+        key,
+        all: defs.filter((d) => ValueEditor.pathCategoriesOf(d).includes(key)),
+      }))
+      .filter((c) => c.all.length);
+    let category = ValueEditor.pathCategoriesOf(currentDef).find((key) =>
+      categories.some((c) => c.key === key),
+    ) || categories[0].key;
+    const cat = categories.find((c) => c.key === category) || categories[0];
+
+    const wrap = document.createElement('span');
+    wrap.className = 'trg-value-wrap trg-statepath trg-assert-path';
+
+    const setDef = (def, resetArgs) => {
+      const prevKind = assertPathKind(node);
+      node.params.path = def.template;
+      const args = {};
+      for (const p of def.params || []) {
+        const prev = !resetArgs && node.filterArgs ? node.filterArgs[p] : undefined;
+        args[p] = prev !== undefined ? prev : defaultPathArg(p, ctx);
+      }
+      node.filterArgs = args;
+      if (assertPathKind(node) !== prevKind) resetAssertExpectation(node);
+      renderEditor();
+    };
+
+    const objectSel = document.createElement('select');
+    objectSel.className = 'trg-param';
+    objectSel.title = '断言对象';
+    for (const c of categories) {
+      const o = document.createElement('option');
+      o.value = c.key;
+      o.textContent = ValueEditor.PATH_CATEGORY_LABELS[c.key] || c.key;
+      objectSel.appendChild(o);
+    }
+    objectSel.value = cat.key;
+    fitWidth(objectSel, objectSel.selectedOptions[0]?.textContent || '');
+    objectSel.addEventListener('change', () => {
+      const next = categories.find((c) => c.key === objectSel.value);
+      if (!next || !next.all.length) return;
+      setDef(next.all[0], true);
+    });
+    wrap.appendChild(objectSel);
+
+    node.filterArgs = node.filterArgs || {};
+    for (const p of currentDef.params || []) {
+      let flow = node.filterArgs[p];
+      if (flow && typeof flow === 'object' && flow.mode === 'literal') flow = flow.value;
+      node.filterArgs[p] = flow !== undefined ? flow : defaultPathArg(p, ctx);
+      const label = document.createElement('span');
+      label.className = 'trg-path-arg-label';
+      label.textContent = p;
+      wrap.appendChild(label);
+      const literal = makeLiteralControl(
+        p,
+        ValueEditor.isComponent(flow) ? defaultPathArg(p, ctx) : flow,
+        (v) => {
+          node.filterArgs[p] = v;
+        },
+      );
+      const pickType =
+        p === 'seat' ? 'force'
+          : p === 'tile' ? 'tile'
+            : p === 'trigger' ? 'trigger'
+              : p === 'text' ? 'textId'
+                : p === 'var' ? 'varId'
+                  : null;
+      if (pickType) {
+        autoPick(literal, pickType, p, (v) => {
+          node.filterArgs[p] = v;
+          renderEditor();
+        });
+      }
+      wrap.appendChild(
+        ValueEditor.renderSlot({
+          value: ValueEditor.isComponent(flow) ? flow : undefined,
+          kind: p,
+          allowAny: true,
+          allowList: true,
+          allowed: null,
+          depth: 0,
+          literal,
+          data: valueEditorData(),
+          onChange: (comp) => {
+            node.filterArgs[p] = comp || defaultPathArg(p, ctx);
+            renderEditor();
+          },
+        }),
+      );
+    }
+
+    const attrSel = document.createElement('select');
+    attrSel.className = 'trg-param';
+    attrSel.title = '断言属性';
+    for (const d of cat.all) {
+      const o = document.createElement('option');
+      o.value = d.template;
+      o.textContent = ValueEditor.pathShortLabel(d, cat.key);
+      attrSel.appendChild(o);
+    }
+    attrSel.value = currentDef.template;
+    fitWidth(attrSel, attrSel.selectedOptions[0]?.textContent || '');
+    attrSel.addEventListener('change', () => {
+      const next = cat.all.find((d) => d.template === attrSel.value);
+      if (!next) return;
+      setDef(next, false);
+    });
+    wrap.appendChild(attrSel);
+    return wrap;
+  }
+
+  function renderAssertSource(node) {
+    const data = {
+      ...valueEditorData(),
+      rerender: () => {
+        const before = assertPathKind(node);
+        syncAssertSource(node);
+        if (assertPathKind(node) !== before) resetAssertExpectation(node);
+        renderEditor();
+      },
+    };
+    return ValueEditor.renderSlot({
+      value: node.assertSource,
+      kind: 'stateAny',
+      allowAny: false,
+      allowList: false,
+      allowed: ['state', 'variable'],
+      depth: 0,
+      literal: renderAssertPathPicker(node),
+      data,
+      onChange: (comp) => {
+        const before = assertPathKind(node);
+        if (comp) node.assertSource = comp;
+        else delete node.assertSource;
+        syncAssertSource(node);
+        if (assertPathKind(node) !== before) resetAssertExpectation(node);
+        renderEditor();
+      },
+    });
+  }
+
+  /** 断言比较符：整数类支持大小比较，其他类型只支持等于/不等于/改变 */
+  function renderAssertCmp(node) {
+    const kind = assertPathKind(node);
+    const intLike = ['int', 'terrain', 'difficulty', 'seat', 'owner'].includes(kind);
+    const options = intLike
+      ? [['=', '等于'], ['!=', '≠'], ['>', '>'], ['<', '<'], ['>=', '≥'], ['<=', '≤'], ['changed', '改变']]
+      : [['=', '等于'], ['!=', '≠'], ['changed', '改变']];
+    const current = String(node.params.cmp || '=');
+    if (!options.some(([value]) => value === current)) node.params.cmp = '=';
+    const sel = document.createElement('select');
+    sel.className = 'trg-param';
+    sel.title = '比较';
+    sel.innerHTML = options
+      .map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`)
+      .join('');
+    sel.value = node.params.cmp;
+    fitWidth(sel, sel.selectedOptions[0]?.textContent || '=');
+    sel.addEventListener('change', () => {
+      node.params.cmp = sel.value;
+      renderEditor();
+    });
+    return sel;
   }
 
   /**
@@ -3902,6 +4194,14 @@ const ScriptEditor = (() => {
           // 断言的“改变”谓词不需要预期值；预期值/变量值使用受限值组件槽
           if (node.op === 'state_assert') {
             const changed = String(node.params.cmp) === 'changed';
+            if (part === 'path') {
+              el.appendChild(renderAssertSource(node));
+              return;
+            }
+            if (part === 'cmp') {
+              el.appendChild(renderAssertCmp(node));
+              return;
+            }
             if (part === 'value_mode') {
               if (!changed) el.appendChild(renderSpecialValue(node, 'value', def));
               return;
@@ -4253,6 +4553,7 @@ const ScriptEditor = (() => {
   const FREE_LIST_KINDS = [
     ['tileList', '地块'],
     ['seatList', '座次'],
+    ['intList', '数字'],
   ];
 
   /** 游离值组件当前对应的参数类型 */
@@ -4462,7 +4763,7 @@ const ScriptEditor = (() => {
   function markPickZones(type) {
     clearPickZones();
     const els = [];
-    if (type === 'tile' || type === 'terrain') els.push($('canvas-wrap'));
+    if (type === 'tile' || type === 'terrain' || type === 'tileStrength') els.push($('canvas-wrap'));
     else if (type === 'force') els.push($('right'), $('player-list'));
     else if (type === 'trigger' || type === 'textId' || type === 'varId') els.push($('right'), $('trigger-list'));
     state.pickZones = els.filter(Boolean);
@@ -4482,7 +4783,9 @@ const ScriptEditor = (() => {
         ? '棋盘地块'
         : param.type === 'terrain'
           ? '棋盘地块（取其地形）'
-          : param.type === 'force'
+          : param.type === 'tileStrength'
+            ? '棋盘地块（取其兵力）'
+            : param.type === 'force'
             ? '右侧「势力」列表中的势力'
             : param.type === 'textId'
               ? '右侧「触发器」列表中的触发器（取其文本）'
@@ -4503,16 +4806,19 @@ const ScriptEditor = (() => {
       label: opts.label,
       onValue: opts.onValue,
       onSettled: opts.onSettled,
-      anchor: null,
+      anchor: opts.anchor ?? null,
       param: null,
       key: null,
       node: null,
     };
+    if (opts.anchor) opts.anchor.classList.add('picking');
     markPickZones(opts.type);
     const where =
       opts.type === 'tile' || opts.type === 'terrain'
         ? '棋盘地块'
-        : opts.type === 'force'
+        : opts.type === 'tileStrength'
+          ? '棋盘地块（取其兵力）'
+          : opts.type === 'force'
           ? '右侧「势力」列表中的势力'
           : '右侧「触发器」列表中的触发器';
     setHint(`点击${where}填充「${opts.label}」；任意点击后返回。`);
@@ -4639,6 +4945,7 @@ const ScriptEditor = (() => {
     if (pick.onValue) {
       const cb = pick.onValue;
       const settle = pick.onSettled;
+      if (pick.anchor) pick.anchor.classList.remove('picking');
       state.pick = null;
       clearPickZones();
       cb(String(value));
@@ -4665,7 +4972,7 @@ const ScriptEditor = (() => {
   function handleBoardClick(index) {
     const pick = state.pick;
     if (!pick) return false;
-    if (pick.type !== 'tile' && pick.type !== 'terrain') {
+    if (pick.type !== 'tile' && pick.type !== 'terrain' && pick.type !== 'tileStrength') {
       cancelPick();
       return true;
     }
@@ -4676,6 +4983,8 @@ const ScriptEditor = (() => {
     }
     if (pick.type === 'terrain') {
       fillPick(map.battlefield[index][0]);
+    } else if (pick.type === 'tileStrength') {
+      fillPick(map.battlefield[index][2]);
     } else {
       fillPick(index);
     }
@@ -4805,6 +5114,13 @@ const ScriptEditor = (() => {
 
   // ==================== 事件绑定 ====================
   function bind() {
+    const clearErrorOnEdit = (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('#trg-editor, .trg-value-overlay, #trg-new-id')) clearErrorHint();
+    };
+    document.addEventListener('input', clearErrorOnEdit, true);
+    document.addEventListener('change', clearErrorOnEdit, true);
     $('btn-trg-create')?.addEventListener('click', () => createDraft());
     $('btn-trg-folder')?.addEventListener('click', () => {
       const map = Editor.getState().map;

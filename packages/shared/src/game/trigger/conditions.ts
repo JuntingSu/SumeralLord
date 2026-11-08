@@ -384,7 +384,7 @@ function canonicalValues(
     unique.set(String(value), value);
   }
   return [...unique.values()].sort((a, b) => {
-    if (type === 'tile' || type === 'seat') return Number(a) - Number(b);
+    if (type === 'int' || type === 'tile' || type === 'seat') return Number(a) - Number(b);
     if (type === 'trigger') {
       return (triggerOrder.get(String(a)) ?? 0) - (triggerOrder.get(String(b)) ?? 0);
     }

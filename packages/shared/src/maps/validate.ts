@@ -180,6 +180,8 @@ function validatePathArgLiteral(arg: unknown, kind: TriggerParamKind, ctx: State
       return typeof arg === 'string' && ctx.texts.has(arg);
     case 'var':
       return typeof arg === 'string' && ctx.vars.has(arg);
+    case 'int':
+      return isInt(arg);
     default:
       return false;
   }

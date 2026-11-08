@@ -372,6 +372,15 @@ describe('值组件运行时', () => {
     expect(value).toEqual({ kind: 'list', type: 'tile', values: [1, 2, 3] });
   });
 
+  it('求值器：数字列表按数值排序去重', () => {
+    const state = start([]);
+    expect(evaluateValueRef({ list: [3, 1, 3, 2] }, 'intList', valueEnv(state))).toEqual({
+      kind: 'list',
+      type: 'int',
+      values: [1, 2, 3],
+    });
+  });
+
   it('求值器：引用值去重排序，空引用返回空列表', () => {
     const state = start([]);
     const env: ValueEvalEnv = {

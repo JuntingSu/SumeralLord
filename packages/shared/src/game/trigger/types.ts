@@ -55,7 +55,7 @@ export type TriggerIntentType = (typeof TRIGGER_INTENT_TYPES)[number];
 export type TriggerCompare = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'changed';
 
 /** 可被条件筛选/效果遍历的列表元素类型 */
-export type TriggerValueType = 'tile' | 'seat' | 'trigger' | 'text' | 'var';
+export type TriggerValueType = 'int' | 'tile' | 'seat' | 'trigger' | 'text' | 'var';
 
 /** 条件产出的筛选列表 */
 export interface TriggerFilterList {

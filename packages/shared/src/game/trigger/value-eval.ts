@@ -97,6 +97,7 @@ function varIdsOfState(state: GameState): string[] {
 
 /** any 筛选变量的取值域 */
 export function domainValues(state: GameState, type: TriggerValueType): Array<number | string> {
+  if (type === 'int') return [];
   if (type === 'tile') {
     return Array.from({ length: state.rows * state.columns }, (_, i) => i);
   }

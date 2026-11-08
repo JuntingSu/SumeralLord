@@ -64,6 +64,30 @@ describe('valueeditor 模型', () => {
     expect(ValueEditor.componentToRef(comp)).toEqual(dsl);
   });
 
+  it('筛选列表可以放入标量路径参数，但不能放入标量预期值槽', () => {
+    const data = {
+      statePathDefs: () => [
+        { template: 'gamestate.tiles.{tile}.terrain', kind: 'terrain', params: ['tile'] },
+        { template: 'gamestate.tiles.{tile}.soldier.strength', kind: 'int', params: ['tile'] },
+      ],
+      stateKindOk: (stateKind: string, kind: string) => {
+        if (kind === 'tile') return stateKind === 'int';
+        if (kind === 'terrain') return stateKind === 'terrain' || stateKind === 'int';
+        if (kind === 'int') return ['int', 'terrain', 'difficulty', 'seat', 'owner'].includes(stateKind);
+        return false;
+      },
+      filterType: (kind: string) => (kind === 'tile' ? 'tile' : kind === 'intList' ? 'int' : null),
+      isListKind: (kind: string) => kind === 'tileList' || kind === 'seatList' || kind === 'intList',
+      conditionTypeOf: () => 'tile',
+    };
+    const filterOpts = { allowAny: true, allowList: true, allowed: null, depth: 0 };
+    const expectedOpts = { allowAny: false, allowList: false, allowed: ['state', 'variable'], depth: 0 };
+    expect(ValueEditor.canUse({ mode: 'list', items: [0, 1] }, 'tile', filterOpts, data)).toBe(true);
+    expect(ValueEditor.canUse({ mode: 'condition', cid: 'c1' }, 'tile', filterOpts, data)).toBe(true);
+    expect(ValueEditor.canUse({ mode: 'list', items: [0, 1] }, 'int', filterOpts, data)).toBe(false);
+    expect(ValueEditor.canUse({ mode: 'list', items: [0] }, 'terrain', expectedOpts, data)).toBe(false);
+  });
+
   it('路径参数往返（any/ref/state/list）', () => {
     const dsl = {
       gamestate: 'gamestate.tiles.{tile}.soldier.owner',
