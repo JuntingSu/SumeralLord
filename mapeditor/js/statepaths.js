@@ -46,6 +46,7 @@ const StatePaths = (() => {
     D('gamestate.tiles.{tile}.soldier.strength', '地块守军兵力', 'tile', 'int', ['tile'], true),
     D('gamestate.tiles.{tile}.soldier.isLinked', '地块守军是否连兵', 'tile', 'bool', ['tile'], true),
     D('gamestate.tiles.{tile}.soldier.hasMovement', '地块守军是否有移动力', 'tile', 'bool', ['tile'], true),
+    D('gamestate.tiles.{tile}.soldier.counter', '地块守军反击次数', 'tile', 'int', ['tile'], true),
     D('gamestate.fogOverrides.enabled', '迷雾覆盖是否开启', 'fog', 'bool', [], true),
     D('gamestate.triggerRuntime.firedCounts.{trigger}', '触发器已触发次数', 'trigger', 'int', ['trigger']),
     D('gamestate.texts.{text}.visible', '文本状态', 'text', 'textVisible', ['text']),

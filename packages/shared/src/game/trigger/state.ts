@@ -308,6 +308,18 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     },
   },
   {
+    template: 'gamestate.tiles.{tile}.soldier.counter',
+    label: '地块守军反击次数',
+    group: 'tile',
+    kind: 'int',
+    nullable: true,
+    params: ['tile'],
+    get: (state, args) => {
+      const soldier = soldierOf(state, resolveTileArg(state, args.tile));
+      return soldier === undefined ? undefined : (soldier ? soldier.counter : null);
+    },
+  },
+  {
     template: 'gamestate.fogOverrides.enabled',
     label: '迷雾覆盖是否开启',
     group: 'fog',

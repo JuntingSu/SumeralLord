@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>数字领主 · 地图编辑器</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261108u">
 </head>
 <body>
 
@@ -76,9 +76,10 @@
           <select id="trg-kind" title="组件类别">
             <option value="condition">条件</option>
             <option value="effect">效果</option>
+            <option value="value">值</option>
           </select>
           <select id="trg-op" title="当前类别下的合法条目"></select>
-          <button id="btn-trg-add" title="添加组件到 E 型容器的对应位置">＋</button>
+          <button id="btn-trg-add" title="添加条件/效果组件，或创建游离值组件">＋</button>
         </div>
         <div class="trg-scroll">
           <div id="trg-e" class="trg-e">
@@ -110,6 +111,10 @@
           <div id="trg-free" class="trg-free" hidden>
             <span class="trg-free-label">游离组件</span>
             <div class="trg-row" id="trg-free-row" data-drop="free"></div>
+          </div>
+          <div id="trg-free-values" class="trg-free" hidden>
+            <span class="trg-free-label">游离值组件</span>
+            <div class="trg-row" id="trg-free-value-row"></div>
           </div>
         </div>
         <p class="hint" id="trg-hint"></p>
@@ -457,7 +462,8 @@
 <script src="js/players.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/statepaths.js"></script>
-<script src="js/scripteditor.js"></script>
+<script src="js/valueeditor.js?v=20261108u"></script>
+<script src="js/scripteditor.js?v=20261108u"></script>
 <script src="js/main.js"></script>
 <script src="js/mobile.js"></script>
 </body>

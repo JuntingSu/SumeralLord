@@ -55,7 +55,7 @@ export type TriggerIntentType = (typeof TRIGGER_INTENT_TYPES)[number];
 export type TriggerCompare = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'changed';
 
 /** 可被条件筛选/效果遍历的列表元素类型 */
-export type TriggerValueType = 'tile' | 'seat' | 'trigger' | 'text' | 'var';
+export type TriggerValueType = 'int' | 'tile' | 'seat' | 'trigger' | 'text' | 'var';
 
 /** 条件产出的筛选列表 */
 export interface TriggerFilterList {
@@ -63,24 +63,31 @@ export interface TriggerFilterList {
   values: Array<number | string>;
 }
 
-/** 参数引用：条件列表，或当前/前态 gamestate 标量 */
-export type TriggerParamRef =
-  | { ref: string }
-  | { gamestate: string; at?: 'current' | 'before' };
+/** 值组件的列表项 / 路径参数值：字面量或值引用 */
+export type TriggerValueExpr = string | number | boolean | null | TriggerParamRef;
 
-/** 断言动态参数：具体值 / 任意（筛选）/ 条件列表引用 / gamestate 标量 */
+/** 参数槽里的值组件：当前/前态值、条件筛选引用、列表值 */
+export type TriggerParamRef =
+  | { gamestate: string; at?: 'current' | 'before'; args?: Record<string, TriggerPathArg> }
+  | { ref: string }
+  | { list: TriggerValueExpr[] };
+
+/** 路径参数：字面量 / 任意（筛选）/ 条件列表引用 / 当前/前态值 / 列表值 */
 export type TriggerPathArg =
   | string
   | number
+  | boolean
+  | null
   | { any: true }
   | { ref: string }
-  | { gamestate: string; at?: 'current' | 'before' };
+  | { gamestate: string; at?: 'current' | 'before'; args?: Record<string, TriggerPathArg> }
+  | { list: TriggerValueExpr[] };
 
 /** 所有脚本组件的公共字段 */
 export interface TriggerComponentBase {
   /** 持久化组件编号（同触发器内唯一），供其他组件引用 */
   cid?: string;
-  /** 参数引用；patch 参数使用 "patch.<key>" */
+  /** 参数引用；patch 参数使用基础 key（如 strength），运行时再写入 patch */
   refs?: Record<string, TriggerParamRef>;
 }
 
