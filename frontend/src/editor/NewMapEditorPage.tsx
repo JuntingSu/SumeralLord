@@ -28,7 +28,7 @@ import {
   searchMaps,
 } from './core/io';
 import { createDefaultMap, defaultAuthor, randomId } from './core/map';
-import { collectMapIssues } from './core/validate';
+import { blockingIssues } from './core/validate';
 import { generate } from './core/generator';
 import { createFallbackMap, useEditorStore } from './store/editorStore';
 import './newmapeditor.css';
@@ -252,7 +252,7 @@ export default function NewMapEditorPage() {
           const returned = parsed && typeof parsed === 'object' && 'map' in parsed ? parsed.map : (parsed as MapFileData);
           if (!returned || typeof returned !== 'object') throw new Error('地图数据为空');
           const id = (parsed as { id?: string }).id || (returned as MapFileData).id || randomId();
-          const errors = collectMapIssues(returned).filter((i) => i.level === 'error');
+          const errors = blockingIssues(returned);
           setMap(returned, id);
           setStatus(
             errors.length
@@ -388,7 +388,7 @@ export default function NewMapEditorPage() {
       setStatus('没有地图可游玩', 'error');
       return;
     }
-    const errors = collectMapIssues(s.map).filter((i) => i.level === 'error');
+    const errors = blockingIssues(s.map);
     if (errors.length) {
       setStatus(`校验未通过（${errors.length} 处错误），请先修复`, 'error');
       return;
@@ -467,7 +467,7 @@ export default function NewMapEditorPage() {
       setStatus(res.error ?? '地图码解析失败', 'error');
       return;
     }
-    const errors = collectMapIssues(res.map).filter((i) => i.level === 'error');
+    const errors = blockingIssues(res.map);
     unlinkWork();
     setMap(res.map, randomId());
     mapcodeDlgRef.current?.close();

@@ -15,7 +15,7 @@ import {
   serialize,
 } from '../core/map';
 import { createWork, mapHash, updateWork } from '../core/io';
-import { collectMapIssues } from '../core/validate';
+import { blockingIssues } from '../core/validate';
 import type { ViewState } from '../canvas/renderer';
 
 export type Tool = 'paint' | 'pan' | 'script' | 'random';
@@ -226,7 +226,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (!s.work || !s.map || s.syncingWork) return false;
     const dirty = mapHash(s.map) !== s.work.hash;
     if (!manual && !dirty) return true;
-    const errors = collectMapIssues(s.map).filter((i) => i.level === 'error');
+    const errors = blockingIssues(s.map);
     if (errors.length) {
       if (manual) s.setStatus(`校验未通过（${errors.length} 处错误），请先修复`, 'error');
       return false;
@@ -260,7 +260,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       return false;
     }
     if (s.work) return s.syncWork(true);
-    const errors = collectMapIssues(s.map).filter((i) => i.level === 'error');
+    const errors = blockingIssues(s.map);
     if (errors.length) {
       s.setStatus(`校验未通过（${errors.length} 处错误），请先修复`, 'error');
       return false;

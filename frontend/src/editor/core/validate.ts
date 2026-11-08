@@ -4,6 +4,7 @@ import {
   parseStatePathTemplate,
   validateStatePath,
   validateStateText,
+  validateMapData,
   type StatePathContext,
   type StatePathDef,
   type StateValueKind,
@@ -301,6 +302,23 @@ export function collectMapIssues(map: unknown): MapIssue[] {
   return issues;
 }
 
+/** 合法性以 @dl/shared 的 validateMapData 为准（与后端保存接口一致） */
+export function isMapLegal(map: unknown): boolean {
+  return validateMapData(map);
+}
+
+/**
+ * 保存/PVE 前的硬校验：
+ * - shared 判定合法 → 一律放行；
+ * - shared 判定非法 → 优先返回本地详细中文错误；本地没有覆盖到时给通用错误。
+ */
+export function blockingIssues(map: unknown): MapIssue[] {
+  if (validateMapData(map)) return [];
+  const errors = collectMapIssues(map).filter((i) => i.level === 'error');
+  if (errors.length) return errors;
+  return [{ level: 'error', text: '地图结构校验未通过（shared validateMapData）' }];
+}
+
 export function errorCount(map: MapFileData | unknown): number {
-  return collectMapIssues(map).filter((i) => i.level === 'error').length;
+  return blockingIssues(map).length;
 }

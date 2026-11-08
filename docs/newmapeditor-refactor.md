@@ -41,6 +41,7 @@ frontend/src/editor/
 - 画笔/拖动/脚本/随机工具；地形/归属/兵力、三种画笔模式；撤销/重做；四边扩缩。
 - 地图信息、标签推荐、势力增删/座次拖动/旗帜选择、AI/队伍。
 - 保存为我的作品、60 秒自动同步、dirty 状态、未同步离开保护（含浏览器后退 popstate 拦截）。
+- 合法性以 `@dl/shared` 的 `validateMapData` 为准：保存作品和 PVE 前的 `blockingIssues` 先跑 shared；本地 `collectMapIssues` 只补充旧版中文诊断。
 - PVE 游玩/测试交接；新页测试往返回到新页。
 - 桌面与窄屏布局、悬浮工具、底栏画笔预览、设置/更多/服务器导入/上传菜单/移动端 toast。
 
