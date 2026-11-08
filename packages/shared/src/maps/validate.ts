@@ -757,8 +757,17 @@ function validateEffect(
           typeof e.enabled === 'boolean' ||
           e.enabled === 'flipped' ||
           e.enabled === 'unchanged') &&
-        (has('reveal') || (Array.isArray(e.reveal) && e.reveal.every((t) => isTile(t, total)))) &&
-        (has('hide') || (Array.isArray(e.hide) && e.hide.every((t) => isTile(t, total))))
+        (e.reveal === undefined ||
+          has('reveal') ||
+          (Array.isArray(e.reveal) && e.reveal.every((t) => isTile(t, total)))) &&
+        (e.hide === undefined ||
+          has('hide') ||
+          (Array.isArray(e.hide) && e.hide.every((t) => isTile(t, total))))
+      );
+    case 'set_tile_fog':
+      return (
+        (has('tile') || isTile(e.tile, total)) &&
+        (has('mode') || ['fog', 'open', 'global', 'flip'].includes(String(e.mode)))
       );
     case 'show_text':
       return (

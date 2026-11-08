@@ -95,7 +95,12 @@ function cloneState(s: GameState): GameState {
     timeSettings: { ...s.timeSettings },
     turnOrder: [...s.turnOrder],
     fogOverrides: s.fogOverrides
-      ? { ...s.fogOverrides, revealed: [...s.fogOverrides.revealed], hidden: [...s.fogOverrides.hidden] }
+      ? {
+          ...s.fogOverrides,
+          revealed: [...s.fogOverrides.revealed],
+          hidden: [...s.fogOverrides.hidden],
+          ...(s.fogOverrides.tiles ? { tiles: { ...s.fogOverrides.tiles } } : {}),
+        }
       : null,
     triggerRuntime: s.triggerRuntime
       ? {
@@ -895,15 +900,43 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
             ? !(cur.enabled ?? false)
             : effect.enabled;
       const next = {
+        ...cur,
         enabled,
-        revealed: mergeTileList(cur.revealed, effect.reveal),
-        hidden: mergeTileList(cur.hidden, effect.hide),
+        revealed: mergeTileList(cur.revealed, effect.reveal ?? []),
+        hidden: mergeTileList(cur.hidden, effect.hide ?? []),
       };
       ctx.state.fogOverrides = next;
       ctx.chain.push({
         level: 5,
         kind: 'FOG_CHANGE',
         overrides: { ...next, revealed: [...next.revealed], hidden: [...next.hidden] },
+      });
+      return;
+    }
+    case 'set_tile_fog': {
+      const cur = ctx.state.fogOverrides ?? { revealed: [], hidden: [] };
+      const tiles = { ...(cur.tiles ?? {}) };
+      const current = tiles[effect.tile];
+      const mode =
+        effect.mode === 'flip'
+          ? current === 'fog' ? 'open' : 'fog'
+          : effect.mode;
+      if (mode === 'global') delete tiles[effect.tile];
+      else tiles[effect.tile] = mode;
+      const next = {
+        ...cur,
+        tiles,
+      };
+      ctx.state.fogOverrides = next;
+      ctx.chain.push({
+        level: 5,
+        kind: 'FOG_CHANGE',
+        overrides: {
+          ...next,
+          revealed: [...next.revealed],
+          hidden: [...next.hidden],
+          tiles: { ...tiles },
+        },
       });
       return;
     }

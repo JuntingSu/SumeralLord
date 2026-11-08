@@ -194,7 +194,8 @@ export type TriggerEffect = TriggerComponentBase &
   /** 把玩家当前势力的控制权交给新建的 AI 玩家（不再指定目标势力） */
   | { op: 'transfer_control'; ai_level: 1 | 2 | 255 }
   | { op: 'set_turn_order'; order: number[] }
-  | { op: 'set_fog'; enabled: boolean | 'flipped' | 'unchanged'; reveal: number[]; hide: number[] }
+  | { op: 'set_fog'; enabled: boolean | 'flipped' | 'unchanged'; reveal?: number[]; hide?: number[] }
+  | { op: 'set_tile_fog'; tile: number; mode: 'fog' | 'open' | 'global' | 'flip' }
   | { op: 'show_text'; text_id: string; text: string; placement: TextPlacement }
   /** 带选项的阻塞文本：首次显示等待选择，选择后关闭；再次显示不阻塞，仅回显已选项 */
   | { op: 'show_choice_text'; text_id: string; text: string; placement: TextPlacement; options: string[] }

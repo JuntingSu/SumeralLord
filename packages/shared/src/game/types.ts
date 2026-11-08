@@ -47,6 +47,14 @@ export interface DemoRules {
   noVictory?: boolean;
 }
 
+export interface FogOverrides {
+  enabled?: boolean;
+  revealed: number[];
+  hidden: number[];
+  /** 逐地块强制状态：fog=强制设雾，open=强制开雾；缺失=跟随全局 */
+  tiles?: Record<number, 'fog' | 'open'>;
+}
+
 export interface GameState {
   rows: number;
   columns: number;
@@ -79,7 +87,7 @@ export interface GameState {
   /** 势力行动顺序；普通对局为存在势力 seat 升序 */
   turnOrder: number[];
   /** 迷雾覆盖（战役触发器可改）；普通对局 null */
-  fogOverrides: { enabled?: boolean; revealed: number[]; hidden: number[] } | null;
+  fogOverrides: FogOverrides | null;
   /** 地图触发器定义（普通对局空数组）；执行受 triggerMode 控制 */
   triggers: TriggerDef[];
   /** 演示模式规则；普通对局为 undefined */
@@ -133,7 +141,7 @@ export type GameEvent =
   | {
       level: 5;
       kind: 'FOG_CHANGE';
-      overrides: { enabled?: boolean; revealed: number[]; hidden: number[] } | null;
+      overrides: FogOverrides | null;
     }
   | { level: 5; kind: 'TRIGGER_OVERFLOW'; transactionSeq: number };
 

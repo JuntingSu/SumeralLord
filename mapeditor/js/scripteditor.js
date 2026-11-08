@@ -37,7 +37,7 @@ const ScriptEditor = (() => {
   const ENUM_TYPES = new Set([
     'force', 'seat', 'owner', 'team', 'trigger', 'phase', 'terrain',
     'difficulty', 'bool', 'position', 'seatList', 'compare', 'valueMode',
-    'varValueMode', 'operator',
+    'varValueMode', 'operator', 'tileFogMode',
   ]);
   /** 可从棋盘/列表拾取的参数 */
   const PICK_TYPES = new Set(['force', 'trigger', 'terrain']);
@@ -190,11 +190,17 @@ const ScriptEditor = (() => {
       },
       {
         op: 'set_fog', label: '设置迷雾',
-        text: '设置迷雾：开启 {enabled} / 显示 {reveal} / 隐藏 {hide}',
+        text: '设置迷雾：{enabled}',
         params: [
-          P('enabled', 'bool', '开启', { flipped: true, unchanged: true, def: 'unchanged' }),
-          P('reveal', 'tileList', '显示地块', { def: '' }),
-          P('hide', 'tileList', '隐藏地块', { def: '' }),
+          P('enabled', 'bool', '开关', { flipped: true, unchanged: true, def: 'unchanged' }),
+        ],
+      },
+      {
+        op: 'set_tile_fog', label: '设置迷雾地块',
+        text: '地块 {tile} 迷雾：{mode}',
+        params: [
+          P('tile', 'tile', '地块'),
+          P('mode', 'tileFogMode', '迷雾状态', { def: 'fog' }),
         ],
       },
       {
@@ -817,6 +823,9 @@ const ScriptEditor = (() => {
       }
       case 'compare':
         if (!['=', '!=', '>', '<', '>=', '<=', 'changed'].includes(v)) throw new Error('「比较」需为 = / != / > / < / >= / <= / changed');
+        return v;
+      case 'tileFogMode':
+        if (!['fog', 'open', 'global', 'flip'].includes(v)) throw new Error('「迷雾状态」非法');
         return v;
       case 'position':
         if (!SCREEN_POSITIONS.includes(v)) throw new Error(`「${param.label}」需为 ${SCREEN_POSITIONS.join('/')}`);
@@ -3918,6 +3927,8 @@ const ScriptEditor = (() => {
         return v === 'gamestate' ? '变量' : '值';
       case 'operator':
         return v;
+      case 'tileFogMode':
+        return { fog: '强制设雾', open: '强制开雾', global: '跟随全局迷雾', flip: '翻转' }[v] ?? v;
       case 'bool':
         return v === 'true' ? '是' : v === 'false' ? '否' : v;
       case 'position':
@@ -3997,6 +4008,13 @@ const ScriptEditor = (() => {
         return [
           { value: 'literal', label: '值' },
           { value: 'gamestate', label: '变量' },
+        ];
+      case 'tileFogMode':
+        return [
+          { value: 'fog', label: '强制设雾' },
+          { value: 'open', label: '强制开雾' },
+          { value: 'global', label: '跟随全局迷雾' },
+          { value: 'flip', label: '翻转' },
         ];
       case 'operator':
         return [

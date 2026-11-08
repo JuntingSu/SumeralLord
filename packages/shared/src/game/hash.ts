@@ -69,6 +69,9 @@ export function hashGameState(state: GameState): string {
           enabled: state.fogOverrides.enabled ?? null,
           revealed: [...state.fogOverrides.revealed].sort((a, b) => a - b),
           hidden: [...state.fogOverrides.hidden].sort((a, b) => a - b),
+          tiles: Object.entries(state.fogOverrides.tiles ?? {})
+            .map(([tile, mode]) => [Number(tile), mode])
+            .sort((a, b) => Number(a[0]) - Number(b[0])),
         }
       : null,
   };

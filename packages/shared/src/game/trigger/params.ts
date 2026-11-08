@@ -18,7 +18,8 @@ export type TriggerParamKind =
   | 'intList'
   | 'textValue'
   | 'placement'
-  | 'operator';
+  | 'operator'
+  | 'tileFogMode';
 
 export interface TriggerEffectParamSpec {
   kind: TriggerParamKind;
@@ -65,6 +66,10 @@ export const EFFECT_PARAM_SPECS: Record<string, Record<string, TriggerEffectPara
     enabled: { kind: 'bool' },
     reveal: { kind: 'tileList' },
     hide: { kind: 'tileList' },
+  },
+  set_tile_fog: {
+    tile: { kind: 'tile' },
+    mode: { kind: 'tileFogMode' },
   },
   show_text: {
     text_id: { kind: 'text' },
@@ -127,7 +132,7 @@ export function isListRefCapable(kind: TriggerParamKind): boolean {
 
 /** 该参数是否允许 gamestate 标量引用 */
 export function isStateRefCapable(kind: TriggerParamKind): boolean {
-  return !isListParamKind(kind) && kind !== 'placement' && kind !== 'operator';
+  return !isListParamKind(kind) && kind !== 'placement' && kind !== 'operator' && kind !== 'tileFogMode';
 }
 
 /** 状态路径 kind 能否作为该参数的值 */
