@@ -143,6 +143,12 @@ async function main() {
       }));
     assert.ok(compact.pw >= 2 && compact.pw <= 6, `下拉栏宽度应为 2..6 字符: ${compact.pw}`);
     assert.ok(compact.width <= 6 * 12 + 31, `下拉栏宽度上限: ${compact.width}`);
+    await page.locator('.tws-comp[data-op="spawn_soldier"] input[data-param-key="tile"]').fill('1');
+    assert.ok(
+      ['平原', '据点', '海洋', '山地', '虚空'].includes(
+        (await page.locator('.tws-comp[data-op="spawn_soldier"] .tws-tile-terrain').textContent()).trim(),
+      ),
+    );
 
     // 3d. 顶部“值”类别与游离值
     assert.deepEqual(await page.locator('#trg-kind option').allTextContents(), ['条件', '效果', '值']);

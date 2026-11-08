@@ -452,3 +452,8 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
   align-items: center;
   gap: 6px;
 }
+.new-map-editor .tws-tile-terrain {
+  flex: none;
+  font-size: 10px;
+  color: #8fb3d9;
+}

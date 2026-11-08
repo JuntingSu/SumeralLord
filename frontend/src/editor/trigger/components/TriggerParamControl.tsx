@@ -5,6 +5,7 @@ import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import StatePaths from '../../legacy/statepaths';
 import * as ValueModel from '../../legacy/trigger-value-model';
 import { useEditorStore } from '../../store/editorStore';
+import { TERRAIN_LABELS } from '../../core/constants';
 import { resolvePickKind, type PickKind } from '../pick-rules';
 import { valueComponentLabel } from '../value-label';
 import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
@@ -241,23 +242,34 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
     if (kind === 'none') return;
     armPick(kind, param.label, (v) => set(String(v)));
   };
+  const tileIndex = param.type === 'tile' ? Number(raw) : NaN;
+  const tileTerrain =
+    Number.isInteger(tileIndex) && raw.trim() !== ''
+      ? map?.battlefield?.[tileIndex]?.[0]
+      : undefined;
 
   const input = ((): JSX.Element => {
     switch (param.type) {
       case 'tile':
         return (
-          <input
-            className="tws-input"
-            type="text"
-            value={raw}
-            placeholder={param.placeholder || param.label}
-            data-param-key={param.key}
-            data-param-type={param.type}
-            data-pick-kind={pickKind}
-            onFocus={() => arm()}
-            onClick={() => arm()}
-            onChange={(e) => set(e.target.value)}
-          />
+          <span className="tws-row">
+            <input
+              className="tws-input"
+              type="text"
+              value={raw}
+              placeholder={param.placeholder || param.label}
+              data-param-key={param.key}
+              data-param-type={param.type}
+              data-pick-kind={pickKind}
+              title={tileTerrain !== undefined ? `地块 ${tileIndex}：${TERRAIN_LABELS[tileTerrain] || tileTerrain}` : undefined}
+              onFocus={() => arm()}
+              onClick={() => arm()}
+              onChange={(e) => set(e.target.value)}
+            />
+            {tileTerrain !== undefined ? (
+              <span className="tws-tile-terrain">{TERRAIN_LABELS[tileTerrain] || tileTerrain}</span>
+            ) : null}
+          </span>
         );
       case 'int':
       case 'flag':
