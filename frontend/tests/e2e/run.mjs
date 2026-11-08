@@ -165,9 +165,10 @@ async function main() {
     await page.selectOption('#trg-op', 'state_assert');
     await page.locator('#btn-trg-add').click();
     const assertCard = page.locator('.tws-comp[data-op="state_assert"]');
-    await assertCard.locator('.tws-path select').selectOption('gamestate.turn');
+    await assertCard.locator('.tws-path select').selectOption('gamestate.tiles.{tile}.soldier.strength');
     assert.equal(await assertCard.locator('input[data-param-key="value"]').count(), 1);
     assert.equal(await assertCard.locator('button', { hasText: '值组件' }).count(), 1);
+    assert.equal(await assertCard.locator('button[data-pick-kind="board.strength"]').count(), 1);
     assert.equal(await assertCard.locator('select').count(), 2);
     await page.selectOption('#trg-kind', 'value');
     await page.locator('#btn-trg-add').click();

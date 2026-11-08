@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CATALOG, FREE_VALUE_OPTIONS, defOf, type CatalogParam, type CatalogNode } from '../../legacy/catalog';
 import StatePaths from '../../legacy/statepaths';
 import { valueComponentLabel } from '../value-label';
+import { resolvePickKind } from '../pick-rules';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import { useTriggerWorkspace } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
@@ -106,6 +107,17 @@ function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
   const tpl = StatePaths.DEFS.find((d) => d.template === node.params.path);
   const parsed = StatePaths.parse(node.params.path);
   const kind = tpl?.kind || parsed?.def.kind || 'int';
+  const expectedPickKind = resolvePickKind({
+    role: 'expected',
+    stateKind: kind,
+    path: String(node.params.path || ''),
+  });
+  const setLiteral = (value: string): void =>
+    updateNode(node.uid, (n) => {
+      n.params.value = value;
+      n.params.value_mode = 'literal';
+      delete n.specialValues?.value;
+    });
   return (
     <span
       className="tws-row"
@@ -139,8 +151,21 @@ function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
             value={String(node.params.value ?? '')}
             data-param-key="value"
             data-param-type="stateValue"
-            onChange={(e) => updateNode(node.uid, (n) => { n.params.value = e.target.value; n.params.value_mode = 'literal'; delete n.specialValues?.value; })}
+            onChange={(e) => setLiteral(e.target.value)}
           />
+          {expectedPickKind !== 'none' ? (
+            <button
+              type="button"
+              className="tws-pick"
+              data-pick-kind={expectedPickKind}
+              title="从地图/势力列表拾取预期值"
+              onClick={() =>
+                useTriggerWorkspace.getState().armPick(expectedPickKind, '预期值', (v) => setLiteral(String(v)))
+              }
+            >
+              拾取
+            </button>
+          ) : null}
           <button
             type="button"
             className="tws-pick"
