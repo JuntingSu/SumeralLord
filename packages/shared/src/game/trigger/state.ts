@@ -467,17 +467,15 @@ const TERRAIN_VALUES = new Set([0, 1, 3, 4, 5]);
 const DIFFICULTY_VALUES = new Set([1, 2, 3, 255]);
 const INTENT_VALUES = new Set<string>(TRIGGER_INTENT_TYPES);
 
-/** 断言预期值是否与路径类型匹配 */
-export function validateStateValue(
-  path: string,
+/** 按路径 kind 校验值（编辑器值组件与 DSL 断言共用） */
+export function validateStateValueKind(
+  kind: StateValueKind,
   value: unknown,
   ctx: StatePathContext,
+  nullable = false,
 ): boolean {
-  const parsed = parseStatePath(path);
-  if (!parsed) return false;
-  const { def } = parsed;
-  if (value === null) return !!def.nullable || def.kind === 'owner';
-  switch (def.kind) {
+  if (value === null) return nullable || kind === 'owner';
+  switch (kind) {
     case 'int':
       return typeof value === 'number' && Number.isInteger(value);
     case 'bool':
@@ -502,6 +500,17 @@ export function validateStateValue(
     case 'textVisible':
       return typeof value === 'boolean';
   }
+}
+
+/** 断言预期值是否与路径类型匹配 */
+export function validateStateValue(
+  path: string,
+  value: unknown,
+  ctx: StatePathContext,
+): boolean {
+  const parsed = parseStatePath(path);
+  if (!parsed) return false;
+  return validateStateValueKind(parsed.def.kind, value, ctx, !!parsed.def.nullable);
 }
 
 /** 读取路径值；无法解析（未知路径/越界/缺势力）返回 undefined，合法空值返回 null */
