@@ -1,5 +1,5 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import type { ReactNode } from 'react';
 import { useAuth } from './stores/auth';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -23,6 +23,8 @@ import MyAssets from './pages/MyAssets';
 import CommunityAssets from './pages/CommunityAssets';
 import TerrainEditor from './pages/TerrainEditor';
 import Workshop from './pages/Workshop';
+
+const NewMapEditorPage = lazy(() => import('./editor/NewMapEditorPage'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
@@ -78,6 +80,16 @@ export default function App() {
         element={
           <RequireAuth>
             <Maps />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/newmapeditor"
+        element={
+          <RequireAuth>
+            <Suspense fallback={null}>
+              <NewMapEditorPage />
+            </Suspense>
           </RequireAuth>
         }
       />

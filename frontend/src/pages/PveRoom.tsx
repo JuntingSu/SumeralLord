@@ -76,6 +76,7 @@ export default function PveRoom() {
 
   const backToMapEditor = () => {
     let workId: string | null = null;
+    let testRoute: string | null = null;
     try {
       const originId = sessionStorage.getItem('dl_pve_test_origin');
       // 测试期间若在 PVE 房间换了图，返回的已不是原个人作品，不能继续关联覆盖它
@@ -89,11 +90,20 @@ export default function PveRoom() {
         sessionStorage.removeItem('dl_editor_map_v1');
       }
       workId = sameMap ? sessionStorage.getItem('dl_pve_work_v1') : null;
+      // 新编辑器会写入该标记；旧编辑器不写，继续返回旧页
+      testRoute = sessionStorage.getItem('dl_pve_test_route');
       sessionStorage.removeItem('dl_pve_test_mode');
       sessionStorage.removeItem('dl_pve_test_origin');
       sessionStorage.removeItem('dl_pve_work_v1');
+      sessionStorage.removeItem('dl_pve_test_route');
     } catch {
       // 本地存储不可用时仍返回编辑器（编辑器会加载服务器默认地图）
+    }
+    if (testRoute === '/newmapeditor') {
+      window.location.href = workId
+        ? `/newmapeditor?work=${encodeURIComponent(workId)}`
+        : '/newmapeditor';
+      return;
     }
     window.location.href = workId
       ? `/mapeditor/?embed=1&work=${encodeURIComponent(workId)}`

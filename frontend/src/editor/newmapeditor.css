@@ -1,0 +1,1366 @@
+/* 数字领主 · 地图编辑器 — 深色主题 */
+.new-map-editor, .new-map-editor * { box-sizing: border-box; margin: 0; padding: 0; }
+.new-map-editor [hidden] { display: none !important; }
+
+.new-map-editor {
+  --bg: #1e2128;
+  --panel: #262a33;
+  --panel2: #2f3440;
+  --border: #3a4050;
+  --text: #e6e8ee;
+  --dim: #9aa3b2;
+  --accent: #4da3ff;
+  --ok: #57c785;
+  --warn: #e0a93c;
+  --err: #e0594b;
+}
+
+.new-map-editor { height: 100%; }
+.new-map-editor {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- 顶栏 ---------- */
+.new-map-editor #topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.new-map-editor #topbar .brand { font-weight: 700; font-size: 15px; white-space: nowrap; }
+.new-map-editor #topbar .brand .back { margin-left: 10px; font-weight: 400; font-size: 13px; color: var(--accent, #4ea1ff); text-decoration: none; }
+.new-map-editor #topbar .brand .back:hover { text-decoration: underline; }
+.new-map-editor #topbar .grp { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.new-map-editor #topbar .grp .server { color: var(--dim); display: flex; align-items: center; gap: 4px; }
+.new-map-editor #server-search-wrap { position: relative; display: flex; align-items: center; gap: 4px; }
+.new-map-editor #server-map-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  min-width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.new-map-editor #server-map-results button { text-align: left; padding: 5px 7px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.new-map-editor #server-map-results button:hover { background: var(--panel); border-color: var(--accent); }
+.new-map-editor #server-map-results .none { color: var(--dim); padding: 6px 8px; font-size: 12px; }
+.new-map-editor #status.status { flex: 1; min-width: 180px; text-align: right; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.new-map-editor #status.status.ok { color: var(--ok); }
+.new-map-editor #status.status.error { color: var(--err); font-weight: 700; }
+.new-map-editor .work-status { font-size: 11px; color: var(--dim); white-space: nowrap; }
+.new-map-editor .work-status.dirty { color: var(--warn); }
+.new-map-editor .tag-suggest { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 6px 84px; }
+.new-map-editor .tag-suggest button {
+  font-size: 11px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #1b1e26;
+  color: var(--dim);
+  cursor: pointer;
+}
+.new-map-editor .tag-suggest button:hover { border-color: var(--accent); color: var(--text); }
+.new-map-editor .tag-suggest button.active { border-color: var(--ok); color: var(--ok); background: rgba(87, 199, 133, 0.08); }
+.new-map-editor .unsynced-time { font-size: 12px; color: var(--dim); margin-top: 6px; }
+
+/* ---------- 主体三栏 ---------- */
+.new-map-editor main { flex: 1; display: flex; min-height: 0; }
+
+.new-map-editor #left {
+  width: 250px;
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.new-map-editor #right {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  min-height: 0;
+}
+.new-map-editor #canvas-wrap { flex: 1; position: relative; min-width: 0; background: #16181d; }
+.new-map-editor #board { display: block; }
+
+/* 浮动尺寸按钮：覆盖在地图显示区四边（不单独占位） */
+.new-map-editor .resize-float {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  z-index: 5;
+  background: rgba(38, 42, 51, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.new-map-editor #resize-top { top: 8px; left: 50%; transform: translateX(-50%); flex-direction: row; }
+.new-map-editor #resize-bottom { bottom: 8px; left: 50%; transform: translateX(-50%); flex-direction: row; }
+.new-map-editor #resize-left { left: 8px; top: 50%; transform: translateY(-50%); flex-direction: column; }
+.new-map-editor #resize-right { right: 8px; top: 50%; transform: translateY(-50%); flex-direction: column; }
+.new-map-editor .resize-float button { padding: 2px 6px; font-size: 11px; white-space: nowrap; }
+
+/* 右侧面板拖拽分隔条 */
+.new-map-editor #right-resizer {
+  width: 5px;
+  flex: none;
+  cursor: col-resize;
+  background: var(--border);
+  align-self: stretch;
+}
+.new-map-editor #right-resizer:hover, .new-map-editor #right-resizer.active { background: var(--accent); }
+
+/* ---------- 面板 ---------- */
+.new-map-editor .panel {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+}
+.new-map-editor .panel h3 { font-size: 12px; color: var(--dim); margin-bottom: 6px; letter-spacing: 1px; }
+.new-map-editor .panel h4 { font-size: 12px; color: var(--dim); margin: 6px 0 4px; font-weight: 600; }
+.new-map-editor .panel .hint { font-size: 11px; color: var(--dim); margin-top: 6px; }
+
+/* 左栏内容按模式展示：只有选中对应模式时才显示面板，其余模式不占空间 */
+.new-map-editor:not(.mobile) #brush-panel, .new-map-editor:not(.mobile) #script-panel, .new-map-editor:not(.mobile) #gen-panel { display: none; }
+.new-map-editor:not(.mobile) #left.mode-paint #brush-panel { display: block; }
+.new-map-editor:not(.mobile) #left.mode-script #script-panel { display: block; }
+.new-map-editor:not(.mobile) #left.mode-random #gen-panel { display: block; }
+
+/* 随机生成：平衡选项（两个复选框互斥） */
+.new-map-editor .sym-opts { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.new-map-editor .sym-opts .chk { width: auto; flex: none; margin: 0; font-size: 12px; }
+
+/* 脚本模式：加宽左栏，容纳 E 型组件横向布局 */
+.new-map-editor:not(.mobile) #left.mode-script { width: 460px; }
+.new-map-editor:not(.mobile) #left.mode-script.collapsed { width: 24px; }
+
+/* ---------- 脚本编辑器 ---------- */
+.new-map-editor #script-panel { min-height: 0; }
+.new-map-editor #trg-editor { display: flex; flex-direction: column; gap: 6px; }
+.new-map-editor .trg-editing { font-size: 11px; color: var(--accent); }
+.new-map-editor .trg-toolbar { display: flex; gap: 4px; }
+.new-map-editor .trg-toolbar select { flex: 1; min-width: 0; }
+.new-map-editor .trg-toolbar button { flex: none; min-width: 34px; font-size: 15px; line-height: 1; }
+/* 延迟项：整条 trigger 的效果统一延后（与“则/一次性”同一行） */
+.new-map-editor .trg-delay { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); }
+.new-map-editor .trg-delay-label { flex: none; }
+.new-map-editor .trg-delay select { width: 78px; flex: none; }
+.new-map-editor #trg-delay-amount { width: 54px; flex: none; }
+.new-map-editor .trg-scroll {
+  overflow: auto;
+  max-height: 50vh;
+  padding: 4px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.new-map-editor .trg-e {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  padding: 6px 8px 6px 6px;
+  background: rgba(77, 163, 255, 0.06);
+  width: max-content;
+  min-width: 100%;
+}
+.new-map-editor .trg-arm {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  width: max-content;
+  min-width: 100%;
+}
+.new-map-editor .trg-arm[data-arm="cond"] { border-color: rgba(77, 163, 255, 0.55); flex-direction: column; }
+.new-map-editor .trg-arm[data-arm="effect"] { border-color: rgba(224, 169, 60, 0.55); flex-direction: column; }
+.new-map-editor .trg-arm-head { display: flex; align-items: center; gap: 6px; }
+.new-map-editor .trg-arm-label { flex: none; color: var(--dim); font-size: 12px; padding-top: 5px; }
+.new-map-editor .trg-arm-head .trg-arm-label { padding-top: 0; }
+.new-map-editor .trg-once-select { padding: 1px 4px; font-size: 11px; }
+.new-map-editor .trg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 30px;
+  min-width: 40px;
+  width: max-content;
+}
+/* 条件与效果均纵向堆叠 */
+.new-map-editor #trg-cond-row, .new-map-editor #trg-eff-row, .new-map-editor .trg-children { flex-direction: column; align-items: flex-start; }
+.new-map-editor #trg-cond-row:empty::after, .new-map-editor #trg-eff-row:empty::after, .new-map-editor .trg-children.empty::after, .new-map-editor #trg-free-row:empty::after {
+  content: '拖动组件到这里，或用 ＋ 添加';
+  color: var(--dim);
+  font-size: 11px;
+  padding: 6px 4px;
+  white-space: nowrap;
+}
+.new-map-editor .trg-comp {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.new-map-editor .trg-comp.drop-ok { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(87, 199, 133, 0.35); }
+.new-map-editor .trg-grip {
+  flex: none;
+  cursor: grab;
+  color: var(--dim);
+  padding: 0 2px;
+  user-select: none;
+}
+.new-map-editor .trg-grip:active { cursor: grabbing; }
+.new-map-editor .trg-head {
+  cursor: grab;
+  color: var(--warn);
+  font-size: 11px;
+  user-select: none;
+  padding: 1px 2px 3px;
+}
+.new-map-editor .trg-head:active { cursor: grabbing; }
+/* 口字型：闭合边框容器 */
+.new-map-editor .trg-group {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 4px 6px;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  background: rgba(224, 169, 60, 0.06);
+}
+.new-map-editor .trg-children {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 4px 18px;
+  border-radius: 4px;
+  width: max-content;
+}
+.new-map-editor .trg-param {
+  /* 可变宽度：2..6 字符（由 JS 写入 --pw） */
+  width: calc(var(--pw, 2) * 1em + 10px);
+  flex: none;
+  padding: 1px 4px;
+  font-size: 12px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+/* 数值输入：额外给右侧微调按钮和占位文字留空间 */
+.new-map-editor .trg-param[type="number"] {
+  width: calc(var(--pw, 2) * 1em + 24px);
+  min-width: 58px;
+}
+.new-map-editor .trg-param::placeholder { color: #6c7484; }
+.new-map-editor .trg-param.pickable { border-style: dashed; }
+.new-map-editor .trg-param.picking {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(77, 163, 255, 0.35);
+}
+/* 枚举参数：点击展开复选框面板，仅显示当前值 */
+.new-map-editor .trg-param.trg-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  width: calc(var(--pw, 2) * 1em + 30px);
+  flex: none;
+  padding: 1px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: #1b1e26;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.new-map-editor .trg-param.trg-select .trg-val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.new-map-editor .trg-param.trg-select .trg-caret { flex: none; color: var(--dim); font-size: 9px; }
+.new-map-editor .trg-param.trg-select:hover { border-color: var(--accent); }
+.new-map-editor .trg-param.trg-select.picking {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(77, 163, 255, 0.35);
+}
+/* 自由输入 + 特殊值（任意 / 不修改 / 自动 / 翻转） */
+.new-map-editor .trg-value-wrap { display: inline-flex; align-items: center; gap: 2px; }
+.new-map-editor .trg-sentinel, .new-map-editor .trg-placement select, .new-map-editor .te-param-row select, .new-map-editor .te-param-row input {
+  width: calc(var(--pw, 2) * 1em + 28px);
+  font-size: 11px;
+  padding: 0 2px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--accent);
+}
+.new-map-editor .trg-placement .trg-param { width: calc(var(--pw, 4) * 1em + 10px); }
+
+/* 断言：变量下拉、坐标输入与预期值下拉要给下拉箭头/中文留足空间 */
+.new-map-editor .trg-statepath select.trg-param { width: calc(var(--pw, 2) * 1em + 34px); }
+.new-map-editor .trg-statepath .trg-path-def { width: calc(var(--pw, 4) * 1em + 34px); }
+.new-map-editor .trg-statepath input.trg-param[type="number"] { min-width: 58px; }
+.new-map-editor .trg-state-value { width: calc(var(--pw, 2) * 1em + 38px); }
+
+/* 组件编号与参数引用 */
+.new-map-editor .trg-cid {
+  margin-left: 4px;
+  padding: 0 3px;
+  font-size: 10px;
+  color: var(--dim);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  user-select: none;
+}
+.new-map-editor .trg-ref-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.new-map-editor .trg-ref-wrap.is-ref .trg-ref-target { opacity: 0.45; }
+.new-map-editor .trg-ref-mode, .new-map-editor .trg-path-arg-mode {
+  font-size: 10px;
+  padding: 0 1px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--accent);
+}
+.new-map-editor .trg-ref-cid, .new-map-editor .trg-path-arg-ref {
+  font-size: 10px;
+  max-width: 96px;
+  padding: 0 1px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ok);
+}
+.new-map-editor .trg-state-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.new-map-editor .trg-state-ref select, .new-map-editor .trg-state-ref input {
+  font-size: 10px;
+  max-width: 120px;
+  padding: 0 1px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--accent);
+}
+.new-map-editor .trg-statepath-filter { flex-wrap: wrap; }
+
+/* 文本编辑器：任意文本 + gamestate 变量 */
+.new-map-editor .te-dlg {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(560px, 94vw);
+  height: max-content;
+  max-height: 88vh;
+  overflow: auto;
+}
+.new-map-editor .te-dlg textarea { width: 100%; min-height: 120px; resize: vertical; }
+.new-map-editor .te-tree {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+  background: #1b1e26;
+  margin-top: 6px;
+}
+.new-map-editor .te-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 3px 2px;
+  margin: 4px 0 2px;
+  font-size: 11px;
+  color: var(--dim);
+  letter-spacing: 1px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+.new-map-editor .te-group:hover { color: var(--text); }
+.new-map-editor .te-group .te-arrow { font-size: 9px; }
+.new-map-editor .te-group-body[hidden] { display: none; }
+.new-map-editor .pick-text-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }
+.new-map-editor .pick-text-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  text-align: left;
+  padding: 5px 8px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.new-map-editor .pick-text-item:hover { border-color: var(--accent); }
+.new-map-editor .pick-text-id { flex: none; font-weight: 700; color: var(--accent); }
+.new-map-editor .pick-text-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.new-map-editor .te-def { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 2px; }
+.new-map-editor .te-def input[type=checkbox] { margin: 0; }
+.new-map-editor .te-def.checked { color: var(--accent); }
+.new-map-editor .te-param-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 20px;
+  font-size: 12px;
+  color: var(--dim);
+  padding: 1px 0;
+}
+.new-map-editor .te-param-row input, .new-map-editor .te-param-row select {
+  font-size: 11px;
+  padding: 0 3px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.new-map-editor .te-actions { display: flex; justify-content: flex-end; margin: 6px 0; }
+.new-map-editor .te-actions button { padding: 2px 10px; }
+/* 选项文本：文本与变量之间的选项制作区 */
+.new-map-editor #te-choice {
+  margin: 8px 0;
+  padding: 8px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.new-map-editor .te-choice-head { font-size: 12px; font-weight: 700; color: var(--dim); margin-bottom: 6px; }
+.new-map-editor #te-choice-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; }
+.new-map-editor .te-choice-row { display: flex; align-items: center; gap: 6px; }
+.new-map-editor .te-choice-index {
+  flex: none;
+  min-width: 18px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--dim);
+}
+.new-map-editor .te-choice-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  font-size: 12px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.new-map-editor .te-choice-del {
+  flex: none;
+  padding: 1px 7px;
+  font-size: 12px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.new-map-editor #te-choice-add { padding: 3px 10px; font-size: 12px; }
+.new-map-editor .te-pick-btn { font-size: 11px; padding: 0 6px; background: #1b1e26; border: 1px solid var(--border); border-radius: 4px; }
+.new-map-editor .order-editor-list { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+.new-map-editor .order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: grab;
+}
+.new-map-editor .order-row.dragging { opacity: 0.5; }
+.new-map-editor .order-grip { color: var(--dim); }
+.new-map-editor .order-name { flex: 1; }
+.new-map-editor .order-arrow { text-align: center; color: var(--dim); font-size: 11px; }
+/* 参数拾取时，用蓝色虚线框住可点击区域 */
+.new-map-editor .pick-zone { outline: 2px dashed #4da3ff; outline-offset: 2px; }
+.new-map-editor .trg-text-btn { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16em; }
+/* 显示文本引用已有 text_id 时，隐藏内容与位置控件 */
+.new-map-editor .trg-showtext-detail[hidden] { display: none; }
+/* 合法值复选框面板 */
+.new-map-editor .trg-param-pop {
+  position: fixed;
+  z-index: 120;
+  min-width: 150px;
+  max-width: 280px;
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.new-map-editor .trg-pop-title { font-size: 11px; color: var(--dim); padding: 2px 4px 4px; }
+.new-map-editor .trg-pop-none { font-size: 12px; color: var(--dim); padding: 6px; }
+.new-map-editor .trg-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.new-map-editor .trg-opt:hover { background: var(--panel); }
+.new-map-editor .trg-opt input { width: 14px; height: 14px; margin: 0; }
+.new-map-editor .trg-free {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+  width: max-content;
+  min-width: 100%;
+}
+.new-map-editor .trg-free-label { flex: none; color: var(--dim); font-size: 11px; padding-top: 6px; }
+.new-map-editor #trg-hint.err { color: var(--err); font-weight: 700; }
+.new-map-editor .trg-footer { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* 右栏：触发器列表 */
+.new-map-editor .trg-new { display: flex; flex-direction: column; gap: 6px; }
+.new-map-editor .trg-new input, .new-map-editor .trg-new select { width: 100%; }
+.new-map-editor #trigger-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.new-map-editor .trg-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.new-map-editor .trg-item.editing { border-color: var(--accent); }
+.new-map-editor .trg-item-info { display: flex; align-items: center; gap: 6px; }
+.new-map-editor .trg-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.new-map-editor .trg-item-id { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.new-map-editor .trg-item-badge { flex: none; font-size: 10px; color: var(--ok); }
+.new-map-editor .trg-item button { flex: none; padding: 1px 6px; font-size: 11px; }
+.new-map-editor .trg-priority { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dim); }
+.new-map-editor .trg-priority input { width: 48px; padding: 1px 4px; font-size: 11px; }
+
+.new-map-editor .tools { display: flex; flex-wrap: nowrap; gap: 4px; }
+.new-map-editor .tools button { flex: 1; padding: 5px 2px; }
+
+/* ---------- 左右侧栏折叠 ---------- */
+.new-map-editor #left, .new-map-editor #right { position: relative; transition: width 0.16s ease; }
+.new-map-editor .panel-collapse {
+  position: absolute;
+  top: 6px;
+  z-index: 7;
+  padding: 1px 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.new-map-editor #btn-collapse-left { right: 6px; }
+.new-map-editor #btn-collapse-right { left: 6px; }
+/* 右栏标签行左侧留出折叠按钮的位置 */
+.new-map-editor #right .tabs { padding-left: 26px; }
+.new-map-editor #left.collapsed, .new-map-editor #right.collapsed { width: 24px; padding: 0; overflow: hidden; }
+.new-map-editor #left.collapsed > :not(.panel-collapse), .new-map-editor #right.collapsed > :not(.panel-collapse) { display: none !important; }
+.new-map-editor #left.collapsed #btn-collapse-left { right: 50%; transform: translateX(50%); }
+.new-map-editor #right.collapsed #btn-collapse-right { left: 50%; transform: translateX(-50%); }
+
+/* ---------- 棋盘左上：撤销 / 前进 ---------- */
+.new-map-editor #board-actions {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 6;
+  display: flex;
+  gap: 4px;
+  background: rgba(38, 42, 51, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.new-map-editor #board-actions button { padding: 3px 8px; }
+
+.new-map-editor button {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.new-map-editor button:hover { border-color: var(--accent); }
+.new-map-editor button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.new-map-editor button:disabled { opacity: 0.4; cursor: default; }
+.new-map-editor button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.new-map-editor button.wide { width: 100%; margin-top: 6px; }
+.new-map-editor button.mini { padding: 1px 6px; font-size: 11px; }
+
+.new-map-editor .seg { display: flex; gap: 4px; margin-bottom: 4px; }
+.new-map-editor .seg button { flex: 1; }
+
+.new-map-editor input, .new-map-editor select, .new-map-editor textarea {
+  background: #1b1e26;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: inherit;
+}
+.new-map-editor input:focus, .new-map-editor select:focus, .new-map-editor textarea:focus { outline: none; border-color: var(--accent); }
+.new-map-editor input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 调色板 */
+.new-map-editor .palette { display: flex; flex-wrap: wrap; gap: 4px; }
+.new-map-editor .pal {
+  position: relative;
+  width: 40px;
+  height: 26px;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  color: #fff;
+  font-size: 11px;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+  cursor: pointer;
+}
+.new-map-editor .pal:hover { filter: brightness(1.15); }
+.new-map-editor .pal.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.new-map-editor .pal span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+
+.new-map-editor .val { color: var(--accent); font-weight: 700; }
+
+.new-map-editor #strength-input { flex: 1; min-width: 0; }
+.new-map-editor .strength-controls { display: flex; align-items: center; gap: 6px; }
+.new-map-editor #strength-number { width: 58px; flex: none; }
+
+/* 尺寸按钮（旧面板规则已移除，见上方 .resize-float） */
+
+.new-map-editor .frow { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.new-map-editor .frow label { width: 84px; flex: none; color: var(--dim); }
+.new-map-editor .frow input, .new-map-editor .frow select, .new-map-editor .frow textarea, .new-map-editor .frow span { flex: 1; min-width: 0; }
+.new-map-editor .frow textarea { resize: vertical; }
+
+.new-map-editor .chk { display: flex; align-items: center; gap: 6px; margin: 4px 0; color: var(--text); cursor: pointer; }
+
+/* 标签页 */
+.new-map-editor .tabs { display: flex; border-bottom: 1px solid var(--border); }
+.new-map-editor .tabs button { flex: 1; border: none; border-radius: 0; background: transparent; padding: 9px 0; }
+.new-map-editor .tabs button.active { background: var(--panel2); border-bottom: 2px solid var(--accent); color: #fff; }
+.new-map-editor .tab-page { flex: 1; overflow-y: auto; padding: 10px; }
+
+/* 势力表格 */
+.new-map-editor #player-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.new-map-editor .prow {
+  display: flex;
+  flex-wrap: wrap; /* 面板宽度不足时势力数据自动换行 */
+  align-items: center;
+  gap: 5px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+.new-map-editor .prow .p-seat {
+  flex: none;
+  min-width: 22px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--border);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.new-map-editor .prow .p-drag {
+  flex: none;
+  cursor: grab;
+  user-select: none;
+  padding: 2px 5px;
+  font-size: 12px;
+}
+.new-map-editor .prow .p-drag:active { cursor: grabbing; }
+.new-map-editor .prow .swatch { width: 16px; height: 16px; border-radius: 4px; flex: none; border: 1px solid rgba(255,255,255,0.35); background-size: contain; background-position: center; background-repeat: no-repeat; }
+.new-map-editor .prow .p-name { flex: 1.5; min-width: 70px; padding: 4px 7px; font-size: 13px; }
+.new-map-editor .prow .p-num { display: flex; align-items: center; gap: 2px; color: var(--dim); font-size: 11px; }
+.new-map-editor .prow .p-num input { width: 34px; }
+.new-map-editor .prow .p-ai { width: 52px; }
+.new-map-editor .prow button { padding: 1px 6px; font-size: 11px; }
+
+/* 旗帜选择器：按钮 + 预览 + 弹出选项网格 */
+.new-map-editor .p-flag-wrap { position: relative; flex: none; }
+.new-map-editor .p-flag-btn { display: flex; align-items: center; gap: 3px; }
+.new-map-editor .fprev {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.new-map-editor .p-flag-btn .fprev { width: 14px; height: 14px; }
+.new-map-editor .p-flag-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+/* 弹窗标题行：桌面端隐藏，移动端弹窗显示（选择旗帜 + ✕） */
+.new-map-editor .p-flag-head { display: none; }
+.new-map-editor .p-flag-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; }
+.new-map-editor .p-flag-grid button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 5px; font-size: 11px; }
+.new-map-editor .p-flag-grid button:hover { border-color: var(--accent); }
+.new-map-editor .p-flag-grid button.sel { border-color: var(--accent); background: rgba(77, 163, 255, 0.18); }
+
+/* 作者：灰色只读（取自当前登录账号，不可修改） */
+.new-map-editor input.ro { color: var(--dim); cursor: default; }
+.new-map-editor input.ro:focus { border-color: var(--border); }
+
+/* tooltip */
+.new-map-editor #tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(20,22,28,0.95);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  z-index: 10;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+  white-space: nowrap;
+}
+
+/* 对话框 */
+.new-map-editor dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: max-content;
+  max-height: 90vh;
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 260px;
+}
+.new-map-editor dialog::backdrop { background: rgba(0,0,0,0.5); }
+.new-map-editor dialog h3 { margin-bottom: 12px; }
+.new-map-editor .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* 地图码导入 */
+.new-map-editor #dlg-mapcode { width: min(560px, 90vw); }
+.new-map-editor #dlg-mapcode .hint { color: var(--dim); font-size: 12px; margin: 0 0 8px; }
+.new-map-editor #mapcode-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  resize: vertical;
+}
+
+/* 滚动条 */
+.new-map-editor ::-webkit-scrollbar { width: 8px; height: 8px; }
+.new-map-editor ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.new-map-editor ::-webkit-scrollbar-track { background: transparent; }
+
+/* ==================== 移动端适配 ==================== */
+/* 桌面端默认隐藏移动端专属元素（弹窗由 dialog 自身 open 状态控制，不加 .m-only） */
+.new-map-editor .m-only { display: none !important; }
+/* 窄屏：侧栏折叠按钮与棋盘撤销/前进由移动端专属控件替代 */
+.new-map-editor.mobile .panel-collapse { display: none !important; }
+.new-map-editor.mobile #right .tabs { padding-left: 0; }
+.new-map-editor.mobile #board-actions { display: none !important; }
+
+.new-map-editor.mobile #left,
+.new-map-editor.mobile #right-resizer { display: none !important; }
+/* 上下扩容按钮向中心平移，避开左上/右上悬浮工具与底部画笔栏 */
+.new-map-editor.mobile #resize-top { top: 62px; }
+.new-map-editor.mobile #resize-bottom { bottom: 60px; }
+
+/* 左上：涂刷/拖动/撤回/前进（仅图标，悬浮地图之上） */
+.new-map-editor.mobile #mobile-toolbar {
+  display: flex !important;
+  position: absolute;
+  top: 8px; left: 8px;
+  z-index: 30;
+  gap: 4px;
+  background: rgba(38, 42, 51, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.new-map-editor #mobile-toolbar button {
+  width: 42px; height: 42px;
+  padding: 0;
+  font-size: 19px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 6px;
+}
+.new-map-editor #mobile-toolbar button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* 右上：齿轮（设置）/ 骰子（随机生成） */
+.new-map-editor.mobile #mobile-actions {
+  display: flex !important;
+  position: absolute;
+  top: 8px; right: 8px;
+  z-index: 30;
+  gap: 4px;
+  background: rgba(38, 42, 51, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.new-map-editor #mobile-actions button {
+  width: 42px; height: 42px;
+  padding: 0;
+  font-size: 19px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 6px;
+}
+
+/* 涂刷参数底栏：四个框（模式/地形/归属/兵力），点击弹起选项面板（向上弹出） */
+.new-map-editor.mobile #mobile-brush { display: none !important; }
+.new-map-editor.mobile #mobile-brush.active {
+  display: flex !important;
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  z-index: 30;
+  gap: 6px;
+  padding: 5px 8px;
+  background: rgba(38, 42, 51, 0.96);
+  border-top: 1px solid var(--border);
+}
+.new-map-editor .mb-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 2px 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.new-map-editor .mb-box:hover { border-color: var(--accent); }
+.new-map-editor .mb-box .mb-caption { color: var(--dim); font-size: 10px; line-height: 1; }
+.new-map-editor .mb-box .mb-current {
+  font-size: 12px; line-height: 1.3; color: var(--text);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 选项面板：风格同服务器地图搜索结果下拉 */
+.new-map-editor .mb-pop {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  min-width: 150px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+/* 最右侧框的面板向右对齐，避免超出屏幕 */
+.new-map-editor .mb-box:last-child .mb-pop { left: auto; right: 0; }
+.new-map-editor #mb-pop-terrain, .new-map-editor #mb-pop-owner { flex-direction: row; flex-wrap: wrap; }
+.new-map-editor .mb-pop .chk { margin: 0; font-size: 12px; white-space: nowrap; }
+.new-map-editor .mb-pop .chk input { width: 15px; height: 15px; margin: 0; }
+.new-map-editor #mb-pop-strength { flex-direction: row; align-items: center; gap: 6px; }
+.new-map-editor #m-strength-input { width: 60px; }
+.new-map-editor.mobile .pal { width: 30px; height: 22px; font-size: 10px; }
+
+/* 移动端弹窗 */
+.new-map-editor.mobile dialog.m-dlg {
+  width: min(94vw, 460px);
+  max-width: 94vw;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+.new-map-editor.mobile .dlg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.new-map-editor.mobile .dlg-head h3 { margin: 0; font-size: 14px; }
+.new-map-editor.mobile .dlg-close {
+  background: transparent;
+  border: none;
+  font-size: 17px;
+  color: var(--dim);
+  padding: 2px 8px;
+}
+.new-map-editor.mobile .dlg-close:hover { color: var(--text); border: none; }
+
+/* 齿轮弹窗：右侧面板整块移入 */
+.new-map-editor.mobile #dlg-settings .dlg-body { padding: 0; }
+.new-map-editor.mobile #dlg-settings #right {
+  width: 100%;
+  height: min(70vh, 560px);
+  border-left: none;
+}
+/* 随机生成弹窗 */
+.new-map-editor.mobile #dlg-generate .dlg-body { padding: 10px; max-height: 72vh; overflow-y: auto; }
+.new-map-editor.mobile #dlg-generate .dlg-body .panel { background: transparent; border: none; padding: 0; }
+
+/* 移动端：旗帜选择以居中弹窗展示全部旗帜，点旗帜/外部/✕ 关闭 */
+.new-map-editor.mobile .p-flag-pop {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  width: min(92vw, 380px);
+  max-height: 74vh;
+  overflow-y: auto;
+  padding: 10px;
+}
+.new-map-editor.mobile .p-flag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.new-map-editor.mobile .p-flag-close {
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--dim);
+  padding: 0 6px;
+}
+.new-map-editor.mobile .p-flag-close:hover { color: var(--text); border: none; }
+.new-map-editor.mobile .p-flag-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.new-map-editor.mobile .p-flag-grid button { padding: 6px 2px; font-size: 12px; }
+.new-map-editor.mobile .p-flag-grid .fprev { width: 26px; height: 26px; }
+
+/* ==================== 窄屏改版：顶栏隐藏 / 尺寸按钮精简 / 预览与状态浮层 ==================== */
+
+/* 顶栏全部组件在窄屏移除（新建·导入·服务器搜索·保存·导出已移入右上角图标） */
+.new-map-editor.mobile #topbar { display: none !important; }
+
+/* 尺寸按钮：窄屏只保留 ±1，另补「方向+ 数值输入」按任意整数调节 */
+.new-map-editor.mobile .d-only { display: none !important; }
+.new-map-editor.mobile .resize-float .rf-ctrl { display: flex !important; align-items: center; gap: 4px; }
+.new-map-editor.mobile #resize-left .rf-ctrl,
+.new-map-editor.mobile #resize-right .rf-ctrl { flex-direction: column; }
+.new-map-editor.mobile .rf-num { width: 52px; padding: 2px 4px; text-align: center; }
+.new-map-editor.mobile .rf-apply { padding: 2px 6px; font-size: 11px; white-space: nowrap; }
+
+/* 窄屏：右上角「上传」弹出菜单（导出 JSON / 导出到服务器） */
+.new-map-editor.mobile #upload-menu:not([hidden]) {
+  display: flex !important;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+  padding: 6px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.new-map-editor #upload-menu button { text-align: left; padding: 7px 10px; font-size: 13px; white-space: nowrap; }
+.new-map-editor #upload-menu button:hover { border-color: var(--accent); background: var(--panel); }
+
+/* 窄屏：＋ 弹窗的列表项 */
+.new-map-editor.mobile .dlg-list { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.new-map-editor.mobile .mm-item { text-align: left; padding: 12px 14px; font-size: 14px; border-radius: 8px; }
+
+/* 窄屏：服务器导入弹窗 */
+.new-map-editor.mobile #dlg-serverimport .dlg-body { padding: 12px 14px; }
+.new-map-editor .si-search { display: flex; gap: 6px; }
+.new-map-editor .si-search input { flex: 1; min-width: 0; }
+.new-map-editor .si-results {
+  margin-top: 10px;
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.new-map-editor .si-results button { text-align: left; padding: 8px 10px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.new-map-editor .si-results button:hover { border-color: var(--accent); background: var(--panel); }
+.new-map-editor .si-results .none { color: var(--dim); padding: 8px; font-size: 12px; }
+
+/* 窄屏：上传免审核资格提示弹窗 */
+.new-map-editor.mobile #dlg-unsynced .dlg-body { padding: 14px; }
+.new-map-editor .uw-text { font-size: 13px; line-height: 1.65; }
+
+/* 窄屏：涂刷底栏最左的效果预览（把兵虚拟放在地形上） */
+.new-map-editor.mobile #mobile-brush .mb-preview {
+  flex: none;
+  width: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+}
+.new-map-editor #mb-preview-canvas { width: 48px; height: 42px; display: block; }
+
+/* 四个参数框右上角的上箭头：提示点击向上弹出选项 */
+.new-map-editor .mb-arrow { position: absolute; top: 1px; right: 3px; font-size: 7px; line-height: 1; color: var(--dim); }
+
+/* 窄屏：状态浮层（替代被移除的顶栏状态区） */
+.new-map-editor #m-toast { display: none; }
+.new-map-editor.mobile #m-toast.show {
+  display: block;
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(92vw, 440px);
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text);
+  background: rgba(38, 42, 51, 0.96);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.new-map-editor.mobile #m-toast.show.ok { color: var(--ok); border-color: rgba(87, 199, 133, 0.5); }
+.new-map-editor.mobile #m-toast.show.error { color: var(--err); border-color: rgba(224, 89, 75, 0.6); font-weight: 700; }
+
+/* ---------- 触发器文件夹 / 右键菜单 ---------- */
+.new-map-editor .trg-new-actions { display: flex; gap: 6px; }
+.new-map-editor .trg-new-actions button { flex: 1; min-width: 0; }
+.new-map-editor .trg-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.new-map-editor .trg-folder-icon { flex: none; display: flex; color: var(--dim); }
+.new-map-editor .trg-folder-svg { width: 14px; height: 14px; }
+.new-map-editor .trg-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.new-map-editor .trg-folder-name:hover { text-decoration: underline; }
+.new-map-editor .trg-folder-actions { display: flex; align-items: center; gap: 4px; }
+.new-map-editor .trg-folder-actions button { padding: 0 5px; font-size: 12px; line-height: 1.6; }
+.new-map-editor .trg-folder-rename {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 4px;
+  font-size: 12px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.new-map-editor .trg-folder-children {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 18px;
+}
+.new-map-editor .trg-folder.trg-drop-target, .new-map-editor .trg-folder-children.trg-drop-target, .new-map-editor .trg-item.trg-drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+.new-map-editor .trg-item.dragging { opacity: 0.5; }
+.new-map-editor .ctx-menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 150px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.new-map-editor .ctx-menu[hidden] { display: none; }
+.new-map-editor .ctx-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 10px;
+  font-size: 12px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--text);
+}
+.new-map-editor .ctx-menu button:hover { background: var(--panel); }
+.new-map-editor .ctx-sep { height: 1px; margin: 3px 2px; background: var(--border); }
+.new-map-editor .ctx-label { padding: 4px 10px 2px; font-size: 11px; color: var(--dim); }
+
+/* ---------- 触发器值组件 ---------- */
+.new-map-editor .trg-free-value { gap: 4px; }
+.new-map-editor .trg-free-value .trg-value-chip { cursor: pointer; }
+.new-map-editor .trg-value-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 10px 9px;
+  border-top: 1px solid var(--border);
+}
+.new-map-editor .trg-value-sources-label { font-size: 11px; color: var(--dim); margin-right: 2px; }
+.new-map-editor .trg-value-sources .trg-value-chip { cursor: grab; }
+.new-map-editor .trg-value-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.new-map-editor .trg-value-slot.drag-over { outline: 2px dashed var(--accent); outline-offset: 1px; border-radius: 4px; }
+.new-map-editor .trg-value-target { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.new-map-editor .trg-value-chip {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: #fff;
+  background: #2b4f7a;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-chip[data-mode="before"] { background: #5a3d7a; }
+.new-map-editor .trg-value-chip[data-mode="condition"] { background: #3b5a35; }
+.new-map-editor .trg-value-chip[data-mode="list"] { background: #6a4b1e; }
+.new-map-editor .trg-value-chip[data-mode="variable"] { background: #3f5360; }
+.new-map-editor .trg-value-chip[data-mode="any"] { background: #555; }
+.new-map-editor .trg-value-remove, .new-map-editor .trg-value-add {
+  flex: none;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.6;
+  border-radius: 4px;
+}
+.new-map-editor .trg-value-add { color: var(--accent); background: transparent; border: 1px dashed var(--border); }
+.new-map-editor .trg-value-add:hover:not(:disabled) { border-color: var(--accent); }
+.new-map-editor .trg-value-remove { color: var(--dim); background: transparent; border: none; }
+.new-map-editor .trg-value-remove:hover { color: #ff8a8a; }
+.new-map-editor .trg-value-literal { width: calc(var(--pw, 2) * 1em + 24px); min-width: 58px; max-width: 150px; }
+.new-map-editor select.trg-value-literal { width: calc(var(--pw, 2) * 1em + 30px); }
+.new-map-editor .trg-value-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 16px;
+}
+.new-map-editor .trg-value-panel {
+  width: min(560px, 100%);
+  max-height: 82vh;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+.new-map-editor .trg-value-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.new-map-editor .trg-value-close {
+  padding: 1px 6px;
+  font-size: 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--dim);
+}
+.new-map-editor .trg-value-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.new-map-editor .trg-value-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.new-map-editor .trg-value-row select, .new-map-editor .trg-value-row input { max-width: 180px; }
+.new-map-editor .trg-value-arg-label { width: 48px; flex: none; color: var(--accent); }
+.new-map-editor .trg-value-hint { margin: 0; font-size: 11px; color: var(--dim); }
+.new-map-editor .trg-value-list { display: flex; flex-direction: column; gap: 4px; }
+.new-map-editor .trg-value-list-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.new-map-editor .trg-value-list-del {
+  flex: none;
+  padding: 0 5px;
+  font-size: 12px;
+  background: transparent;
+  border: none;
+  color: var(--dim);
+}
+.new-map-editor .trg-value-list-del:hover:not(:disabled) { color: #ff8a8a; }
+.new-map-editor .trg-value-list-add {
+  align-self: flex-start;
+  padding: 2px 8px;
+  font-size: 11px;
+  background: var(--panel2);
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--accent);
+}
+.new-map-editor .trg-path-arg-label { font-size: 11px; color: var(--accent); margin-left: 4px; }
+
+
+/* ---- /newmapeditor 页面根布局：替代旧 html/body 100% 布局 ---- */
+.new-map-editor {
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- React 版参数控件：套用旧 .trg-param 的视觉，弥补未实现的 JS fitWidth ---- */
+.new-map-editor .trg-comp .trg-val {
+  width: calc(var(--pw, 3) * 1em + 10px);
+  flex: none;
+  padding: 1px 4px;
+  font-size: 12px;
+  background: #1b1e26;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  min-width: 0;
+}
+.new-map-editor .trg-comp .trg-val[type='number'] {
+  width: calc(var(--pw, 3) * 1em + 24px);
+  min-width: 58px;
+}
+.new-map-editor .trg-comp .trg-textarea {
+  width: 18em;
+  min-height: 38px;
+  resize: vertical;
+}
+.new-map-editor .trg-comp select.trg-select {
+  appearance: none;
+  width: calc(var(--pw, 3) * 1em + 30px);
+  flex: none;
+  padding: 1px 12px 1px 4px;
+  font-size: 12px;
+  background: #1b1e26;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+}
+.new-map-editor .trg-row-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.new-map-editor .trg-choice-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}

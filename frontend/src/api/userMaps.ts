@@ -47,6 +47,10 @@ export function getUserMap(id: string): Promise<MapFullData> {
   return api<MapFullData>(`/api/user-maps/${encodeURIComponent(id)}`);
 }
 
+export function getUserMapMeta(id: string): Promise<UserMapMeta> {
+  return api<UserMapMeta>(`/api/user-maps/${encodeURIComponent(id)}/meta`);
+}
+
 export function getUserMapPreview(id: string): Promise<MapPreview> {
   return api<MapPreview>(`/api/user-maps/${encodeURIComponent(id)}/preview`);
 }
