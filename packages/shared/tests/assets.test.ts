@@ -15,6 +15,7 @@ import {
   validateTerrainDraft,
   validateTerrainLogic,
   type TerrainLogic,
+  type TerrainRule,
 } from '../src/index.js';
 
 function validLogic(overrides: Partial<TerrainLogic> = {}): TerrainLogic {
@@ -109,9 +110,21 @@ describe('validateTerrainLogic', () => {
     ).not.toBeNull();
   });
 
-  it('本期拒绝非空 rules 或错误 rule_schema_version', () => {
-    expect(validateTerrainLogic(validLogic({ rules: [{}] }))).not.toBeNull();
-    expect(validateTerrainLogic(validLogic({ rule_schema_version: 1 as never }))).not.toBeNull();
+  it('接受合法的 v1 规则，拒绝旧版本与非法规则', () => {
+    const rule: TerrainRule = {
+      id: 'r1',
+      when: { op: 'soldier_enter' },
+      effects: [
+        {
+          op: 'update_soldier',
+          tiles: [{ q: 0, r: 0 }],
+          patch: { strength: 2, owner: 'unchanged', movement: 'unchanged' },
+        },
+      ],
+    };
+    expect(validateTerrainLogic(validLogic({ rules: [rule] }))).toBeNull();
+    expect(validateTerrainLogic(validLogic({ rules: [{} as never] }))).not.toBeNull();
+    expect(validateTerrainLogic(validLogic({ rule_schema_version: 0 as never }))).not.toBeNull();
   });
 });
 
@@ -139,7 +152,7 @@ describe('validateTerrainDraft', () => {
     expect(validateTerrainDraft({ name: '沼泽', tags: ['地形'], logic: validLogic() })).toBeNull();
     expect(validateTerrainDraft({ name: '', tags: [], logic: validLogic() })).not.toBeNull();
     expect(validateTerrainDraft({ name: '沼泽', tags: ['a', 'a'], logic: validLogic() })).not.toBeNull();
-    expect(validateTerrainDraft({ name: '沼泽', tags: [], logic: { ...validLogic(), rules: [{}] } })).not.toBeNull();
+    expect(validateTerrainDraft({ name: '沼泽', tags: [], logic: { ...validLogic(), rules: [{} as never] } })).not.toBeNull();
   });
 });
 
@@ -163,6 +176,8 @@ describe('normalizeTerrainLogic（旧 schema 兼容）', () => {
     expect(normalized!.inactivity.contact).toBeNull();
     expect(normalized!.like).toBeNull();
     expect(normalized!.reach_in).toEqual([{ dq: 1, dr: 0 }]);
+    expect(normalized!.rule_schema_version).toBe(TERRAIN_RULE_SCHEMA_VERSION);
+    expect(normalized!.rules).toEqual([]);
   });
 
   it('旧 contact=true → any；enter=any 数组 → any；空数组 → null', () => {

@@ -1,11 +1,12 @@
 // 半径 6 的邻居关系编辑器：中心为新地形，其余为平原。
 // 两个按钮可同时选中；点击格子按“已在所有选中列表 → 全部移除，否则补进所有选中列表”切换。
 import { useMemo, useState } from 'react';
-import { REACH_RADIUS_MAX, axialOffsetKey, toggleReachOffset } from '@dl/shared';
+import { axialOffsetKey, toggleReachOffset } from '@dl/shared';
 import type { ReachSide, TerrainAxialOffset } from '@dl/shared';
+import { HEX_R, HEX_SQRT3, REACH_CELLS, hexGridViewBox, hexPoints } from './hexGrid';
 
-const R = 24;
-const SQRT3 = Math.sqrt(3);
+const R = HEX_R;
+const SQRT3 = HEX_SQRT3;
 const PLAIN_FILL = '#53637c';
 const IN_FILL = 'rgba(79, 163, 227, 0.55)';
 const OUT_FILL = 'rgba(167, 139, 250, 0.55)';
@@ -21,34 +22,8 @@ interface Props {
   onCancel: () => void;
 }
 
-interface Cell {
-  q: number;
-  r: number;
-  x: number;
-  y: number;
-}
+const CELLS = REACH_CELLS;
 
-function hexPoints(cx: number, cy: number, r: number): string {
-  const pts: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 3;
-    pts.push(`${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`);
-  }
-  return pts.join(' ');
-}
-
-function buildCells(): Cell[] {
-  const cells: Cell[] = [];
-  for (let q = -REACH_RADIUS_MAX; q <= REACH_RADIUS_MAX; q++) {
-    for (let r = -REACH_RADIUS_MAX; r <= REACH_RADIUS_MAX; r++) {
-      if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) > REACH_RADIUS_MAX) continue;
-      cells.push({ q, r, x: R * SQRT3 * (q + r / 2), y: R * 1.5 * r });
-    }
-  }
-  return cells;
-}
-
-const CELLS = buildCells();
 
 export function NeighborEditor({
   initialReachIn,
@@ -65,25 +40,7 @@ export function NeighborEditor({
   const inSet = useMemo(() => new Set(reachIn.map(axialOffsetKey)), [reachIn]);
   const outSet = useMemo(() => new Set(reachOut.map(axialOffsetKey)), [reachOut]);
 
-  const view = useMemo(() => {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const c of CELLS) {
-      minX = Math.min(minX, c.x - (R * SQRT3) / 2);
-      maxX = Math.max(maxX, c.x + (R * SQRT3) / 2);
-      minY = Math.min(minY, c.y - R);
-      maxY = Math.max(maxY, c.y + R);
-    }
-    const pad = 8;
-    return {
-      minX: minX - pad,
-      minY: minY - pad,
-      width: maxX - minX + pad * 2,
-      height: maxY - minY + pad * 2,
-    };
-  }, []);
+  const view = useMemo(() => hexGridViewBox(CELLS, R), []);
 
   const toggleMode = (side: ReachSide) => {
     setModes((m) => ({ ...m, [side]: !m[side] }));

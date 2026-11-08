@@ -455,6 +455,31 @@ describe('like 与旧数据兼容', () => {
     expect(detail.json().data.logic.like).toBe('ocean');
   });
 
+  it('接受非空地形规则并随详情回读', async () => {
+    const alice = await registerAndLogin('alice');
+    const rules = [
+      {
+        id: 'r1',
+        when: { op: 'soldier_enter' },
+        effects: [
+          {
+            op: 'update_soldier',
+            tiles: [{ q: 0, r: 0 }],
+            patch: { strength: 2, owner: 'unchanged', movement: 'unchanged' },
+          },
+        ],
+      },
+    ];
+    const created = await createAsset(alice.token, assetPayload({ logic: logic({ rules }) }));
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${created.id as string}`,
+      headers: auth(alice.token),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.logic.rules).toEqual(rules);
+  });
+
   it('旧 schema 1 的 enter.from/contact 布尔值在详情中归一为当前 schema', async () => {
     const alice = await registerAndLogin('alice');
     const now = Date.now();
@@ -505,6 +530,8 @@ describe('like 与旧数据兼容', () => {
     expect(detail.logic.schema_version).toBe(ASSET_SCHEMA_VERSION);
     expect(detail.logic.inactivity).toEqual({ enter: 'ocean', contact: null });
     expect(detail.logic.like).toBeNull();
+    expect(detail.logic.rule_schema_version).toBe(TERRAIN_RULE_SCHEMA_VERSION);
+    expect(detail.logic.rules).toEqual([]);
   });
 });
 

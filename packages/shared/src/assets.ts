@@ -10,9 +10,14 @@
 // - 半径上限 6，与地形编辑器的正六边形网格一致。
 // - 失活字段为单值：基础地形名 / any / null（无）。
 // - like 为单值：基础地形名 / null；仅在该地块作为出发地形时用于失活判定。
+import {
+  TERRAIN_RULE_SCHEMA_VERSION,
+  allowedTerrainTileKeys,
+  validateTerrainRules,
+} from './terrain-rules.js';
+import type { TerrainRule } from './terrain-rules.js';
 
 export const ASSET_SCHEMA_VERSION = 2 as const;
-export const TERRAIN_RULE_SCHEMA_VERSION = 0 as const;
 export const REACH_RADIUS_MAX = 6;
 export const ASSET_COUNTER_MAX = 1_000_000_000;
 export const ASSET_NAME_MAX = 32;
@@ -82,8 +87,8 @@ export interface TerrainLogic {
   reach_out: TerrainAxialOffset[];
   style: TerrainStyle;
   rule_schema_version: typeof TERRAIN_RULE_SCHEMA_VERSION;
-  /** 本期强制为空数组；后续地形触发器规则从这里扩展 */
-  rules: unknown[];
+  /** 地形触发器规则（本期只存不跑） */
+  rules: TerrainRule[];
 }
 
 /** 地形素材的创建/新版本请求体（贴图为 base64 data URL）：
@@ -334,8 +339,11 @@ export function validateTerrainLogic(raw: unknown): string | null {
   if (raw.rule_schema_version !== TERRAIN_RULE_SCHEMA_VERSION) {
     return `地形规则 schema_version 必须为 ${TERRAIN_RULE_SCHEMA_VERSION}`;
   }
-  if (!Array.isArray(raw.rules) || raw.rules.length !== 0) return '本期地形规则必须为空数组';
-  return null;
+  const allowedTiles = allowedTerrainTileKeys(
+    raw.reach_in as TerrainAxialOffset[],
+    raw.reach_out as TerrainAxialOffset[],
+  );
+  return validateTerrainRules(raw.rules, { allowedTiles });
 }
 
 /** 校验完整的创建/新版本请求体（名称、tag、逻辑） */
@@ -414,7 +422,11 @@ export function normalizeTerrainLogic(raw: unknown): TerrainLogic | null {
       transparent: typeof style.transparent === 'boolean' ? style.transparent : false,
     },
     rule_schema_version: TERRAIN_RULE_SCHEMA_VERSION,
-    rules: Array.isArray(raw.rules) ? raw.rules : [],
+    // v0 历史素材没有规则；只有已是 v1 的数据才保留规则
+    rules:
+      raw.rule_schema_version === TERRAIN_RULE_SCHEMA_VERSION && Array.isArray(raw.rules)
+        ? (raw.rules as TerrainRule[])
+        : [],
   };
 }
 

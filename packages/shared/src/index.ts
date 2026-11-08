@@ -2,6 +2,7 @@ export * from './constants.js';
 export * from './protocol.js';
 export * from './types.js';
 export * from './assets.js';
+export * from './terrain-rules.js';
 export * from './game/index.js';
 export * from './mapgen/sym.js';
 export * from './maps/validate.js';

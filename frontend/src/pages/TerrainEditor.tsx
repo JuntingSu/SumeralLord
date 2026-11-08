@@ -21,6 +21,7 @@ import { createTerrainAsset, createTerrainVersion, getAsset, publishAsset } from
 import { useAuth } from '../stores/auth';
 import { HexCropEditor } from '../components/HexCropEditor';
 import { NeighborEditor } from '../components/NeighborEditor';
+import { TerrainRuleEditor } from '../components/TerrainRuleEditor';
 
 type Tool = 'none' | 'image' | 'neighbor' | 'rules';
 type ImageTab = 'texture' | 'preview';
@@ -414,7 +415,7 @@ export default function TerrainEditor() {
               [
                 { key: 'image', label: '📷 上传图片' },
                 { key: 'neighbor', label: '🔗 邻居关系' },
-                { key: 'rules', label: '⚡ 触发器规则' },
+                { key: 'rules', label: `⚡ 触发器规则${draft.logic.rules.length ? `（${draft.logic.rules.length}）` : ''}` },
               ] as Array<{ key: Tool; label: string }>
             ).map((tool) => (
               <button
@@ -493,9 +494,12 @@ export default function TerrainEditor() {
               }}
             />
           ) : activeTool === 'rules' ? (
-            <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-slate-700 text-sm text-slate-500">
-              地形触发器规则编辑器开发中
-            </div>
+            <TerrainRuleEditor
+              rules={draft.logic.rules}
+              reachIn={draft.logic.reach_in}
+              reachOut={draft.logic.reach_out}
+              onChange={(rules) => updateLogic({ rules })}
+            />
           ) : (
             <div className="flex h-full items-center justify-center">
               <p className="text-sm text-slate-500">从左侧底部选择工具开始编辑</p>
