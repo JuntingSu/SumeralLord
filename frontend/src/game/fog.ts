@@ -11,6 +11,8 @@ export interface FogOverrides {
   enabled?: boolean;
   revealed: number[];
   hidden: number[];
+  /** 逐地块强制状态：fog=强制设雾，open=强制开雾；缺失=跟随全局 */
+  tiles?: Record<number, 'fog' | 'open'>;
 }
 
 export function computeFog(
@@ -28,31 +30,48 @@ export function computeFog(
   const total = rows * columns;
   const levels: FogLevel[] = new Array(total).fill('hidden');
   const enabled = overrides?.enabled ?? fogEnabled;
-  if (!enabled) {
-    return { levels: levels.fill('visible'), explored: new Set<number>() };
-  }
-  const geo: BoardGeometry = { rows, columns, cylindrical };
-  const visible = new Set<number>();
-  for (const t of mySoldierTiles) {
-    visible.add(t);
-    for (const n of neighborsOf(t, geo)) visible.add(n);
-  }
-  const explored = new Set(prevExplored);
-  for (const t of visible) explored.add(t);
-  for (let i = 0; i < total; i++) {
-    if (visible.has(i)) levels[i] = 'visible';
-    else if (explored.has(i)) levels[i] = 'explored';
+  const explored = new Set<number>();
+  if (enabled) {
+    const geo: BoardGeometry = { rows, columns, cylindrical };
+    const visible = new Set<number>();
+    for (const t of mySoldierTiles) {
+      visible.add(t);
+      for (const n of neighborsOf(t, geo)) visible.add(n);
+    }
+    for (const t of visible) explored.add(t);
+    for (const t of prevExplored) explored.add(t);
+    for (let i = 0; i < total; i++) {
+      if (visible.has(i)) levels[i] = 'visible';
+      else if (explored.has(i)) levels[i] = 'explored';
+    }
+  } else {
+    levels.fill('visible');
   }
   if (overrides) {
-    for (const t of overrides.hidden) {
-      if (t < 0 || t >= total) continue;
-      levels[t] = 'hidden';
-      explored.delete(t);
+    // 旧「设置迷雾」效果的显式列表只在迷雾开启时生效
+    if (enabled) {
+      for (const t of overrides.hidden) {
+        if (t < 0 || t >= total) continue;
+        levels[t] = 'hidden';
+        explored.delete(t);
+      }
+      for (const t of overrides.revealed) {
+        if (t < 0 || t >= total) continue;
+        levels[t] = 'visible';
+        explored.add(t);
+      }
     }
-    for (const t of overrides.revealed) {
-      if (t < 0 || t >= total) continue;
-      levels[t] = 'visible';
-      explored.add(t);
+    // 新「设置迷雾地块」的逐地块强制状态独立于全局迷雾开关
+    for (const [raw, mode] of Object.entries(overrides.tiles ?? {})) {
+      const t = Number(raw);
+      if (!Number.isInteger(t) || t < 0 || t >= total) continue;
+      if (mode === 'fog') {
+        levels[t] = 'hidden';
+        explored.delete(t);
+      } else if (mode === 'open') {
+        levels[t] = 'visible';
+        explored.add(t);
+      }
     }
   }
   return { levels, explored };

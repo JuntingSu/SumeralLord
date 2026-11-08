@@ -34,6 +34,7 @@ export function hashGameState(state: GameState): string {
     forces: state.forces.map((f) => [f.seat, f.team, f.playerId, f.isAI, f.exists, f.alive, f.points]),
     tiles: state.tiles.map((t) => (t.soldier ? [t.terrain, t.soldier.owner, t.soldier.strength, t.soldier.isLinked ? 1 : 0, t.soldier.hasMovement ? 1 : 0, t.soldier.counter] : [t.terrain, -1])),
     triggerMode: state.triggerMode,
+    fogMode: state.fogMode ?? false,
     triggers: state.triggers,
     turnOrder: [...state.turnOrder],
     controlledSeat: state.controlledSeat,
@@ -69,6 +70,9 @@ export function hashGameState(state: GameState): string {
           enabled: state.fogOverrides.enabled ?? null,
           revealed: [...state.fogOverrides.revealed].sort((a, b) => a - b),
           hidden: [...state.fogOverrides.hidden].sort((a, b) => a - b),
+          tiles: Object.entries(state.fogOverrides.tiles ?? {})
+            .map(([tile, mode]) => [Number(tile), mode])
+            .sort((a, b) => Number(a[0]) - Number(b[0])),
         }
       : null,
   };

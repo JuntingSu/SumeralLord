@@ -63,6 +63,7 @@ export default function PveGame() {
   const isNarrow = useNarrowScreen();
 
   const board = useGame((s) => s.board);
+  const map = useGame((s) => s.map);
   const mySeat = useGame((s) => s.mySeat);
   const isSpectator = useGame((s) => s.isSpectator);
   const gameOver = useGame((s) => s.gameOver);
@@ -120,6 +121,7 @@ export default function PveGame() {
   const [selected, setSelected] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [exploredMemo, setExploredMemo] = useState<Set<number>>(new Set());
+  const [terrainMemo, setTerrainMemo] = useState<number[] | null>(null);
   const addPointRef = useRef<{ timer: number | null; accumulated: number; lastSend: number }>({
     timer: null,
     accumulated: 0,
@@ -167,6 +169,8 @@ export default function PveGame() {
           reducerVersion: save.reducerVersion,
         };
         state = structuredClone(save.state);
+        // 旧存档没有写入基础迷雾开关，按存档配置回填
+        if (state.fogMode === undefined) state.fogMode = save.config.fogMode;
         if (state.finished) {
           await deletePveSave().catch(() => undefined);
           usePve.getState().clearLoadSave();
@@ -192,6 +196,7 @@ export default function PveGame() {
           triggerMode: (config.map.triggers?.length ?? 0) > 0,
           controlledSeat: config.playerSeat,
           humanPlayerId: config.humanUserId,
+          fogMode: config.fogMode,
         });
         state = structuredClone(init.state);
         chain = init.chain;
@@ -437,6 +442,42 @@ export default function PveGame() {
     );
     setExploredMemo(explored);
   }, [board, mySoldierTiles, fogEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fogActive = !isSpectator && (fogEnabled || (fogLevels?.some((l) => l !== 'visible') ?? false));
+
+  // 迷雾地形快照：可见时更新，迷雾中沿用上次看到的地形
+  const initialTerrain = useMemo(
+    () => map?.battlefield.map((t) => t[0]) ?? null,
+    [map],
+  );
+  useEffect(() => {
+    setTerrainMemo(null);
+  }, [map, mySeat]);
+  useEffect(() => {
+    if (!board || !fogLevels) return;
+    setTerrainMemo((prev) => {
+      const base = prev ?? initialTerrain ?? board.tiles.map((t) => t.terrain);
+      const next = base.slice();
+      let changed = prev === null;
+      for (let i = 0; i < board.tiles.length; i++) {
+        if (fogLevels[i] === 'visible' && next[i] !== board.tiles[i].terrain) {
+          next[i] = board.tiles[i].terrain;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [board, fogLevels, initialTerrain]);
+  const terrainView = useMemo(() => {
+    if (!board || !fogLevels || isSpectator) return null;
+    const base = terrainMemo ?? initialTerrain;
+    if (!base) return null;
+    return base.map((terrain, i) =>
+      fogLevels[i] === 'visible' ? board.tiles[i].terrain : terrain,
+    );
+  }, [board, fogLevels, terrainMemo, initialTerrain, isSpectator]);
+  useEffect(() => {
+    if (selected !== null && fogLevels && fogLevels[selected] !== 'visible') setSelected(null);
+  }, [fogLevels, selected]);
 
   // 控制转移后重置迷雾记忆与选中态（旧势力的探索记忆不属于新势力）
   const prevMySeatRef = useRef<number | null>(mySeat);
@@ -444,6 +485,7 @@ export default function PveGame() {
     if (prevMySeatRef.current === mySeat) return;
     prevMySeatRef.current = mySeat;
     setExploredMemo(new Set());
+    setTerrainMemo(null);
     setSelected(null);
     setHovered(null);
   }, [mySeat]);
@@ -459,6 +501,7 @@ export default function PveGame() {
       if (b.currentSeat !== s.mySeat) return;
       if (b.phase !== 'ACTION') return;
       const soldier = b.tiles[tile].soldier;
+      if (soldier && fogLevels && fogLevels[tile] !== 'visible') return;
       if (soldier && soldier.owner === s.mySeat) {
         if (soldier.hasMovement && !(soldier.isLinked && soldier.strength === 1)) setSelected(tile === selected ? null : tile);
         else setSelected(null);
@@ -478,7 +521,7 @@ export default function PveGame() {
       s.submitIntent(intent);
       setSelected(nextSelectedTile(b, intent));
     },
-    [selected, hasPendingChoice],
+    [selected, hasPendingChoice, fogLevels],
   );
 
   const stopAddPoint = useCallback(() => {
@@ -517,6 +560,7 @@ export default function PveGame() {
       if (b.currentSeat !== s.mySeat || b.phase !== 'ADD_POINT') return;
       const soldier = b.tiles[tile].soldier;
       if (!soldier || soldier.owner !== s.mySeat || !soldier.isLinked) return;
+      if (fogLevels && fogLevels[tile] !== 'visible') return;
       const force = b.forces.find((f) => f.seat === s.mySeat);
       if (!force || force.points <= 0) return;
       const r = addPointRef.current;
@@ -544,7 +588,7 @@ export default function PveGame() {
         }
       }, 150);
     },
-    [stopAddPoint, hasPendingChoice],
+    [stopAddPoint, hasPendingChoice, fogLevels],
   );
 
   useEffect(() => () => cancelAddPoint(), [cancelAddPoint]);
@@ -932,8 +976,9 @@ export default function PveGame() {
             board={board}
             mySeat={mySeat}
             isSpectator={isSpectator}
-            fogEnabled={fogEnabled}
+            fogEnabled={fogActive}
             fogLevels={fogLevels}
+            terrainView={terrainView}
             phase={phase}
             selected={selected}
             onTileClick={handleTileClick}

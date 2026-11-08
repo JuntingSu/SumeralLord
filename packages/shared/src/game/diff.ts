@@ -1,6 +1,6 @@
 // 对局状态逆 diff（PVE 悔棋用）：只记录一次意图造成的实际变化项，
 // 悔棋时把 before 值写回当前状态，不需要重放意图或保存完整快照。
-import type { ForceState, GameState, Phase, SoldierState, TileState } from './types.js';
+import type { FogOverrides, ForceState, GameState, Phase, SoldierState, TileState } from './types.js';
 import type { TriggerRuntime } from './trigger/types.js';
 
 export interface GameStateDiff {
@@ -20,7 +20,7 @@ export interface GameStateDiff {
   controlledSeat: number | null;
   humanPlayerId: number | null;
   turnOrder: number[];
-  fogOverrides: { enabled?: boolean; revealed: number[]; hidden: number[] } | null;
+  fogOverrides: FogOverrides | null;
   triggerMode: boolean;
 }
 
@@ -56,10 +56,15 @@ function cloneRuntime(r: TriggerRuntime | null): TriggerRuntime | null {
     : null;
 }
 
-function cloneFog(
-  f: { enabled?: boolean; revealed: number[]; hidden: number[] } | null,
-): { enabled?: boolean; revealed: number[]; hidden: number[] } | null {
-  return f ? { ...f, revealed: [...f.revealed], hidden: [...f.hidden] } : null;
+function cloneFog(f: FogOverrides | null): FogOverrides | null {
+  return f
+    ? {
+        ...f,
+        revealed: [...f.revealed],
+        hidden: [...f.hidden],
+        ...(f.tiles ? { tiles: { ...f.tiles } } : {}),
+      }
+    : null;
 }
 
 function cloneTile(t: TileState): TileState {

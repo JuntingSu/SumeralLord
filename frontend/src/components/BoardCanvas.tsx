@@ -79,6 +79,8 @@ interface BoardCanvasProps {  board: GameState;
   isSpectator: boolean;
   fogEnabled: boolean;
   fogLevels: FogLevel[] | null;
+  /** 迷雾中的地形快照；null = 使用棋盘实时地形 */
+  terrainView?: number[] | null;
   phase: Phase;
   selected: number | null;
   onTileClick: (tile: number) => void;
@@ -215,6 +217,7 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
   isSpectator,
   fogEnabled,
   fogLevels,
+  terrainView,
   phase,
   selected,
   onTileClick,
@@ -417,7 +420,7 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
 
     // 1. 地形（static/terrain 贴图；虚空完全透明 —— 不填充也不描边）
     for (let i = 0; i < board.tiles.length; i++) {
-      const terrain = board.tiles[i].terrain;
+      const terrain = terrainView?.[i] ?? board.tiles[i].terrain;
       if (terrain === TERRAIN.VOID) continue;
       const c = tx(centerOf(i, columns, size, offX, offY, totalH));
       const img = terrainRef.current[terrain];
@@ -455,7 +458,7 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
       }
     }
 
-  }, [board, fogEnabled, fogLevels, view, canvasSize, terrainVersion]);
+  }, [board, fogEnabled, fogLevels, terrainView, view, canvasSize, terrainVersion]);
 
   // 荆棘贴图预加载（overlay 每帧重绘，加载完成即可显示）
   useEffect(() => {

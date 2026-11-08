@@ -15,9 +15,11 @@ export type TriggerParamKind =
   | 'difficulty'
   | 'tileList'
   | 'seatList'
+  | 'intList'
   | 'textValue'
   | 'placement'
-  | 'operator';
+  | 'operator'
+  | 'tileFogMode';
 
 export interface TriggerEffectParamSpec {
   kind: TriggerParamKind;
@@ -65,6 +67,10 @@ export const EFFECT_PARAM_SPECS: Record<string, Record<string, TriggerEffectPara
     reveal: { kind: 'tileList' },
     hide: { kind: 'tileList' },
   },
+  set_tile_fog: {
+    tile: { kind: 'tile' },
+    mode: { kind: 'tileFogMode' },
+  },
   show_text: {
     text_id: { kind: 'text' },
     text: { kind: 'textValue' },
@@ -105,6 +111,7 @@ export const EFFECT_PARAM_SPECS: Record<string, Record<string, TriggerEffectPara
 
 /** 列表筛选对应的元素类型 */
 export function filterTypeOfKind(kind: TriggerParamKind): TriggerValueType | null {
+  if (kind === 'intList') return 'int';
   if (kind === 'tile' || kind === 'tileList') return 'tile';
   if (kind === 'seat' || kind === 'owner' || kind === 'seatList') return 'seat';
   if (kind === 'trigger') return 'trigger';
@@ -115,17 +122,17 @@ export function filterTypeOfKind(kind: TriggerParamKind): TriggerValueType | nul
 
 /** 该参数本身是否是一个列表参数（收到列表引用时整表赋值而非逐项执行） */
 export function isListParamKind(kind: TriggerParamKind): boolean {
-  return kind === 'tileList' || kind === 'seatList';
+  return kind === 'tileList' || kind === 'seatList' || kind === 'intList';
 }
 
 /** 该参数是否允许条件列表引用 */
 export function isListRefCapable(kind: TriggerParamKind): boolean {
-  return filterTypeOfKind(kind) !== null;
+  return kind !== 'intList' && filterTypeOfKind(kind) !== null;
 }
 
 /** 该参数是否允许 gamestate 标量引用 */
 export function isStateRefCapable(kind: TriggerParamKind): boolean {
-  return !isListParamKind(kind) && kind !== 'placement' && kind !== 'operator';
+  return !isListParamKind(kind) && kind !== 'placement' && kind !== 'operator' && kind !== 'tileFogMode';
 }
 
 /** 状态路径 kind 能否作为该参数的值 */

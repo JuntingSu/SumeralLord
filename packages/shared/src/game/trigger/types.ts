@@ -54,8 +54,11 @@ export type TriggerIntentType = (typeof TRIGGER_INTENT_TYPES)[number];
 /** 断言比较方式；changed = 本步骤前后该 gamestate 值发生变化（不需要预期值） */
 export type TriggerCompare = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'changed';
 
+/** 条件列表值内嵌断言的比较方式：必须是纯状态比较，不支持 changed */
+export type TriggerAssertCompare = Exclude<TriggerCompare, 'changed'>;
+
 /** 可被条件筛选/效果遍历的列表元素类型 */
-export type TriggerValueType = 'tile' | 'seat' | 'trigger' | 'text' | 'var';
+export type TriggerValueType = 'int' | 'tile' | 'seat' | 'trigger' | 'text' | 'var';
 
 /** 条件产出的筛选列表 */
 export interface TriggerFilterList {
@@ -63,24 +66,44 @@ export interface TriggerFilterList {
   values: Array<number | string>;
 }
 
-/** 参数引用：条件列表，或当前/前态 gamestate 标量 */
-export type TriggerParamRef =
-  | { ref: string }
-  | { gamestate: string; at?: 'current' | 'before' };
+/** 条件列表值内嵌的断言：不在触发器条件树内，按断言筛选出列表 */
+export interface TriggerAssertFilter {
+  /** 必须是有动态参数的路径模板 */
+  path: string;
+  cmp: TriggerAssertCompare;
+  value?: number | string | boolean | null;
+  /** 预期值读取另一个 gamestate 标量路径 */
+  value_ref?: string;
+  args: Record<string, TriggerPathArg>;
+}
 
-/** 断言动态参数：具体值 / 任意（筛选）/ 条件列表引用 / gamestate 标量 */
+/** 值组件的列表项 / 路径参数值：字面量或值引用 */
+export type TriggerValueExpr = string | number | boolean | null | TriggerParamRef;
+
+/** 参数槽里的值组件：当前/前态值、条件筛选引用、列表值、条件列表值（内嵌断言） */
+export type TriggerParamRef =
+  | { gamestate: string; at?: 'current' | 'before'; args?: Record<string, TriggerPathArg> }
+  | { ref: string }
+  | { list: TriggerValueExpr[] }
+  | { assert: TriggerAssertFilter };
+
+/** 路径参数：字面量 / 任意（筛选）/ 条件列表引用 / 当前/前态值 / 列表值 / 条件列表值 */
 export type TriggerPathArg =
   | string
   | number
+  | boolean
+  | null
   | { any: true }
   | { ref: string }
-  | { gamestate: string; at?: 'current' | 'before' };
+  | { gamestate: string; at?: 'current' | 'before'; args?: Record<string, TriggerPathArg> }
+  | { list: TriggerValueExpr[] }
+  | { assert: TriggerAssertFilter };
 
 /** 所有脚本组件的公共字段 */
 export interface TriggerComponentBase {
   /** 持久化组件编号（同触发器内唯一），供其他组件引用 */
   cid?: string;
-  /** 参数引用；patch 参数使用 "patch.<key>" */
+  /** 参数引用；patch 参数使用基础 key（如 strength），运行时再写入 patch */
   refs?: Record<string, TriggerParamRef>;
 }
 
@@ -187,7 +210,8 @@ export type TriggerEffect = TriggerComponentBase &
   /** 把玩家当前势力的控制权交给新建的 AI 玩家（不再指定目标势力） */
   | { op: 'transfer_control'; ai_level: 1 | 2 | 255 }
   | { op: 'set_turn_order'; order: number[] }
-  | { op: 'set_fog'; enabled: boolean | 'flipped' | 'unchanged'; reveal: number[]; hide: number[] }
+  | { op: 'set_fog'; enabled: boolean | 'flipped' | 'unchanged'; reveal?: number[]; hide?: number[] }
+  | { op: 'set_tile_fog'; tile: number; mode: 'fog' | 'open' | 'global' | 'flip' }
   | { op: 'show_text'; text_id: string; text: string; placement: TextPlacement }
   /** 带选项的阻塞文本：首次显示等待选择，选择后关闭；再次显示不阻塞，仅回显已选项 */
   | { op: 'show_choice_text'; text_id: string; text: string; placement: TextPlacement; options: string[] }

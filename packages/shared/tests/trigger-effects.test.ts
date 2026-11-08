@@ -118,6 +118,40 @@ describe('trigger effects', () => {
     expect(chainKinds(r)).toContain('FOG_CHANGE');
   });
 
+  it('set_tile_fog 强制设雾后翻转开雾', () => {
+    const state = start([
+      onOccupy([
+        { op: 'set_tile_fog', tile: 0, mode: 'fog' },
+        { op: 'set_tile_fog', tile: 0, mode: 'flip' },
+      ]),
+    ]);
+    const r = applyIntent(state, { actor: { kind: 'PLAYER', seat: 1 }, intent: move(0, 1) });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.fogOverrides?.tiles).toEqual({ 0: 'open' });
+  });
+
+  it('set_tile_fog 非强制设雾时翻转回设雾，并可跟随全局', () => {
+    const state = start([
+      onOccupy([
+        { op: 'set_tile_fog', tile: 0, mode: 'open' },
+        { op: 'set_tile_fog', tile: 0, mode: 'flip' },
+      ]),
+    ]);
+    const r = applyIntent(state, { actor: { kind: 'PLAYER', seat: 1 }, intent: move(0, 1) });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.fogOverrides?.tiles).toEqual({ 0: 'fog' });
+
+    const state2 = start([
+      onOccupy([{ op: 'set_tile_fog', tile: 0, mode: 'global' }]),
+    ]);
+    const r2 = applyIntent(state2, { actor: { kind: 'PLAYER', seat: 1 }, intent: move(0, 1) });
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    expect(r2.state.fogOverrides?.tiles).toEqual({});
+  });
+
   it('set_terrain changes terrain and removes a soldier on full-break terrain', () => {
     const state = start(
       [onOccupy([{ op: 'set_terrain', tile: 2, terrain: MOUNTAIN }])],

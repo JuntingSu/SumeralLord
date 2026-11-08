@@ -1,6 +1,7 @@
 // gamestate 路径：白名单式的状态读取与显示格式化。
 // 仅允许表内路径；动态段只能是座次（数字或 player）、地块序号、触发器 id。
 import type { GameState } from '../types.js';
+import { isTileFogged } from '../fog.js';
 import type { TriggerDifficulty } from './types.js';
 import { TRIGGER_INTENT_TYPES } from './types.js';
 
@@ -249,6 +250,17 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     },
   },
   {
+    template: 'gamestate.tiles.{tile}.fog',
+    label: '地块迷雾模式',
+    group: 'tile',
+    kind: 'bool',
+    params: ['tile'],
+    get: (state, args) => {
+      const tile = resolveTileArg(state, args.tile);
+      return tile === null ? undefined : isTileFogged(state, tile);
+    },
+  },
+  {
     template: 'gamestate.tiles.{tile}.soldier.exists',
     label: '地块是否有兵',
     group: 'tile',
@@ -305,6 +317,18 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     get: (state, args) => {
       const soldier = soldierOf(state, resolveTileArg(state, args.tile));
       return soldier === undefined ? undefined : (soldier ? soldier.hasMovement : null);
+    },
+  },
+  {
+    template: 'gamestate.tiles.{tile}.soldier.counter',
+    label: '地块守军反击次数',
+    group: 'tile',
+    kind: 'int',
+    nullable: true,
+    params: ['tile'],
+    get: (state, args) => {
+      const soldier = soldierOf(state, resolveTileArg(state, args.tile));
+      return soldier === undefined ? undefined : (soldier ? soldier.counter : null);
     },
   },
   {

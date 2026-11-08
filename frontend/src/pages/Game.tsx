@@ -41,6 +41,7 @@ export default function Game() {
   const isNarrow = useNarrowScreen();
 
   const board = useGame((s) => s.board);
+  const map = useGame((s) => s.map);
   const gameId = useGame((s) => s.gameId);
   const mySeat = useGame((s) => s.mySeat);
   const isSpectator = useGame((s) => s.isSpectator);
@@ -59,6 +60,7 @@ export default function Game() {
   const [selected, setSelected] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [exploredMemo, setExploredMemo] = useState<Set<number>>(new Set());
+  const [terrainMemo, setTerrainMemo] = useState<number[] | null>(null);
   const addPointRef = useRef<{ timer: number | null; accumulated: number; lastSend: number }>({
     timer: null,
     accumulated: 0,
@@ -304,14 +306,66 @@ export default function Game() {
   }, [board, mySeat]);
   const fogLevels: FogLevel[] | null = useMemo(() => {
     if (!board) return null;
-    return computeFog(board.rows, board.columns, board.cylindrical, mySoldierTiles, fogEnabled, exploredMemo).levels;
+    return computeFog(
+      board.rows,
+      board.columns,
+      board.cylindrical,
+      mySoldierTiles,
+      fogEnabled,
+      exploredMemo,
+      board.fogOverrides,
+    ).levels;
   }, [board, mySoldierTiles, fogEnabled, exploredMemo]);
+  const fogActive = !isSpectator && (fogEnabled || (fogLevels?.some((l) => l !== 'visible') ?? false));
   // 跨回合已探索记忆（渲染期外更新）
   useEffect(() => {
     if (!board) return;
-    const { explored } = computeFog(board.rows, board.columns, board.cylindrical, mySoldierTiles, fogEnabled, exploredMemo);
+    const { explored } = computeFog(
+      board.rows,
+      board.columns,
+      board.cylindrical,
+      mySoldierTiles,
+      fogEnabled,
+      exploredMemo,
+      board.fogOverrides,
+    );
     setExploredMemo(explored);
   }, [board, mySoldierTiles, fogEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 迷雾地形快照：可见时更新，迷雾中沿用上次看到的地形
+  const initialTerrain = useMemo(
+    () => map?.battlefield.map((t) => t[0]) ?? null,
+    [map],
+  );
+  useEffect(() => {
+    setTerrainMemo(null);
+  }, [map, mySeat]);
+  useEffect(() => {
+    if (!board || !fogLevels) return;
+    setTerrainMemo((prev) => {
+      const base = prev ?? initialTerrain ?? board.tiles.map((t) => t.terrain);
+      const next = base.slice();
+      let changed = prev === null;
+      for (let i = 0; i < board.tiles.length; i++) {
+        if (fogLevels[i] === 'visible' && next[i] !== board.tiles[i].terrain) {
+          next[i] = board.tiles[i].terrain;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [board, fogLevels, initialTerrain]);
+  const terrainView = useMemo(() => {
+    if (!board || !fogLevels || isSpectator) return null;
+    const base = terrainMemo ?? initialTerrain;
+    if (!base) return null;
+    return base.map((terrain, i) =>
+      fogLevels[i] === 'visible' ? board.tiles[i].terrain : terrain,
+    );
+  }, [board, fogLevels, terrainMemo, initialTerrain, isSpectator]);
+  useEffect(() => {
+    if (selected !== null && fogLevels && fogLevels[selected] !== 'visible') setSelected(null);
+  }, [fogLevels, selected]);
 
   // ---------- 行动交互 ----------
   const handleTileClick = useCallback(
@@ -323,6 +377,7 @@ export default function Game() {
       if (b.currentSeat !== s.mySeat) return;
       if (b.phase !== 'ACTION') return;
       const soldier = b.tiles[tile].soldier;
+      if (soldier && fogLevels && fogLevels[tile] !== 'visible') return;
       if (soldier && soldier.owner === s.mySeat) {
         // 点己方兵：可移动则选中，否则取消选中
         if (soldier.hasMovement && !(soldier.isLinked && soldier.strength === 1)) setSelected(tile === selected ? null : tile);
@@ -347,7 +402,7 @@ export default function Game() {
       s.submitIntent(intent);
       setSelected(nextSelectedTile(b, intent));
     },
-    [selected],
+    [selected, fogLevels],
   );
 
   // ---------- 加点长按（150ms 累计 / 500ms 聚合 / 尾量） ----------
@@ -373,6 +428,7 @@ export default function Game() {
       if (b.currentSeat !== s.mySeat || b.phase !== 'ADD_POINT') return;
       const soldier = b.tiles[tile].soldier;
       if (!soldier || soldier.owner !== s.mySeat || !soldier.isLinked) return;
+      if (fogLevels && fogLevels[tile] !== 'visible') return;
       const force = b.forces.find((f) => f.seat === s.mySeat);
       if (!force || force.points <= 0) return;
       const r = addPointRef.current;
@@ -397,7 +453,7 @@ export default function Game() {
         }
       }, 150);
     },
-    [stopAddPoint],
+    [stopAddPoint, fogLevels],
   );
 
   // 页面卸载清理长按
@@ -708,8 +764,9 @@ export default function Game() {
             board={board}
             mySeat={mySeat}
             isSpectator={isSpectator}
-            fogEnabled={fogEnabled}
+            fogEnabled={fogActive}
             fogLevels={fogLevels}
+            terrainView={terrainView}
             phase={phase}
             selected={selected}
             onTileClick={handleTileClick}
