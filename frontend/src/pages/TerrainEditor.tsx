@@ -1,7 +1,7 @@
 // 地形编辑器：左侧工具、中间操作区、右侧基础信息与五属性。
 // 保存即新增版本；发布只发布当前版本。触发器规则本期只占位。
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ASSET_COUNTER_MAX,
   ASSET_SCHEMA_VERSION,
@@ -110,9 +110,11 @@ function defaultDraft(): Draft {
   };
 }
 
-export default function TerrainEditor() {
+export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean }) {
   const { id: assetId } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fromModes = searchParams.get('from') === 'modes';
   const user = useAuth((s) => s.user);
 
   const [draft, setDraft] = useState<Draft>(defaultDraft);
@@ -197,11 +199,13 @@ export default function TerrainEditor() {
   }, [dirty]);
 
   const updateDraft = (patch: Partial<Draft>) => {
+    if (readOnly) return;
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
   };
 
   const updateLogic = (patch: Partial<TerrainLogic>) => {
+    if (readOnly) return;
     setDraft((d) => ({ ...d, logic: { ...d.logic, ...patch } }));
     setDirty(true);
   };
@@ -270,7 +274,9 @@ export default function TerrainEditor() {
         setNotice(`已保存为 v${detail.version}（未发布）`);
       } else {
         const detail = await createTerrainAsset(input);
-        navigate(`/profile/assets/${detail.id}/edit`, { replace: true });
+        navigate(`/profile/assets/${detail.id}/edit${fromModes ? '?from=modes' : ''}`, {
+          replace: true,
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存失败');
@@ -323,24 +329,36 @@ export default function TerrainEditor() {
     <div className="flex min-h-screen flex-col bg-slate-900 text-white lg:h-dvh lg:overflow-hidden">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-4 py-2.5 lg:px-6">
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to="/profile/assets"
-            className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600"
-          >
-            ← 素材库
-          </Link>
-          <h1 className="text-sm font-medium text-slate-300">{assetId ? '编辑地形' : '新建地形'}</h1>
+          {readOnly ? (
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600"
+            >
+              ← 返回
+            </button>
+          ) : (
+            <Link
+              to={fromModes ? '/modes' : '/profile/assets'}
+              className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600"
+            >
+              {fromModes ? '← 模式选择' : '← 素材库'}
+            </Link>
+          )}
+          <h1 className="text-sm font-medium text-slate-300">
+            {readOnly ? '浏览地形' : assetId ? '编辑地形' : '新建地形'}
+          </h1>
           {savedAsset ? (
             <span className="text-xs text-slate-400">
               v{savedAsset.version} · {savedAsset.published ? '已发布' : '未发布'}
-              {dirty ? ' · 有未保存修改' : ''}
+              {!readOnly && dirty ? ' · 有未保存修改' : ''}
             </span>
           ) : (
             <span className="text-xs text-slate-500">未保存</span>
           )}
         </div>
         <div className="flex items-center gap-2">
-          {savedAsset && !savedAsset.published ? (
+          {!readOnly && savedAsset && !savedAsset.published ? (
             <button
               type="button"
               disabled={saving || dirty}
@@ -351,14 +369,16 @@ export default function TerrainEditor() {
               发布当前版本
             </button>
           ) : null}
-          <button
-            type="button"
-            disabled={saving || !draft.name.trim()}
-            onClick={() => void onSave()}
-            className="rounded bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? '保存中…' : '保存'}
-          </button>
+          {!readOnly ? (
+            <button
+              type="button"
+              disabled={saving || !draft.name.trim()}
+              onClick={() => void onSave()}
+              className="rounded bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? '保存中…' : '保存'}
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -413,9 +433,9 @@ export default function TerrainEditor() {
           <div className="mt-auto flex flex-wrap gap-1 lg:flex-col">
             {(
               [
-                { key: 'image', label: '📷 上传图片' },
-                { key: 'neighbor', label: '🔗 邻居关系' },
-                { key: 'rules', label: `⚡ 触发器规则${draft.logic.rules.length ? `（${draft.logic.rules.length}）` : ''}` },
+                ...(readOnly ? [] : [{ key: 'image' as Tool, label: '📷 上传图片' }]),
+                { key: 'neighbor' as Tool, label: '🔗 邻居关系' },
+                { key: 'rules' as Tool, label: `⚡ 触发器规则${draft.logic.rules.length ? `（${draft.logic.rules.length}）` : ''}` },
               ] as Array<{ key: Tool; label: string }>
             ).map((tool) => (
               <button
@@ -483,22 +503,28 @@ export default function TerrainEditor() {
             </div>
           ) : activeTool === 'neighbor' ? (
             <NeighborEditor
+              readOnly={readOnly}
               initialReachIn={draft.logic.reach_in}
               initialReachOut={draft.logic.reach_out}
               centerSrc={draft.textureSrc}
               centerColor={draft.logic.style.color}
               onCancel={() => setActiveTool('none')}
               onSave={(lists) => {
+                if (readOnly) {
+                  setActiveTool('none');
+                  return;
+                }
                 updateLogic({ reach_in: lists.reach_in, reach_out: lists.reach_out });
                 setActiveTool('none');
               }}
             />
           ) : activeTool === 'rules' ? (
             <TerrainRuleEditor
+              readOnly={readOnly}
               rules={draft.logic.rules}
               reachIn={draft.logic.reach_in}
               reachOut={draft.logic.reach_out}
-              onChange={(rules) => updateLogic({ rules })}
+              onChange={readOnly ? () => {} : (rules) => updateLogic({ rules })}
             />
           ) : (
             <div className="flex h-full items-center justify-center">
@@ -508,6 +534,7 @@ export default function TerrainEditor() {
         </section>
 
         <aside className="w-full shrink-0 overflow-y-auto border-t border-slate-700 p-2.5 lg:w-80 lg:border-l lg:border-t-0">
+          <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
           <section>
             <h2 className="mb-1.5 text-xs font-semibold tracking-[1px] text-slate-400">信息</h2>
 
@@ -680,6 +707,7 @@ export default function TerrainEditor() {
                 type="button"
                 onClick={() => setActiveTool('neighbor')}
                 className={SMALL_BUTTON_CLASS}
+                hidden={readOnly}
               >
                 编辑
               </button>
@@ -697,6 +725,7 @@ export default function TerrainEditor() {
               />
             </div>
           </section>
+          </fieldset>
         </aside>
       </div>
     </div>

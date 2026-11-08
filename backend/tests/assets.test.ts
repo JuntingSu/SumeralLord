@@ -55,6 +55,34 @@ function assetPayload(overrides: Record<string, unknown> = {}): Record<string, u
   };
 }
 
+function mapPayload(title: string): Record<string, unknown> {
+  return {
+    version: 1,
+    title,
+    description: 'desc',
+    author: '原作者',
+    timestamp: '2026-01-01 00:00:00.0',
+    row: 2,
+    column: 2,
+    random_spawn: false,
+    cylindrical_map: false,
+    fog_mode: false,
+    online_time_settings: { total_time: 600, round_time: 60, time_bonus: 0 },
+    tags: ['2人', '测试'],
+    player_num: 2,
+    player_list: [
+      { name: '红方', team: 1, computer: 255, seat: 1, flag: 1 },
+      { name: '蓝方', team: 2, computer: 255, seat: 2, flag: 2 },
+    ],
+    battlefield: [
+      [0, 1, 1],
+      [0, 128, 0],
+      [0, 2, 1],
+      [0, 128, 0],
+    ],
+  };
+}
+
 beforeEach(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'dl-assets-'));
   app = await buildApp({
@@ -112,6 +140,7 @@ describe('素材创建与读取', () => {
     const alice = await registerAndLogin('alice');
     const data = await createAsset(alice.token);
     expect(data.kind).toBe('terrain');
+    expect(data.ownerId).toBe(alice.userId);
     expect(data.name).toBe('沼泽');
     expect(data.author).toBe('alice');
     expect(data.version).toBe(1);
@@ -300,6 +329,23 @@ describe('发布与社区口径', () => {
 });
 
 describe('订阅', () => {
+  it('不能订阅自己的素材', async () => {
+    const alice = await registerAndLogin('alice');
+    const asset = await createAsset(alice.token);
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${asset.id as string}/publish`,
+      headers: auth(alice.token),
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${asset.id as string}/subscribe`,
+      headers: auth(alice.token),
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('FORBIDDEN');
+  });
+
   it('只能订阅已发布版本；发布新版本后提示可更新；更新/取消订阅', async () => {
     const alice = await registerAndLogin('alice');
     const bob = await registerAndLogin('bob');
@@ -561,5 +607,110 @@ describe('输入校验', () => {
       expect(res.statusCode).toBe(400);
     }
     expect((await listAssets('?scope=mine', alice.token)).total).toBe(0);
+  });
+});
+
+describe('创意工坊', () => {
+  it('混合列表、类型筛选、热度排序、搜索与订阅状态', async () => {
+    const alice = await registerAndLogin('alice');
+    const bob = await registerAndLogin('bob');
+
+    const asset = await createAsset(alice.token, assetPayload({ name: '工坊地形' }));
+    const assetId = asset.id as string;
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${assetId}/publish`,
+      headers: auth(alice.token),
+    });
+
+    const mapRes = await app.inject({
+      method: 'POST',
+      url: '/api/user-maps',
+      headers: auth(alice.token),
+      payload: { map: mapPayload('工坊地图') },
+    });
+    const mapId = mapRes.json().data.id as string;
+    await app.inject({
+      method: 'POST',
+      url: `/api/user-maps/${mapId}/publish`,
+      headers: auth(alice.token),
+    });
+    app.db
+      .insert(assetMapRefs)
+      .values([
+        { mapId, slot: 0, assetId, version: 1 },
+        { mapId, slot: 1, assetId, version: 1 },
+      ])
+      .run();
+    await app.inject({
+      method: 'POST',
+      url: `/api/community/maps/${mapId}/like`,
+      headers: auth(bob.token),
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/assets/${assetId}/subscribe`,
+      headers: auth(bob.token),
+    });
+
+    const all = await app.inject({
+      method: 'GET',
+      url: '/api/community/works?type=all&sort=heat',
+      headers: auth(bob.token),
+    });
+    expect(all.statusCode).toBe(200);
+    const data = all.json().data;
+    expect(data.total).toBe(2);
+    expect(data.workList[0]).toMatchObject({
+      type: 'terrain',
+      id: assetId,
+      title: '工坊地形',
+      heat: 2,
+      referenceCount: 2,
+      ownerId: alice.userId,
+      subscribed: true,
+    });
+    expect(data.workList[1]).toMatchObject({
+      type: 'map',
+      id: mapId,
+      title: '工坊地图',
+      heat: 1,
+      likes: 1,
+      playerNum: 2,
+      row: 2,
+      column: 2,
+    });
+
+    const terrain = await app.inject({
+      method: 'GET',
+      url: '/api/community/works?type=terrain',
+      headers: auth(bob.token),
+    });
+    expect(terrain.json().data.total).toBe(1);
+    expect(terrain.json().data.workList[0].type).toBe('terrain');
+
+    const maps = await app.inject({
+      method: 'GET',
+      url: '/api/community/works?type=map',
+      headers: auth(bob.token),
+    });
+    expect(maps.json().data.total).toBe(1);
+    expect(maps.json().data.workList[0].type).toBe('map');
+
+    const searched = await app.inject({
+      method: 'GET',
+      url: `/api/community/works?search=${encodeURIComponent('地图')}`,
+      headers: auth(bob.token),
+    });
+    expect(searched.json().data.total).toBe(1);
+    expect(searched.json().data.workList[0].title).toBe('工坊地图');
+
+    const paged = await app.inject({
+      method: 'GET',
+      url: '/api/community/works?page=1&pageSize=1',
+      headers: auth(bob.token),
+    });
+    expect(paged.json().data.total).toBe(2);
+    expect(paged.json().data.workList).toHaveLength(1);
   });
 });

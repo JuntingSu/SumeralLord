@@ -16,9 +16,13 @@ import type {
   AssetScope,
   AssetSort,
   AssetVersionMeta,
+  CommunityWorkItem,
+  CommunityWorkListResult,
   ErrorCode,
   TerrainAssetInput,
   TerrainLogic,
+  WorkshopFilter,
+  WorkshopSort,
 } from '@dl/shared';
 import type { Db } from '../db/client.js';
 import { assetSubscriptions, assetVersions, assets } from '../db/schema.js';
@@ -55,6 +59,14 @@ export interface AssetListOptions {
   pageSize?: number;
 }
 
+export interface WorkshopListOptions {
+  type?: WorkshopFilter;
+  search?: string;
+  sort?: WorkshopSort;
+  page?: number;
+  pageSize?: number;
+}
+
 interface ParsedInput {
   name: string;
   tags: string[];
@@ -66,6 +78,7 @@ interface ParsedInput {
 interface MetaRow {
   id: string;
   kind: string;
+  owner_id: number;
   author: string;
   version: number;
   name: string;
@@ -80,7 +93,35 @@ interface MetaRow {
   subscribed_version: number | null;
 }
 
-function clampPageOptions(opts: AssetListOptions): { page: number; pageSize: number } {
+interface WorkshopRow {
+  item_type: 'asset' | 'map';
+  id: string;
+  title: string;
+  author: string;
+  tags: string;
+  updated_at: number;
+  heat: number;
+  owner_id: number;
+  asset_kind: string | null;
+  version: number | null;
+  published: number | null;
+  latest_published: number | null;
+  subscribed: number | null;
+  subscribed_version: number | null;
+  texture_file: string | null;
+  preview_file: string | null;
+  description: string | null;
+  player_num: number | null;
+  map_row: number | null;
+  map_column: number | null;
+  has_triggers: number | null;
+  likes: number | null;
+}
+
+function clampPageOptions(opts: { page?: number; pageSize?: number }): {
+  page: number;
+  pageSize: number;
+} {
   const page = Number.isFinite(opts.page) ? Math.max(1, Math.floor(opts.page!)) : 1;
   const pageSize = Number.isFinite(opts.pageSize)
     ? Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(opts.pageSize!)))
@@ -141,6 +182,22 @@ function orderFor(sort: AssetSort | undefined): SQL {
     case 'recent':
     default:
       return sql`v.updated_at DESC, a.id ASC`;
+  }
+}
+
+function workshopOrderFor(sort: WorkshopSort | undefined): SQL {
+  switch (sort) {
+    case 'oldest':
+      return sql`updated_at ASC, item_type ASC, id ASC`;
+    case 'title_asc':
+      return sql`title COLLATE NOCASE ASC, id ASC`;
+    case 'title_desc':
+      return sql`title COLLATE NOCASE DESC, id ASC`;
+    case 'heat':
+      return sql`heat DESC, updated_at DESC, item_type ASC, id ASC`;
+    case 'recent':
+    default:
+      return sql`updated_at DESC, item_type ASC, id ASC`;
   }
 }
 
@@ -277,6 +334,9 @@ export class AssetStore {
   subscribe(userId: number, id: string, version?: number): AssetDetail {
     const asset = this.assetRow(id);
     if (!asset) throw new AssetError(404, 'ASSET_NOT_FOUND', '素材不存在');
+    if (asset.ownerId === userId) {
+      throw new AssetError(403, 'FORBIDDEN', '不能订阅自己的素材');
+    }
     let target: AssetVersionRow | undefined;
     if (version !== undefined) {
       if (!Number.isInteger(version) || version < 1) {
@@ -370,6 +430,7 @@ export class AssetStore {
       SELECT
         a.id AS id,
         a.kind AS kind,
+        a.owner_id AS owner_id,
         a.author AS author,
         v.version AS version,
         v.name AS name,
@@ -402,6 +463,163 @@ export class AssetStore {
       total: countRow?.n ?? 0,
       page,
       pageSize,
+    };
+  }
+
+  /** 创意工坊：社区地形 / 触发器组合 / 地图统一列表 */
+  listWorks(userId: number, opts: WorkshopListOptions = {}): CommunityWorkListResult {
+    const { page, pageSize } = clampPageOptions(opts);
+    const type = opts.type ?? 'all';
+    const search = (opts.search ?? '').trim();
+    const pattern = `%${search}%`;
+
+    const assetWhere: SQL[] = [sql`a.kind IN ('terrain', 'trigger_combo')`];
+    const mapWhere: SQL[] = [sql`m.published = 1`];
+    if (type === 'terrain' || type === 'trigger_combo') {
+      assetWhere.push(sql`a.kind = ${type}`);
+      mapWhere.push(sql`0 = 1`);
+    } else if (type === 'map') {
+      assetWhere.push(sql`0 = 1`);
+    }
+    if (search) {
+      assetWhere.push(
+        sql`(v.name LIKE ${pattern} OR v.tags LIKE ${pattern} OR a.author LIKE ${pattern})`,
+      );
+      mapWhere.push(
+        sql`(m.title LIKE ${pattern} OR m.tags LIKE ${pattern} OR m.author LIKE ${pattern})`,
+      );
+    }
+
+    const base = sql`
+      WITH latest_pub AS (
+        SELECT asset_id, MAX(version) AS version
+        FROM asset_versions WHERE published = 1 GROUP BY asset_id
+      )
+    `;
+
+    const assetSelect = sql`
+      SELECT
+        'asset' AS item_type,
+        a.id AS id,
+        v.name AS title,
+        a.author AS author,
+        v.tags AS tags,
+        v.updated_at AS updated_at,
+        (SELECT COUNT(*) FROM asset_map_refs r
+          JOIN user_maps rm ON rm.id = r.map_id
+          WHERE r.asset_id = a.id AND rm.published = 1) AS heat,
+        a.owner_id AS owner_id,
+        a.kind AS asset_kind,
+        v.version AS version,
+        v.published AS published,
+        lp.version AS latest_published,
+        EXISTS(SELECT 1 FROM asset_subscriptions sb
+          WHERE sb.asset_id = a.id AND sb.user_id = ${userId}) AS subscribed,
+        (SELECT sb.version FROM asset_subscriptions sb
+          WHERE sb.asset_id = a.id AND sb.user_id = ${userId}) AS subscribed_version,
+        v.texture_file AS texture_file,
+        v.preview_file AS preview_file,
+        NULL AS description,
+        NULL AS player_num,
+        NULL AS map_row,
+        NULL AS map_column,
+        NULL AS has_triggers,
+        NULL AS likes
+      FROM assets a
+      JOIN latest_pub lp ON lp.asset_id = a.id
+      JOIN asset_versions v ON v.asset_id = a.id AND v.version = lp.version
+      WHERE ${sql.join(assetWhere, sql` AND `)}
+    `;
+
+    const mapSelect = sql`
+      SELECT
+        'map' AS item_type,
+        m.id AS id,
+        m.title AS title,
+        m.author AS author,
+        m.tags AS tags,
+        m.updated_at AS updated_at,
+        m.likes AS heat,
+        m.user_id AS owner_id,
+        NULL AS asset_kind,
+        NULL AS version,
+        1 AS published,
+        NULL AS latest_published,
+        NULL AS subscribed,
+        NULL AS subscribed_version,
+        NULL AS texture_file,
+        NULL AS preview_file,
+        m.description AS description,
+        m.player_num AS player_num,
+        m.row AS map_row,
+        m.column AS map_column,
+        m.has_triggers AS has_triggers,
+        m.likes AS likes
+      FROM user_maps m
+      WHERE ${sql.join(mapWhere, sql` AND `)}
+    `;
+
+    const union = sql`${assetSelect} UNION ALL ${mapSelect}`;
+    const rows = this.db.all<WorkshopRow>(sql`
+      ${base}
+      SELECT * FROM (${union})
+      ORDER BY ${workshopOrderFor(opts.sort)}
+      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+    `);
+    const countRow = this.db.get<{ n: number }>(sql`
+      ${base}
+      SELECT COUNT(*) AS n FROM (${union})
+    `);
+
+    return {
+      workList: rows.map((row) => this.workFromRow(row)),
+      total: countRow?.n ?? 0,
+      page,
+      pageSize,
+    };
+  }
+
+  private workFromRow(row: WorkshopRow): CommunityWorkItem {
+    if (row.item_type === 'map') {
+      return {
+        type: 'map',
+        id: row.id,
+        title: row.title,
+        author: row.author,
+        tags: parseTags(row.tags),
+        updatedAt: row.updated_at,
+        heat: row.heat,
+        likes: row.likes ?? row.heat,
+        description: row.description ?? '',
+        playerNum: row.player_num ?? 0,
+        row: row.map_row ?? 0,
+        column: row.map_column ?? 0,
+        hasTriggers: !!row.has_triggers,
+      };
+    }
+    const subscribedVersion = row.subscribed_version ?? null;
+    return {
+      type: row.asset_kind === 'trigger_combo' ? 'trigger_combo' : 'terrain',
+      id: row.id,
+      title: row.title,
+      author: row.author,
+      tags: parseTags(row.tags),
+      updatedAt: row.updated_at,
+      heat: row.heat,
+      ownerId: row.owner_id,
+      version: row.version ?? 1,
+      published: !!row.published,
+      latestPublishedVersion: row.latest_published,
+      referenceCount: row.heat,
+      subscribed: !!row.subscribed,
+      subscribedVersion,
+      hasNewerVersion:
+        !!row.subscribed &&
+        row.latest_published !== null &&
+        subscribedVersion !== null &&
+        row.latest_published > subscribedVersion,
+      iconUrl: this.fileUrl(row.id, row.texture_file),
+      previewUrl: this.fileUrl(row.id, row.preview_file),
     };
   }
 
@@ -524,6 +742,7 @@ export class AssetStore {
     return {
       id: asset.id,
       kind: asset.kind as AssetKind,
+      ownerId: asset.ownerId,
       name: version.name,
       author: asset.author,
       tags: parseTags(version.tags),
@@ -549,6 +768,7 @@ export class AssetStore {
     return {
       id: row.id,
       kind: row.kind as AssetKind,
+      ownerId: row.owner_id,
       name: row.name,
       author: row.author,
       tags: parseTags(row.tags),

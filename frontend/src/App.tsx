@@ -22,6 +22,7 @@ import MyWorks from './pages/MyWorks';
 import MyAssets from './pages/MyAssets';
 import CommunityAssets from './pages/CommunityAssets';
 import TerrainEditor from './pages/TerrainEditor';
+import Workshop from './pages/Workshop';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
@@ -45,6 +46,14 @@ export default function App() {
         element={
           <RequireAuth>
             <ModeSelect />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/workshop"
+        element={
+          <RequireAuth>
+            <Workshop />
           </RequireAuth>
         }
       />
@@ -194,6 +203,14 @@ export default function App() {
         element={
           <RequireAuth>
             <TerrainEditor />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profile/assets/:id/view"
+        element={
+          <RequireAuth>
+            <TerrainEditor readOnly />
           </RequireAuth>
         }
       />

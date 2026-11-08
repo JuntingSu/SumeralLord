@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { AssetSort } from '@dl/shared';
 import { AssetGallery, type AssetGallerySort } from '../components/AssetGallery';
 import { listAssets, subscribeAsset, unsubscribeAsset } from '../api/assets';
+import { useAuth } from '../stores/auth';
 
 const SORTS: AssetGallerySort[] = [
   { value: 'recent', label: '最近更新' },
@@ -13,6 +14,8 @@ const SORTS: AssetGallerySort[] = [
 ];
 
 export default function CommunityAssets() {
+  const navigate = useNavigate();
+  const user = useAuth((s) => s.user);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -66,8 +69,19 @@ export default function CommunityAssets() {
           emptyText="社区里还没有已发布的素材。"
           renderActions={(asset, { refresh }) => {
             const busy = busyId === asset.id;
+            const isOwner = user !== null && asset.ownerId === user.id;
             return (
               <>
+                {asset.kind === 'terrain' && asset.subscribed ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => navigate(`/profile/assets/${asset.id}/view`)}
+                    className="rounded bg-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-600 disabled:opacity-50"
+                  >
+                    浏览
+                  </button>
+                ) : null}
                 {asset.subscribed ? (
                   <button
                     type="button"
@@ -80,9 +94,10 @@ export default function CommunityAssets() {
                 ) : (
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || isOwner}
+                    title={isOwner ? '不能订阅自己的素材' : undefined}
                     onClick={() => void run(asset.id, () => subscribeAsset(asset.id), refresh)}
-                    className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                    className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     订阅
                   </button>

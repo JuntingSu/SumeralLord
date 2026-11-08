@@ -80,6 +80,25 @@ export default function ModeSelect() {
             </span>
           </Link>
 
+          <Link to="/workshop" className={`${CARD} hover:border-emerald-500 hover:bg-slate-700`}>
+            <span className="text-3xl" aria-hidden="true">🎨</span>
+            <span>
+              <span className="block text-lg font-semibold">创意工坊</span>
+              <span className="mt-1 block text-sm text-slate-400">浏览社区地形、触发器组合与地图</span>
+            </span>
+          </Link>
+
+          <Link
+            to="/profile/assets/new?from=modes"
+            className={`${CARD} hover:border-emerald-500 hover:bg-slate-700`}
+          >
+            <span className="text-3xl" aria-hidden="true">🏔️</span>
+            <span>
+              <span className="block text-lg font-semibold">地形编辑器</span>
+              <span className="mt-1 block text-sm text-slate-400">新建地形素材，配置邻居与触发器规则</span>
+            </span>
+          </Link>
+
           <div
             className={`${CARD} cursor-not-allowed border-slate-700/60 bg-slate-800/40 opacity-60`}
             aria-disabled="true"

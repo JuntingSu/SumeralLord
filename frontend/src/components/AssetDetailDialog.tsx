@@ -7,6 +7,8 @@ interface Props {
   asset: AssetMeta;
   onClose: () => void;
   actions: React.ReactNode;
+  /** 创意工坊：统一显示热度值 */
+  heat?: number;
 }
 
 const CONNECTIVITY_LABEL: Record<TerrainConnectivity, string> = {
@@ -33,7 +35,7 @@ function displayName(detail: AssetDetail | null, asset: AssetMeta): string {
   return detail?.name ?? asset.name;
 }
 
-export function AssetDetailDialog({ asset, onClose, actions }: Props) {
+export function AssetDetailDialog({ asset, onClose, actions, heat }: Props) {
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [error, setError] = useState('');
 
@@ -107,7 +109,11 @@ export function AssetDetailDialog({ asset, onClose, actions }: Props) {
               <span>v{current.version}</span>
               <span>{current.published ? '已发布' : '未发布'}</span>
               <span>最近更新 {formatEditTime(current.updatedAt)}</span>
-              {current.hasPublished ? <span>引用 {current.referenceCount}</span> : null}
+              {typeof heat === 'number' ? (
+                <span>热度 {heat}</span>
+              ) : current.hasPublished ? (
+                <span>引用 {current.referenceCount}</span>
+              ) : null}
             </div>
           </div>
           <button

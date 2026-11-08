@@ -9,9 +9,18 @@ interface Props {
   onClose: () => void;
   actions: React.ReactNode;
   showLikes?: boolean;
+  /** 创意工坊：统一显示热度值 */
+  heat?: number;
 }
 
-export function MapPreviewDialog({ meta, loadPreview, onClose, actions, showLikes }: Props) {
+export function MapPreviewDialog({
+  meta,
+  loadPreview,
+  onClose,
+  actions,
+  showLikes,
+  heat,
+}: Props) {
   const [preview, setPreview] = useState<MapPreview | null>(null);
   const [error, setError] = useState('');
 
@@ -52,7 +61,9 @@ export function MapPreviewDialog({ meta, loadPreview, onClose, actions, showLike
               <span>{meta.author || '未知作者'}</span>
               <span>{meta.row}×{meta.column} · {meta.playerNum} 人</span>
               {meta.updatedAt ? <span>最近编辑 {formatEditTime(meta.updatedAt)}</span> : null}
-              {showLikes && typeof meta.likes === 'number' ? (
+              {typeof heat === 'number' ? (
+                <span className="text-amber-300">热度 {heat}</span>
+              ) : showLikes && typeof meta.likes === 'number' ? (
                 <span className="text-rose-300">♥ {meta.likes}</span>
               ) : null}
             </div>

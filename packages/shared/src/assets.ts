@@ -107,6 +107,8 @@ export interface TerrainAssetInput {
 export interface AssetMeta {
   id: string;
   kind: AssetKind;
+  /** 素材所属用户 id；用于前端判断“是否是自己的素材” */
+  ownerId: number;
   name: string;
   author: string;
   tags: string[];

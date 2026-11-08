@@ -15,9 +15,11 @@ interface Props {
   onClick: () => void;
   /** 列表来源：我的素材优先展示版本/发布状态，订阅与社区展示订阅状态 */
   mode?: AssetScope;
+  /** 创意工坊：统一显示热度值 */
+  heat?: number;
 }
 
-export function AssetCard({ asset, onClick, mode = 'mine' }: Props) {
+export function AssetCard({ asset, onClick, mode = 'mine', heat }: Props) {
   const icon = asset.previewUrl ?? asset.iconUrl;
   const status =
     mode === 'subscribed' || (mode === 'community' && asset.subscribed)
@@ -68,7 +70,11 @@ export function AssetCard({ asset, onClick, mode = 'mine' }: Props) {
         </div>
         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
           <span className="truncate">最近更新 {formatEditTime(asset.updatedAt)}</span>
-          {asset.hasPublished ? <span className="shrink-0">引用 {asset.referenceCount}</span> : null}
+          {typeof heat === 'number' ? (
+            <span className="shrink-0">热度 {heat}</span>
+          ) : asset.hasPublished ? (
+            <span className="shrink-0">引用 {asset.referenceCount}</span>
+          ) : null}
         </div>
         {asset.tags.length > 0 ? (
           <div className="mt-0.5 flex flex-wrap gap-1">

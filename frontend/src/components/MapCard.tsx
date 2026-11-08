@@ -14,6 +14,8 @@ interface Props {
   onClick: () => void;
   /** 社区场景显示点赞数 */
   showLikes?: boolean;
+  /** 创意工坊：统一显示热度值（优先于点赞显示） */
+  heat?: number;
 }
 
 const previewCache = new Map<string, MapPreview>();
@@ -32,7 +34,7 @@ export function formatEditTime(ts?: number): string {
   });
 }
 
-export function MapCard({ meta, loadPreview, onClick, showLikes }: Props) {
+export function MapCard({ meta, loadPreview, onClick, showLikes, heat }: Props) {
   const [preview, setPreview] = useState<MapPreview | null>(previewCache.get(meta.id) ?? null);
   const [failed, setFailed] = useState(false);
 
@@ -79,11 +81,15 @@ export function MapCard({ meta, loadPreview, onClick, showLikes }: Props) {
         ) : (
           <span className="text-xs text-slate-600">加载预览…</span>
         )}
-        {showLikes && typeof meta.likes === 'number' && (
+        {typeof heat === 'number' ? (
+          <span className="absolute right-2 top-2 rounded bg-slate-900/85 px-1.5 py-0.5 text-[11px] text-amber-300">
+            热度 {heat}
+          </span>
+        ) : showLikes && typeof meta.likes === 'number' ? (
           <span className="absolute right-2 top-2 rounded bg-slate-900/85 px-1.5 py-0.5 text-[11px] text-rose-300">
             ♥ {meta.likes}
           </span>
-        )}
+        ) : null}
         {meta.published !== undefined && (
           <span
             className={`absolute left-2 top-2 rounded px-1.5 py-0.5 text-[11px] ${

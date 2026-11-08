@@ -63,10 +63,18 @@ interface Props {
   rules: TerrainRule[];
   reachIn: TerrainAxialOffset[];
   reachOut: TerrainAxialOffset[];
+  /** 只读：可切换查看触发器，但不能修改任何字段 */
+  readOnly?: boolean;
   onChange: (rules: TerrainRule[]) => void;
 }
 
-export function TerrainRuleEditor({ rules, reachIn, reachOut, onChange }: Props) {
+export function TerrainRuleEditor({
+  rules,
+  reachIn,
+  reachOut,
+  readOnly = false,
+  onChange,
+}: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(rules[0]?.id ?? null);
 
   useEffect(() => {
@@ -99,7 +107,7 @@ export function TerrainRuleEditor({ rules, reachIn, reachOut, onChange }: Props)
   };
 
   return (
-    <div className="terrain-rule-editor">
+    <div className={`terrain-rule-editor${readOnly ? ' trg-readonly' : ''}`}>
       <datalist id="terrain-rule-var-ids">
         {varIds.map((id) => (
           <option key={id} value={id} />
@@ -110,9 +118,11 @@ export function TerrainRuleEditor({ rules, reachIn, reachOut, onChange }: Props)
         <aside className="trg-side">
           <div className="trg-side-head">
             <span>触发器（{rules.length}）</span>
-            <button type="button" onClick={addRule} title="新建触发器">
-              ＋ 新建
-            </button>
+            {readOnly ? null : (
+              <button type="button" onClick={addRule} title="新建触发器">
+                ＋ 新建
+              </button>
+            )}
           </div>
           <div className="trg-list">
             {rules.length === 0 ? (
@@ -139,16 +149,18 @@ export function TerrainRuleEditor({ rules, reachIn, reachOut, onChange }: Props)
                     {conditionSummary(rule.when)} · {rule.effects.length} 效果
                   </div>
                   <div className="trg-item-actions">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeRule(rule.id);
-                      }}
-                      title="删除触发器"
-                    >
-                      删除
-                    </button>
+                    {readOnly ? null : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeRule(rule.id);
+                        }}
+                        title="删除触发器"
+                      >
+                        删除
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
@@ -270,16 +282,18 @@ export function TerrainRuleEditor({ rules, reachIn, reachOut, onChange }: Props)
                         />
                       </label>
                       <span className="trg-actions">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateRule(selected.id, {
-                              effects: [...selected.effects, defaultEffect('remove_soldier')],
-                            })
-                          }
-                        >
-                          ＋ 效果
-                        </button>
+                        {readOnly ? null : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRule(selected.id, {
+                                effects: [...selected.effects, defaultEffect('remove_soldier')],
+                              })
+                            }
+                          >
+                            ＋ 效果
+                          </button>
+                        )}
                       </span>
                     </div>
                     <div className="trg-row">

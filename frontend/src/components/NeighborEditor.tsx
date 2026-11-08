@@ -18,6 +18,8 @@ interface Props {
   /** 中心地形贴图（data URL 或 static URL）；为空时用 centerColor */
   centerSrc: string | null;
   centerColor?: string;
+  /** 只读：可查看入/出邻居，但不能修改或保存 */
+  readOnly?: boolean;
   onSave: (lists: { reach_in: TerrainAxialOffset[]; reach_out: TerrainAxialOffset[] }) => void;
   onCancel: () => void;
 }
@@ -30,6 +32,7 @@ export function NeighborEditor({
   initialReachOut,
   centerSrc,
   centerColor,
+  readOnly = false,
   onSave,
   onCancel,
 }: Props) {
@@ -47,6 +50,7 @@ export function NeighborEditor({
   };
 
   const onCellClick = (q: number, r: number) => {
+    if (readOnly) return;
     if (q === 0 && r === 0) return;
     const selected: ReachSide[] = [
       ...(modes.in ? (['in'] as const) : []),
@@ -135,7 +139,7 @@ export function NeighborEditor({
                 key={key}
                 data-offset={`${c.q},${c.r}`}
                 onClick={() => onCellClick(c.q, c.r)}
-                className={isCenter ? '' : 'cursor-pointer'}
+                className={isCenter || readOnly ? '' : 'cursor-pointer'}
               >
                 <title>{isCenter ? '新地形' : `(dq ${c.q}, dr ${c.r})`}</title>
                 <polygon
@@ -190,15 +194,17 @@ export function NeighborEditor({
             onClick={onCancel}
             className="rounded bg-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-600"
           >
-            取消
+            {readOnly ? '返回' : '取消'}
           </button>
-          <button
-            type="button"
-            onClick={() => onSave({ reach_in: reachIn, reach_out: reachOut })}
-            className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
-          >
-            保存
-          </button>
+          {readOnly ? null : (
+            <button
+              type="button"
+              onClick={() => onSave({ reach_in: reachIn, reach_out: reachOut })}
+              className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+            >
+              保存
+            </button>
+          )}
         </div>
       </div>
     </div>

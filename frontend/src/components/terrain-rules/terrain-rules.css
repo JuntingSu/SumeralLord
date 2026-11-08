@@ -412,6 +412,22 @@
   color: var(--dim);
 }
 
+/* 只读：规则列表仍可切换，主区控件全部禁用 */
+.terrain-rule-editor.trg-readonly .trg-main input,
+.terrain-rule-editor.trg-readonly .trg-main select,
+.terrain-rule-editor.trg-readonly .trg-main textarea,
+.terrain-rule-editor.trg-readonly .trg-main button {
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.terrain-rule-editor.trg-readonly .trg-main .trg-actions,
+.terrain-rule-editor.trg-readonly .trg-main .trg-value-add,
+.terrain-rule-editor.trg-readonly .trg-main .trg-value-remove,
+.terrain-rule-editor.trg-readonly .trg-main .trg-children > button {
+  display: none;
+}
+
 /* 通用控件沿用地图编辑器按钮/输入框皮肤 */
 .terrain-rule-editor button {
   background: var(--panel2);

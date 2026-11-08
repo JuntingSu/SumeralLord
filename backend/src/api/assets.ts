@@ -1,8 +1,22 @@
 // 素材库 API：个人/订阅/社区列表、详情、创建、新版本、发布、订阅。
 // 本期只支持地形素材的创建；触发器组合只保留 kind 与读取能力。
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
-import { ASSET_SCOPES, ASSET_SORTS, ERROR_CODES } from '@dl/shared';
-import type { AssetKind, AssetListResult, AssetScope, AssetSort } from '@dl/shared';
+import {
+  ASSET_SCOPES,
+  ASSET_SORTS,
+  ERROR_CODES,
+  WORKSHOP_FILTERS,
+  WORKSHOP_SORTS,
+} from '@dl/shared';
+import type {
+  AssetKind,
+  AssetListResult,
+  AssetScope,
+  AssetSort,
+  CommunityWorkListResult,
+  WorkshopFilter,
+  WorkshopSort,
+} from '@dl/shared';
 import { AssetError } from '../assets/store.js';
 import { authPreHandler } from '../auth/guard.js';
 import { authenticateBearer } from '../auth/jwt.js';
@@ -14,6 +28,14 @@ const KINDS = new Set<string>(['all', 'terrain', 'trigger_combo']);
 interface ListQuery {
   scope?: string;
   kind?: string;
+  search?: string;
+  sort?: string;
+  page?: string;
+  pageSize?: string;
+}
+
+interface WorkshopQuery {
+  type?: string;
   search?: string;
   sort?: string;
   page?: string;
@@ -37,6 +59,18 @@ function parseKind(raw: string | undefined): AssetKind | 'all' {
 
 function parseSort(raw: string | undefined): AssetSort {
   return (ASSET_SORTS as readonly string[]).includes(raw ?? '') ? (raw as AssetSort) : 'recent';
+}
+
+function parseWorkshopFilter(raw: string | undefined): WorkshopFilter {
+  return (WORKSHOP_FILTERS as readonly string[]).includes(raw ?? '')
+    ? (raw as WorkshopFilter)
+    : 'all';
+}
+
+function parseWorkshopSort(raw: string | undefined): WorkshopSort {
+  return (WORKSHOP_SORTS as readonly string[]).includes(raw ?? '')
+    ? (raw as WorkshopSort)
+    : 'heat';
 }
 
 export const assetRoutes: FastifyPluginAsync = async (app) => {
@@ -64,6 +98,20 @@ export const assetRoutes: FastifyPluginAsync = async (app) => {
     const detail = app.assets.detail(id, auth?.userId);
     if (!detail) return fail(reply, 404, ERROR_CODES.ASSET_NOT_FOUND, '素材不存在');
     return ok(reply, detail);
+  });
+
+  // 创意工坊：社区地形 / 触发器组合 / 地图统一列表（需要登录以回填订阅状态）
+  app.get('/api/community/works', { preHandler: authPreHandler }, async (request, reply) => {
+    const user = request.user!;
+    const q = request.query as WorkshopQuery;
+    const result = app.assets.listWorks(user.userId, {
+      type: parseWorkshopFilter(q.type),
+      search: q.search,
+      sort: parseWorkshopSort(q.sort),
+      page: Number(q.page),
+      pageSize: Number(q.pageSize),
+    });
+    return ok(reply, result satisfies CommunityWorkListResult);
   });
 
   // 创建地形素材（首版 v1，未发布）
