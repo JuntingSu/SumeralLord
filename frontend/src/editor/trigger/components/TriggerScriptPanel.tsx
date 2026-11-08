@@ -1,6 +1,6 @@
 // 新触发器脚本编辑区：E 容器 + 目录驱动的组件卡片。
 import { useState } from 'react';
-import { CATALOG, defOf, type CatalogParam, type CatalogNode } from '../../legacy/catalog';
+import { CATALOG, FREE_VALUE_OPTIONS, defOf, type CatalogParam, type CatalogNode } from '../../legacy/catalog';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import { useTriggerWorkspace } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
@@ -299,14 +299,21 @@ export function TriggerScriptPanel() {
   const cancelEdit = useTriggerWorkspace((s) => s.cancelEdit);
   const submit = useTriggerWorkspace((s) => s.submit);
   const setEditingMeta = useTriggerWorkspace((s) => s.setEditingMeta);
-  const [kind, setKind] = useState<'condition' | 'effect'>('condition');
+  const [kind, setKind] = useState<'condition' | 'effect' | 'value'>('condition');
   const [op, setOp] = useState(CATALOG.condition[0].op);
+  const freeValues = useTriggerWorkspace((s) => s.freeValues);
+  const addFreeValue = useTriggerWorkspace((s) => s.addFreeValue);
+  const openFreeValueDialog = useTriggerWorkspace((s) => s.openFreeValueDialog);
+  const removeFreeValue = useTriggerWorkspace((s) => s.removeFreeValue);
 
   if (!editing) {
     return <p className="tws-hint" id="trg-empty">在右侧触发器页新建或点击「编辑」，回到这里搭建条件与效果。</p>;
   }
 
-  const opOptions = (CATALOG[kind] || []).map((d) => [d.op, d.label] as [string, string]);
+  const opOptions =
+    kind === 'value'
+      ? FREE_VALUE_OPTIONS.map((o) => [o.mode, o.label] as [string, string])
+      : (CATALOG[kind] || []).map((d) => [d.op, d.label] as [string, string]);
 
   return (
     <div className="tws-script" data-editing={editing.id}>
@@ -317,13 +324,14 @@ export function TriggerScriptPanel() {
           className="tws-input"
           value={kind}
           onChange={(e) => {
-            const next = e.target.value as 'condition' | 'effect';
+            const next = e.target.value as 'condition' | 'effect' | 'value';
             setKind(next);
-            setOp(CATALOG[next][0].op);
+            setOp(next === 'value' ? FREE_VALUE_OPTIONS[0].mode : CATALOG[next][0].op);
           }}
         >
           <option value="condition">条件</option>
           <option value="effect">效果</option>
+          <option value="value">值</option>
         </select>
         <select id="trg-op" className="tws-input" value={op} onChange={(e) => setOp(e.target.value)}>
           {opOptions.map(([v, label]) => (
@@ -336,7 +344,7 @@ export function TriggerScriptPanel() {
           type="button"
           id="btn-trg-add"
           className="tws-primary"
-          onClick={() => addNode(kind, op, kind === 'condition' ? 'cond' : 'eff')}
+          onClick={() => (kind === 'value' ? addFreeValue(op) : addNode(kind, op, kind === 'condition' ? 'cond' : 'eff'))}
         >
           ＋ 添加
         </button>
@@ -395,6 +403,43 @@ export function TriggerScriptPanel() {
         <div className="tws-free">
           <div className="tws-arm-label">游离组件</div>
           <DropRow target="free" children={free} label="拖入组件" />
+        </div>
+      ) : null}
+
+      {freeValues.length ? (
+        <div className="tws-free">
+          <div className="tws-arm-label">游离值组件</div>
+          <div className="tws-free-values">
+            {freeValues.map((v, index) => {
+              const label = FREE_VALUE_OPTIONS.find((o) => o.mode === v.mode)?.label || String(v.mode);
+              return (
+                <span
+                  key={index}
+                  className="tws-free-chip"
+                  draggable
+                  data-free-index={index}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('application/x-trigger-free-value', String(index));
+                  }}
+                  onClick={() => openFreeValueDialog(index)}
+                  title="拖到参数槽使用；点击配置"
+                >
+                  {label}
+                  <button
+                    type="button"
+                    className="tws-mini"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeFreeValue(index);
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 

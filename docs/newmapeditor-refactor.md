@@ -35,6 +35,10 @@ frontend/src/editor/
 - 全部 op、参数结构、默认值、哨兵/值域、patch 归属保持旧版。
 - `buildLeaf/buildCondition/buildTrigger`、文本 id 改名、文件夹 sanitize/排序继续使用已对拍的纯模块。
 - 新 UI 支持 E 型“当/则”、and/or/not、条件/效果卡片、参数控件、值组件弹窗、文本编辑器、行动顺序、文本/变量选择、文件夹树与拖拽。
+- 顶部“当/则”类别包含「值」；新建后进入游离值区，可配置并拖入兼容参数槽。
+- 文本编辑器插入 gamestate 变量时，模板参数（如 tile）可输入或从棋盘/势力/触发器列表吸取。
+- 断言路径参数允许从对应区域吸取；and/or/not 子组件有缩进层级。
+- “位置”选择绑定地块后，吸取地块写回 `tile:<index>`，不会退回屏幕方位。
 - 新增契约测试：
   - `frontend/tests/contracts/trigger-catalog.contract.test.ts`：op/参数结构；
   - `trigger-build.contract.test.ts`：全部 op 构建冒烟；

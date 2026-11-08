@@ -127,6 +127,17 @@ async function main() {
     await page.selectOption('#trg-op', 'spawn_soldier');
     await page.locator('#btn-trg-add').click();
 
+    // 3d. 顶部“值”类别与游离值
+    assert.deepEqual(await page.locator('#trg-kind option').allTextContents(), ['条件', '效果', '值']);
+    await page.selectOption('#trg-kind', 'value');
+    assert.ok((await page.locator('#trg-op option').allTextContents()).includes('当前值'));
+    await page.locator('#btn-trg-add').click();
+    assert.equal(await page.locator('.tws-dialog').isVisible(), true);
+    await page.locator('.tws-dialog .tws-mini', { hasText: '×' }).click();
+    assert.equal(await page.locator('.tws-free-chip').count(), 1);
+    await page.locator('.tws-free-chip .tws-mini').click();
+    assert.equal(await page.locator('.tws-free-chip').count(), 0);
+
     // 4. 值组件弹窗
     await page.locator('.tws-param[data-param-type="force"] .tws-mini', { hasText: 'ƒ' }).first().click();
     assert.equal(await page.locator('.tws-dialog').isVisible(), true);

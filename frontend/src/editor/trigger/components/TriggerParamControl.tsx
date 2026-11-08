@@ -165,6 +165,7 @@ function StatePathControl({
             : parsed?.args?.[arg]) ?? '';
         const pickKind = resolvePickKind({ role: 'pathArg', key: arg });
         return (
+          <>
           <input
             key={arg}
             className="tws-input tws-arg"
@@ -187,6 +188,24 @@ function StatePathControl({
               })
             }
           />
+          {pickKind !== 'none' ? (
+            <button
+              type="button"
+              className="tws-pick"
+              data-pick-kind={pickKind}
+              title={`从地图拾取 ${arg}`}
+              onClick={() =>
+                useTriggerWorkspace.getState().armPick(pickKind, arg, (v) => {
+                  const args = { ...(isAssertPath ? node.filterArgs || {} : parsed?.args || {}) } as Record<string, string>;
+                  args[arg] = String(v);
+                  applyConcrete(template, args);
+                })
+              }
+            >
+              拾取
+            </button>
+          ) : null}
+          </>
         );
       })}
     </span>
@@ -201,6 +220,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
   const openTextDialog = useTriggerWorkspace((s) => s.openTextDialog);
   const openOrderDialog = useTriggerWorkspace((s) => s.openOrderDialog);
   const armPick = useTriggerWorkspace((s) => s.armPick);
+  const takeFreeValue = useTriggerWorkspace((s) => s.takeFreeValue);
   const raw = String(node.params[param.key] ?? '');
   const set = (v: string): void => updateParam(node.uid, param.key, v);
   const { options: sentinels, isSentinel } = useSentinel(param, raw, set);
@@ -399,8 +419,8 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
                 data-param-key={param.key}
                 data-param-type={param.type}
                 data-pick-kind="board.tile"
-                onFocus={() => arm('board.tile')}
-                onClick={() => arm('board.tile')}
+                onFocus={() => armPick('board.tile', '绑定地块', (v) => set(`tile:${v}`))}
+                onClick={() => armPick('board.tile', '绑定地块', (v) => set(`tile:${v}`))}
                 onChange={(e) => set(`tile:${e.target.value}`)}
               />
             ) : (
@@ -529,7 +549,22 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
     !['force', 'seat', 'owner', 'team', 'difficulty', 'trigger', 'bool', 'phase'].includes(param.type);
 
   return (
-    <span className="tws-param" data-param-key={param.key} data-param-type={param.type}>
+    <span
+      className="tws-param"
+      data-param-key={param.key}
+      data-param-type={param.type}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/x-trigger-free-value')) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const raw = e.dataTransfer.getData('application/x-trigger-free-value');
+        if (!raw) return;
+        e.preventDefault();
+        if (!takeFreeValue(Number(raw), node.uid, param.key)) {
+          useTriggerWorkspace.getState().setHint('该值组件不能放入此参数', true);
+        }
+      }}
+    >
       <span className="tws-label">{param.label}</span>
       {currentRef ? (
         <button

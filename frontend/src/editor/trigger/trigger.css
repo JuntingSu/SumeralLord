@@ -247,10 +247,13 @@
   flex-direction: column;
   gap: 4px;
   min-height: 30px;
-  padding: 4px;
+  margin-left: 18px;
+  padding: 4px 4px 4px 10px;
   border: 1px dashed #465063;
+  border-left: 2px solid #4a5568;
   border-radius: 4px;
 }
+body.tws-picking .tws-overlay { display: none; }
 .tws-grip {
   color: #7f8898;
   cursor: grab;
@@ -435,3 +438,6 @@
   outline: 2px dashed #4da3ff;
   outline-offset: -2px;
 }
+
+.tws-free-values { display: flex; flex-wrap: wrap; gap: 4px; }
+.tws-free-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px; color: #ffe08a; background: #2a2f3a; border: 1px dashed #8a6d2f; border-radius: 4px; cursor: grab; }

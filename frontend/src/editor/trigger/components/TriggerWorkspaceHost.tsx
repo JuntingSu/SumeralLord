@@ -23,6 +23,11 @@ export function TriggerWorkspaceHost() {
   }, [map, editorId, initForMap]);
 
   useEffect(() => {
+    document.body.classList.toggle('tws-picking', !!pick);
+    return () => document.body.classList.remove('tws-picking');
+  }, [pick]);
+
+  useEffect(() => {
     const ids = ['canvas-wrap', 'right', 'player-list', 'trigger-list'];
     for (const id of ids) document.getElementById(id)?.classList.remove('pick-zone');
     if (!pick) return;
@@ -46,12 +51,18 @@ export function TriggerWorkspaceHost() {
       if (!current) return;
       const target = e.target as Element | null;
       if (!target) return;
+      if (current.kind.startsWith('board.')) {
+        if (!target.closest('#canvas-wrap')) useTriggerWorkspace.getState().cancelPick();
+        return;
+      }
       if (current.kind === 'list.force') {
         const row = target.closest('.prow[data-seat]') as HTMLElement | null;
         if (row) {
           e.preventDefault();
           e.stopPropagation();
           useTriggerWorkspace.getState().handlePlayerPick(Number(row.dataset.seat));
+        } else {
+          useTriggerWorkspace.getState().cancelPick();
         }
         return;
       }
@@ -61,6 +72,8 @@ export function TriggerWorkspaceHost() {
           e.preventDefault();
           e.stopPropagation();
           useTriggerWorkspace.getState().handleTriggerPick(String(row.dataset.triggerId));
+        } else if (!target.closest('[data-pick-kind]')) {
+          useTriggerWorkspace.getState().cancelPick();
         }
       }
     };

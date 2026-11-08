@@ -6,6 +6,8 @@ import { createTriggerBuild } from '../legacy/trigger-build';
 import { createTriggerFolders } from '../legacy/trigger-folders';
 import { createTriggerModel, type TriggerDraftNode } from '../legacy/trigger-model';
 import { createTriggerParamHelpers } from '../legacy/trigger-params';
+import StatePaths from '../legacy/statepaths';
+import * as ValueModel from '../legacy/trigger-value-model';
 import { useEditorStore } from '../store/editorStore';
 import { defaultPathArg, mapStateCtx, patchDefaultValue, patchParamsOf, specialComponentPath, specialPathComponent } from './helpers';
 import { boardPickValue, ruleOf, type PickKind } from './pick-rules';
@@ -37,7 +39,8 @@ export type DialogState =
   | { type: 'value'; uid: number; key: string }
   | { type: 'text'; uid: number; key: string }
   | { type: 'order'; uid: number; key: string }
-  | { type: 'pickText'; title: string; items: Array<{ id: string; label: string }>; onPick: (id: string) => void };
+  | { type: 'pickText'; title: string; items: Array<{ id: string; label: string }>; onPick: (id: string) => void }
+  | { type: 'freeValue'; index: number };
 
 let uidSeq = 1;
 let cidSeq = 1;
@@ -170,6 +173,11 @@ export interface WorkspaceState {
   setNodeRef: (uid: number, key: string, comp: Record<string, unknown> | undefined) => void;
   setChoiceOptions: (uid: number, options: string[]) => void;
   openValueDialog: (uid: number, key: string) => void;
+  openFreeValueDialog: (index: number) => void;
+  addFreeValue: (mode: string) => void;
+  updateFreeValue: (index: number, comp: Record<string, unknown>) => void;
+  removeFreeValue: (index: number) => void;
+  takeFreeValue: (index: number, uid: number, key: string) => boolean;
   openTextDialog: (uid: number, key: string) => void;
   openOrderDialog: (uid: number, key: string) => void;
   closeDialog: () => void;
@@ -685,6 +693,62 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   openValueDialog: (uid, key) => set({ dialog: { type: 'value', uid, key } }),
+  openFreeValueDialog: (index) => set({ dialog: { type: 'freeValue', index } }),
+  addFreeValue: (mode) => {
+    const s = get();
+    s.freeValues.push({ mode });
+    set({ freeValues: [...s.freeValues], version: s.version + 1, dialog: { type: 'freeValue', index: s.freeValues.length - 1 } });
+  },
+  updateFreeValue: (index, comp) => {
+    const s = get();
+    if (index < 0 || index >= s.freeValues.length) return;
+    s.freeValues[index] = comp;
+    set({ freeValues: [...s.freeValues], version: s.version + 1 });
+  },
+  removeFreeValue: (index) => {
+    const s = get();
+    s.freeValues.splice(index, 1);
+    set({ freeValues: [...s.freeValues], version: s.version + 1 });
+  },
+  takeFreeValue: (index, uid, key) => {
+    const s = get();
+    const comp = s.freeValues[index];
+    if (!comp) return false;
+    const node = findNodeByUid(uid);
+    if (!node) return false;
+    const def = defOfOp(node.op);
+    const param = def?.params?.find((p) => p.key === key);
+    const kind = param ? paramsHelper.refKindOf(node, param) : null;
+    if (!param || !kind) return false;
+    const map = currentMap();
+    const ctx = mapStateCtx(map as never, model.collectTextIds, model.collectVarIds);
+    const data = {
+      statePathDefs: () => StatePaths.DEFS,
+      stateKindOk: (stateKind: string, targetKind: string) => {
+        const target = paramsHelper.isListRefKind(targetKind)
+          ? paramsHelper.refFilterType(targetKind)
+          : targetKind;
+        return target ? paramsHelper.refStateKindOk(stateKind, target) : false;
+      },
+      filterType: (k: string) => paramsHelper.refFilterType(k),
+      isListKind: (k: string) => paramsHelper.isListRefKind(k),
+      conditionCandidates: (type: string) => build.conditionCandidates(type),
+      conditionTypeOf: (cid: string) => {
+        const n = build.collectEditorConditions().find((x: any) => x.cid === cid);
+        return n ? build.editorConditionFilterType(n) : null;
+      },
+      vars: () => [...model.collectVarIds()],
+      defaultArg: (k: string) => defaultPathArg(k, ctx as never),
+    };
+    if (!ValueModel.canUse(comp, kind, { depth: 0, allowAny: param.any, allowList: true, allowed: null }, data)) {
+      return false;
+    }
+    node.refs = node.refs || {};
+    node.refs[key] = JSON.parse(JSON.stringify(comp));
+    s.freeValues.splice(index, 1);
+    set({ freeValues: [...s.freeValues], version: s.version + 1 });
+    return true;
+  },
   openTextDialog: (uid, key) => set({ dialog: { type: 'text', uid, key } }),
   openOrderDialog: (uid, key) => set({ dialog: { type: 'order', uid, key } }),
   closeDialog: () => set({ dialog: null }),
@@ -742,12 +806,14 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
         pick.onValue(items[0].id);
         get().bump();
       } else {
+        const onValue = pick.onValue;
         set({
+          pick: null,
           dialog: {
             type: 'pickText',
             title: '选择文本',
             items,
-            onPick: (id) => pick.onValue(id),
+            onPick: (id) => onValue(id),
           },
         });
       }
@@ -763,12 +829,14 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
         pick.onValue(items[0].id);
         get().bump();
       } else {
+        const onValue = pick.onValue;
         set({
+          pick: null,
           dialog: {
             type: 'pickText',
             title: '选择数字变量',
             items,
-            onPick: (id) => pick.onValue(id),
+            onPick: (id) => onValue(id),
           },
         });
       }

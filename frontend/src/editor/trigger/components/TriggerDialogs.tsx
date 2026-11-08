@@ -5,6 +5,8 @@ import StatePaths from '../../legacy/statepaths';
 import * as ValueModel from '../../legacy/trigger-value-model';
 import { useEditorStore } from '../../store/editorStore';
 import { defaultPathArg, mapStateCtx } from '../helpers';
+import { resolvePickKind } from '../pick-rules';
+import { FreeValueDialog } from './FreeValueDialog';
 import {
   getDraftNode,
   triggerRuntime,
@@ -236,10 +238,22 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
   const map = useEditorStore((s) => s.map);
   const [text, setText] = useState(String(node?.params?.[keyName] ?? ''));
   const [options, setOptions] = useState<string[]>(node?.choiceOptions || ['']);
+  const [varTemplate, setVarTemplate] = useState('');
+  const [varArgs, setVarArgs] = useState<Record<string, string>>({});
   if (!node) return null;
   const isChoice = node.op === 'show_choice_text';
+  const varDef = StatePaths.DEFS.find((d) => d.template === varTemplate) || null;
+  const argCtx = mapStateCtx(map as never, triggerRuntime.model.collectTextIds, triggerRuntime.model.collectVarIds);
 
-  const insert = (template: string): void => setText((t) => `${t}{${template}}`);
+  const insertVar = (): void => {
+    if (!varDef) return setHint('请选择要插入的变量', true);
+    const missing = (varDef.params || []).find((p) => !String(varArgs[p] ?? '').trim());
+    if (missing) return setHint(`请填写变量参数「${missing}」`, true);
+    const filled = StatePaths.fill(varDef.template, varArgs as Record<string, string>);
+    setText((t) => `${t}{${filled}}`);
+    setVarTemplate('');
+    setVarArgs({});
+  };
 
   const save = (): void => {
     if (text.length > 4000) return setHint('文本不能超过 4000 个字符', true);
@@ -267,13 +281,57 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
         </div>
         <div className="tws-dialog-body">
           <textarea className="tws-textarea" rows={7} value={text} onChange={(e) => setText(e.target.value)} />
-          <label className="tws-field">
+          <div className="tws-field">
             <span>插入变量</span>
-            <select className="tws-input" value="" onChange={(e) => { if (e.target.value) insert(e.target.value); }}>
-              <option value="">选择 gamestate 变量</option>
-              {StatePaths.DEFS.map((d) => <option key={d.template} value={d.template}>{d.label}</option>)}
-            </select>
-          </label>
+            <div className="tws-row">
+              <select
+                className="tws-input"
+                value={varTemplate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setVarTemplate(next);
+                  const d = StatePaths.DEFS.find((x) => x.template === next);
+                  const nextArgs: Record<string, string> = {};
+                  for (const p of d?.params || []) nextArgs[p] = defaultPathArg(p, argCtx as never);
+                  setVarArgs(nextArgs);
+                }}
+              >
+                <option value="">选择 gamestate 变量</option>
+                {StatePaths.DEFS.map((d) => <option key={d.template} value={d.template}>{d.label}</option>)}
+              </select>
+              <button type="button" className="tws-primary" onClick={insertVar}>插入</button>
+            </div>
+            {(varDef?.params || []).map((p) => {
+              const pickKind = resolvePickKind({ role: 'pathArg', key: p });
+              return (
+                <div className="tws-row" key={p}>
+                  <span className="tws-label">{p}</span>
+                  <input
+                    className="tws-input"
+                    value={varArgs[p] ?? ''}
+                    data-param-key={`textArg.${p}`}
+                    data-pick-kind={pickKind}
+                    onChange={(e) => setVarArgs((a) => ({ ...a, [p]: e.target.value }))}
+                  />
+                  {pickKind !== 'none' ? (
+                    <button
+                      type="button"
+                      className="tws-pick"
+                      data-pick-kind={pickKind}
+                      onClick={() =>
+                        useTriggerWorkspace.getState().armPick(pickKind, p, (v) => {
+                          setVarArgs((a) => ({ ...a, [p]: String(v) }));
+                          useTriggerWorkspace.getState().cancelPick();
+                        })
+                      }
+                    >
+                      拾取
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
           {isChoice && (
             <div className="tws-field">
               <span>选项</span>
@@ -384,5 +442,6 @@ export function TriggerDialogs() {
   if (dialog.type === 'text') return <TextEditorDialog uid={dialog.uid} keyName={dialog.key} />;
   if (dialog.type === 'order') return <OrderEditorDialog uid={dialog.uid} keyName={dialog.key} />;
   if (dialog.type === 'pickText') return <PickTextDialog title={dialog.title} items={dialog.items} />;
+  if (dialog.type === 'freeValue') return <FreeValueDialog index={dialog.index} />;
   return null;
 }
