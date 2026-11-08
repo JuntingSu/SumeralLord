@@ -23,18 +23,29 @@ export function TriggerWorkspaceHost() {
     const root = document.querySelector('.new-map-editor');
     if (!root) return;
     const fit = (): void => {
-      root.querySelectorAll<HTMLSelectElement>('select.tws-input, select.tws-sentinel').forEach((sel) => {
-        const text = sel.selectedOptions[0]?.textContent || sel.value || '';
-        sel.style.setProperty('--pw', String(Math.min(6, Math.max(2, text.length))));
-      });
+      root
+        .querySelectorAll<HTMLSelectElement | HTMLInputElement>(
+          'select.tws-input, select.tws-sentinel, .tws-comp input.tws-input, .tws-arm-head input.tws-input',
+        )
+        .forEach((el) => {
+          if (el.id === 'trg-kind' || el.id === 'trg-op') return;
+          const max = el.closest('.tws-arm-head') ? 12 : 6;
+          const text =
+            el.tagName === 'SELECT'
+              ? (el as HTMLSelectElement).selectedOptions[0]?.textContent || el.value || ''
+              : el.value || '';
+          el.style.setProperty('--pw', String(Math.min(max, Math.max(2, text.length))));
+        });
     };
     const onChange = (): void => fit();
     fit();
     root.addEventListener('change', onChange, true);
+    root.addEventListener('input', onChange, true);
     const observer = new MutationObserver(() => requestAnimationFrame(fit));
     observer.observe(root, { childList: true, subtree: true, characterData: true });
     return () => {
       root.removeEventListener('change', onChange, true);
+      root.removeEventListener('input', onChange, true);
       observer.disconnect();
     };
   }, [version]);

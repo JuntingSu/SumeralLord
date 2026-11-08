@@ -5,7 +5,7 @@ import StatePaths from '../../legacy/statepaths';
 import { valueComponentLabel } from '../value-label';
 import { resolvePickKind } from '../pick-rules';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
-import { useTriggerWorkspace } from '../workspace-store';
+import { useTriggerWorkspace, triggerRuntime } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
 import { StateValueControl } from './StateValueControl';
 
@@ -230,6 +230,13 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
 
   const parts = String(def.text || def.label).split(/\{(\w+)\}/g);
   const paramOf = (key: string): CatalogParam | undefined => params.find((p) => p.key === key);
+  const reuseText =
+    node.op === 'show_text'
+      ? !!triggerRuntime.model.findTextDefinition(node.params.text_id, node)
+      : node.op === 'show_choice_text'
+        ? !!triggerRuntime.model.findChoiceTextDefinition(node.params.text_id, node)
+        : false;
+  const textIdIndex = reuseText ? parts.indexOf('text_id') : -1;
 
   return (
     <div className="tws-comp" data-op={node.op} data-node-uid={node.uid}>
@@ -246,6 +253,7 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
           ⠿
         </span>
         {parts.map((part, i) => {
+          if (reuseText && i > textIdIndex) return null;
           if (i % 2 === 0) return part ? <span key={i}>{part}</span> : null;
           if ((node.op === 'update_soldier' || node.op === 'update_force') && (part === 'patch_key' || part === 'patch_value')) {
             return part === 'patch_key' ? <PatchControl key={i} node={node} def={def} /> : null;
@@ -270,6 +278,7 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
           const param = paramOf(part);
           return param ? <TriggerParamControl key={i} node={node} param={param} /> : null;
         })}
+        {reuseText ? <span className="tws-summary">（引用已有文本）</span> : null}
         <span className="tws-cid">{node.cid}</span>
         <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
           ×

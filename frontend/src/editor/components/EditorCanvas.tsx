@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MapFileData } from '@dl/shared';
 import { OWNER_LABELS, TERRAIN_LABELS } from '../core/constants';
-import { centerOf, computeLayout, pickIndex } from '../canvas/geometry';
+import { computeLayout, pickIndex } from '../canvas/geometry';
 import { draw, onSpriteReady, preloadAllFlags } from '../canvas/renderer';
 import { useEditorStore } from '../store/editorStore';
 import { useTriggerWorkspace } from '../trigger/workspace-store';
@@ -42,11 +42,13 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
     preloadAllFlags();
     const offSprite = onSpriteReady(() => render());
     let raf = 0;
+    let pointerX = 0;
+    let pointerY = 0;
 
     function render(): void {
       const s = useEditorStore.getState();
       if (!s.map || !cssRef.current.w) return;
-      const layout = draw(ctx as CanvasRenderingContext2D, cssRef.current.w, cssRef.current.h, s.map, s.view, {
+      draw(ctx as CanvasRenderingContext2D, cssRef.current.w, cssRef.current.h, s.map, s.view, {
         hover: s.hover,
       });
       if (s.hover >= 0 && s.map.battlefield[s.hover]) {
@@ -57,11 +59,10 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
           tile[1] >= 1 && tile[1] <= 127
             ? `势力 ${tile[1]}（${seatName(s.map, tile[1])}）`
             : (OWNER_LABELS[tile[1]] ?? String(tile[1]));
-        const { cx, cy } = centerOf(s.hover, s.map.column, layout);
         const rect = wrapEl.getBoundingClientRect();
-        let tx = cx - rect.left + 14;
-        let ty = cy - rect.top - (tipRef.current?.offsetHeight ?? 0) - 10;
-        if (ty < 4) ty = cy - rect.top + 14;
+        let tx = pointerX - rect.left + 4;
+        let ty = pointerY - rect.top - (tipRef.current?.offsetHeight ?? 0) - 3;
+        if (ty < 4) ty = pointerY - rect.top + 4;
         setTooltip({
           visible: true,
           x: tx,
@@ -70,16 +71,10 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
             TERRAIN_LABELS[tile[0]] ?? tile[0]
           }<br>归属：${ownerText}<br>兵力：${tile[2]}`,
         });
-      } else if (tipVisibleRef.current) {
-        setTooltip((t) => ({ ...t, visible: false }));
+      } else {
+        setTooltip((t) => (t.visible ? { ...t, visible: false } : t));
       }
     }
-    const tipVisibleRef = { current: false };
-    // 用订阅同步 tooltip 可见性，避免闭包引用旧 state
-    tipVisibleRef.current = false;
-    const unsubTooltip = useEditorStore.subscribe((s) => {
-      tipVisibleRef.current = s.hover >= 0;
-    });
 
     function fitCanvas(): void {
       const dpr = window.devicePixelRatio || 1;
@@ -161,6 +156,8 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
     function moveTo(clientX: number, clientY: number): void {
       const s = useEditorStore.getState();
       if (!s.map) return;
+      pointerX = clientX;
+      pointerY = clientY;
       if (panning) {
         if (!panMoved && Math.hypot(clientX - panStartX, clientY - panStartY) > PAN_CLICK_SLOP) {
           panMoved = true;
@@ -308,7 +305,6 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       unsubRender();
-      unsubTooltip();
       offSprite();
       window.removeEventListener('resize', fitCanvas);
       window.removeEventListener('mouseup', upNow);

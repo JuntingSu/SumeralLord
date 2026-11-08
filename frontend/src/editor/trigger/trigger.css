@@ -258,12 +258,18 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
 .new-map-editor .tws-label {
   color: #9aa3b2;
 }
-.new-map-editor .tws-param .tws-input {
-  flex: none;
-  width: 88px;
+.new-map-editor .tws-param input.tws-input {
+  flex: 0 0 auto;
+  width: calc(var(--pw, 2) * 1em + 18px);
+  max-width: calc(6em + 24px);
 }
-.new-map-editor .tws-param .tws-input[type='number'] {
-  width: 62px;
+.new-map-editor .tws-param input.tws-input[type='number'] {
+  width: calc(var(--pw, 2) * 1em + 24px);
+  max-width: calc(6em + 30px);
+}
+.new-map-editor .tws-param select.tws-input {
+  width: calc(var(--pw, 2) * 1em + 30px);
+  max-width: calc(6em + 30px);
 }
 .new-map-editor .tws-sentinel {
   height: 26px;
@@ -437,6 +443,23 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
   flex: 0 0 auto;
   width: calc(var(--pw, 2) * 1em + 22px);
   max-width: calc(6em + 22px);
+}
+/* 顶栏的类别/op 选择保持原宽度，不做 2~6 字符限制。 */
+.new-map-editor .tws-toolbar select.tws-input {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 180px;
+}
+/* “则”行的行为/延时控件放宽到 12 字符。 */
+.new-map-editor .tws-arm-head select.tws-input {
+  flex: 0 0 auto;
+  width: calc(var(--pw, 2) * 1em + 30px);
+  max-width: calc(12em + 30px);
+}
+.new-map-editor .tws-arm-head input.tws-input {
+  flex: 0 0 auto;
+  width: calc(var(--pw, 2) * 1em + 20px);
+  max-width: calc(12em + 20px);
 }
 
 .new-map-editor .tws-assert-preview {
