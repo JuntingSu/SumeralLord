@@ -34,6 +34,7 @@ export function hashGameState(state: GameState): string {
     forces: state.forces.map((f) => [f.seat, f.team, f.playerId, f.isAI, f.exists, f.alive, f.points]),
     tiles: state.tiles.map((t) => (t.soldier ? [t.terrain, t.soldier.owner, t.soldier.strength, t.soldier.isLinked ? 1 : 0, t.soldier.hasMovement ? 1 : 0, t.soldier.counter] : [t.terrain, -1])),
     triggerMode: state.triggerMode,
+    fogMode: state.fogMode ?? false,
     triggers: state.triggers,
     turnOrder: [...state.turnOrder],
     controlledSeat: state.controlledSeat,

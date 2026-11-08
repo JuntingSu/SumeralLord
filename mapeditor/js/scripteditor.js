@@ -277,6 +277,7 @@ const ScriptEditor = (() => {
     { mode: 'variable', label: '变量' },
     { mode: 'condition', label: '引用值' },
     { mode: 'list', label: '列表值' },
+    { mode: 'assert', label: '条件列表值' },
     { mode: 'any', label: '任意' },
   ];
 
@@ -668,6 +669,8 @@ const ScriptEditor = (() => {
         }
         if (typeof ref.ref === 'string' || typeof ref.gamestate === 'string' || Array.isArray(ref.list)) {
           node.refs[key] = ValueEditor.refToComponent(ref);
+        } else if ('assert' in ref && ref.assert && typeof ref.assert === 'object') {
+          node.refs[key] = ValueEditor.refToComponent(ref);
         }
       }
     }
@@ -1000,6 +1003,11 @@ const ScriptEditor = (() => {
     }
     const def = defOfOp(node.op);
     for (const [key, ref] of Object.entries(node.refs || {})) {
+      if (ref.mode === 'assert') {
+        const type = ValueEditor.assertListType(ref, valueEditorData());
+        if (type) return type;
+        continue;
+      }
       if (ref.mode !== 'condition') continue;
       const param = def?.params?.find((p) => p.key === key);
       const kind = refKindOf(node, param);
@@ -1047,6 +1055,11 @@ const ScriptEditor = (() => {
         const targetKind = isListRefKind(kind) ? refFilterType(kind) : kind;
         if (!stateKind || !refStateKindOk(stateKind, targetKind)) {
           throw new Error(`「${param.label}」与 gamestate 变量类型不匹配`);
+        }
+      } else if (mode === 'assert') {
+        const type = refFilterType(kind);
+        if (!type || ValueEditor.assertListType(ref, valueEditorData()) !== type) {
+          throw new Error(`参数「${param.label}」的条件列表值筛选类型不匹配`);
         }
       }
       out[key] = ValueEditor.componentToRef(ref);
@@ -2392,7 +2405,7 @@ const ScriptEditor = (() => {
       el = document.createElement('select');
       el.innerHTML =
         ctx.seats.map((s) => `<option value="${s.seat}">P${s.seat}</option>`).join('') +
-        (kind === 'seat' ? '<option value="player">玩家</option>' : '') +
+        (kind === 'seat' || kind === 'owner' ? '<option value="player">玩家</option>' : '') +
         (kind === 'owner' ? '<option value="">无主</option>' : '');
       el.value = value === undefined ? (ctx.seats[0] ? String(ctx.seats[0].seat) : '') : String(value);
       el.addEventListener('change', () => {
@@ -4579,6 +4592,7 @@ const ScriptEditor = (() => {
     const mode = comp.mode === 'ref' ? 'condition' : comp.mode;
     if (mode === 'variable') return 'int';
     if (mode === 'list') return comp.listKind || 'tileList';
+    if (mode === 'assert') return ValueEditor.assertListType(comp, valueEditorData()) || 'tile';
     if (mode === 'condition') {
       const node = collectEditorConditions().find((n) => n.cid === comp.cid);
       return (node && editorConditionFilterType(node)) || 'tile';
@@ -4598,6 +4612,7 @@ const ScriptEditor = (() => {
     const data = valueEditorData();
     let kind = 'int';
     if (mode === 'list') kind = 'tileList';
+    else if (mode === 'assert') kind = 'tile';
     else if (mode === 'condition') {
       const candidate = data.allConditionCandidates()[0];
       if (!candidate) {
@@ -4634,7 +4649,10 @@ const ScriptEditor = (() => {
       allowAny: true,
       allowList: true,
       allowed: null,
-      freeKindFilter: mode === 'state' || mode === 'before' || mode === 'condition' ? false : undefined,
+      freeKindFilter:
+        mode === 'state' || mode === 'before' || mode === 'condition' || mode === 'assert'
+          ? false
+          : undefined,
       listKindChoices: mode === 'list' ? FREE_LIST_KINDS : undefined,
       depth: 0,
       data: valueEditorData(),

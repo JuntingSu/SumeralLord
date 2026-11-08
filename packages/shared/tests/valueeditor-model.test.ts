@@ -7,6 +7,15 @@ const ValueEditor = require('../../../mapeditor/js/valueeditor.js') as {
   isComponent: (v: unknown) => boolean;
   depth: (v: unknown) => number;
   isList: (v: unknown) => boolean;
+  canUse: (comp: unknown, kind: string, opts: Record<string, unknown>, data: unknown) => boolean;
+  createDefault: (
+    type: string,
+    kind: string,
+    opts: Record<string, unknown>,
+    data: unknown,
+  ) => unknown;
+  assertListType: (comp: unknown, data: unknown) => string | null;
+  assertFilterKey: (comp: unknown, data: unknown) => string | null;
   refToComponent: (v: unknown) => unknown;
   componentToRef: (v: unknown) => unknown;
   argToComponent: (v: unknown) => unknown;
@@ -97,5 +106,118 @@ describe('valueeditor 模型', () => {
     };
     const comp = ValueEditor.refToComponent(dsl);
     expect(ValueEditor.componentToRef(comp)).toEqual(dsl);
+  });
+
+  it('条件列表值往返、列表性与深度', () => {
+    const dsl = {
+      assert: {
+        path: 'gamestate.tiles.{tile}.terrain',
+        cmp: '=',
+        value: 4,
+        args: { tile: { any: true } },
+      },
+    };
+    const comp = ValueEditor.refToComponent(dsl) as Record<string, unknown>;
+    expect(comp).toEqual({
+      mode: 'assert',
+      path: 'gamestate.tiles.{tile}.terrain',
+      cmp: '=',
+      value: 4,
+      valueRef: undefined,
+      args: { tile: { mode: 'any' } },
+    });
+    expect(ValueEditor.isList(comp)).toBe(true);
+    expect(ValueEditor.depth(comp)).toBe(2);
+    expect(ValueEditor.componentToRef(comp)).toEqual(dsl);
+
+    const withRef = {
+      assert: {
+        path: 'gamestate.tiles.{tile}.soldier.strength',
+        cmp: '>',
+        value_ref: 'gamestate.turn',
+        args: { tile: { any: true } },
+      },
+    };
+    expect(ValueEditor.componentToRef(ValueEditor.refToComponent(withRef))).toEqual(withRef);
+  });
+
+  it('条件列表值类型门禁：只能放入匹配的筛选槽', () => {
+    const data = {
+      statePathDefs: () => [
+        { template: 'gamestate.tiles.{tile}.terrain', kind: 'terrain', params: ['tile'] },
+        { template: 'gamestate.forces.{seat}.alive', kind: 'bool', params: ['seat'] },
+        { template: 'gamestate.turn', kind: 'int', params: [] },
+      ],
+      stateKindOk: (stateKind: string, kind: string) => {
+        if (kind === 'tile') return stateKind === 'int';
+        if (kind === 'seat') return ['seat', 'owner', 'int'].includes(stateKind);
+        return false;
+      },
+      filterType: (kind: string) =>
+        kind === 'tile' || kind === 'tileList'
+          ? 'tile'
+          : kind === 'seat' || kind === 'seatList'
+            ? 'seat'
+            : null,
+      isListKind: (kind: string) =>
+        kind === 'tileList' || kind === 'seatList' || kind === 'intList',
+      defaultArg: (kind: string) => (kind === 'seat' ? '1' : '0'),
+      conditionTypeOf: () => null,
+    };
+    const tileAssert = {
+      mode: 'assert',
+      path: 'gamestate.tiles.{tile}.terrain',
+      cmp: '=',
+      value: 0,
+      args: { tile: { mode: 'any' } },
+    };
+    const seatAssert = {
+      mode: 'assert',
+      path: 'gamestate.forces.{seat}.alive',
+      cmp: '=',
+      value: true,
+      args: { seat: { mode: 'any' } },
+    };
+    const filterOpts = { allowAny: true, allowList: true, allowed: null, depth: 0 };
+
+    expect(ValueEditor.assertListType(tileAssert, data)).toBe('tile');
+    expect(ValueEditor.assertListType(seatAssert, data)).toBe('seat');
+    expect(ValueEditor.canUse(tileAssert, 'tile', filterOpts, data)).toBe(true);
+    expect(ValueEditor.canUse(tileAssert, 'seatList', filterOpts, data)).toBe(false);
+    expect(ValueEditor.canUse(seatAssert, 'seatList', filterOpts, data)).toBe(true);
+
+    // 没有动态参数的路径不能作为条件列表值
+    const noParam = { mode: 'assert', path: 'gamestate.turn', cmp: '=', value: 1, args: {} };
+    expect(ValueEditor.assertListType(noParam, data)).toBe(null);
+    expect(ValueEditor.canUse(noParam, 'tile', filterOpts, data)).toBe(false);
+  });
+
+  it('createDefault 生成可用的条件列表值', () => {
+    const data = {
+      statePathDefs: () => [
+        { template: 'gamestate.tiles.{tile}.terrain', kind: 'terrain', params: ['tile'] },
+        { template: 'gamestate.forces.{seat}.alive', kind: 'bool', params: ['seat'] },
+      ],
+      stateKindOk: () => true,
+      filterType: (kind: string) =>
+        kind === 'tile' || kind === 'tileList'
+          ? 'tile'
+          : kind === 'seat' || kind === 'seatList'
+            ? 'seat'
+            : null,
+      isListKind: () => false,
+      defaultArg: (kind: string) => (kind === 'seat' ? '1' : '0'),
+      conditionTypeOf: () => null,
+    };
+    const comp = ValueEditor.createDefault(
+      'assert',
+      'tile',
+      { depth: 0, allowAny: true, allowList: true, allowed: null },
+      data,
+    ) as Record<string, unknown>;
+    expect(comp.mode).toBe('assert');
+    expect(comp.path).toBe('gamestate.tiles.{tile}.terrain');
+    expect(ValueEditor.assertListType(comp, data)).toBe('tile');
+    expect(ValueEditor.isList(comp)).toBe(true);
   });
 });

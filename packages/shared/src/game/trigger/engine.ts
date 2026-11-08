@@ -52,23 +52,40 @@ function collectPreStateValues(
   beforeState: GameState,
 ): Record<string, unknown> | undefined {
   const paths = new Set<string>();
-  const addRef = (ref: unknown) => {
-    if (ref && typeof ref === 'object' && 'gamestate' in ref) {
-      const obj = ref as { gamestate?: unknown; at?: unknown };
+  /** 递归收集值组件里的前态路径：state 引用、其嵌套 args、条件列表值 args 与列表元素 */
+  const walkValue = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    if ('gamestate' in value) {
+      const obj = value as { gamestate?: unknown; at?: unknown; args?: unknown };
       if (typeof obj.gamestate === 'string' && obj.at === 'before') paths.add(obj.gamestate);
+      if (obj.args && typeof obj.args === 'object') {
+        for (const arg of Object.values(obj.args)) walkValue(arg);
+      }
+      return;
+    }
+    if ('assert' in value) {
+      const assert = (value as { assert?: { args?: unknown } }).assert;
+      if (assert?.args && typeof assert.args === 'object') {
+        for (const arg of Object.values(assert.args)) walkValue(arg);
+      }
+      return;
+    }
+    if ('list' in value) {
+      const list = (value as { list?: unknown }).list;
+      if (Array.isArray(list)) for (const item of list) walkValue(item);
     }
   };
   const walkCondition = (cond: TriggerCondition) => {
-    if (cond.refs) for (const ref of Object.values(cond.refs)) addRef(ref);
+    if (cond.refs) for (const ref of Object.values(cond.refs)) walkValue(ref);
     if (cond.op === 'state_assert' && cond.args) {
-      for (const arg of Object.values(cond.args)) addRef(arg);
+      for (const arg of Object.values(cond.args)) walkValue(arg);
     }
     if (cond.op === 'and' || cond.op === 'or') cond.items.forEach(walkCondition);
     else if (cond.op === 'not') walkCondition(cond.item);
   };
   walkCondition(trigger.when);
   for (const effect of trigger.effects) {
-    if (effect.refs) for (const ref of Object.values(effect.refs)) addRef(ref);
+    if (effect.refs) for (const ref of Object.values(effect.refs)) walkValue(ref);
   }
   if (!paths.size) return undefined;
   const out: Record<string, unknown> = {};

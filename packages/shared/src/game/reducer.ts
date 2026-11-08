@@ -1299,6 +1299,7 @@ export function initState(input: InitStateInput): InitStateResult {
     humanPlayerId,
     turnOrder: [],
     fogOverrides: null,
+    fogMode: input.fogMode ?? false,
     triggers: map.triggers ? [...map.triggers] : [],
     demo: input.demo,
   };

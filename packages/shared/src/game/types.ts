@@ -88,6 +88,8 @@ export interface GameState {
   turnOrder: number[];
   /** 迷雾覆盖（战役触发器可改）；普通对局 null */
   fogOverrides: FogOverrides | null;
+  /** 本局基础迷雾开关（房间/PVE 设置）；旧存档缺省视为 false */
+  fogMode?: boolean;
   /** 地图触发器定义（普通对局空数组）；执行受 triggerMode 控制 */
   triggers: TriggerDef[];
   /** 演示模式规则；普通对局为 undefined */
@@ -203,6 +205,8 @@ export interface InitStateInput {
   controlledSeat?: number;
   /** 战役玩家 userId；控制转移写入 playerId 用 */
   humanPlayerId?: number;
+  /** 本局基础迷雾开关（触发器判定自然迷雾用）；缺省 false */
+  fogMode?: boolean;
   /** 演示模式规则；缺省 undefined = 普通对局 */
   demo?: DemoRules;
 }

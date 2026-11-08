@@ -169,6 +169,8 @@ export default function PveGame() {
           reducerVersion: save.reducerVersion,
         };
         state = structuredClone(save.state);
+        // 旧存档没有写入基础迷雾开关，按存档配置回填
+        if (state.fogMode === undefined) state.fogMode = save.config.fogMode;
         if (state.finished) {
           await deletePveSave().catch(() => undefined);
           usePve.getState().clearLoadSave();
@@ -194,6 +196,7 @@ export default function PveGame() {
           triggerMode: (config.map.triggers?.length ?? 0) > 0,
           controlledSeat: config.playerSeat,
           humanPlayerId: config.humanUserId,
+          fogMode: config.fogMode,
         });
         state = structuredClone(init.state);
         chain = init.chain;

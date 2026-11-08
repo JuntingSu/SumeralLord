@@ -54,6 +54,9 @@ export type TriggerIntentType = (typeof TRIGGER_INTENT_TYPES)[number];
 /** 断言比较方式；changed = 本步骤前后该 gamestate 值发生变化（不需要预期值） */
 export type TriggerCompare = '=' | '!=' | '>' | '<' | '>=' | '<=' | 'changed';
 
+/** 条件列表值内嵌断言的比较方式：必须是纯状态比较，不支持 changed */
+export type TriggerAssertCompare = Exclude<TriggerCompare, 'changed'>;
+
 /** 可被条件筛选/效果遍历的列表元素类型 */
 export type TriggerValueType = 'int' | 'tile' | 'seat' | 'trigger' | 'text' | 'var';
 
@@ -63,16 +66,28 @@ export interface TriggerFilterList {
   values: Array<number | string>;
 }
 
+/** 条件列表值内嵌的断言：不在触发器条件树内，按断言筛选出列表 */
+export interface TriggerAssertFilter {
+  /** 必须是有动态参数的路径模板 */
+  path: string;
+  cmp: TriggerAssertCompare;
+  value?: number | string | boolean | null;
+  /** 预期值读取另一个 gamestate 标量路径 */
+  value_ref?: string;
+  args: Record<string, TriggerPathArg>;
+}
+
 /** 值组件的列表项 / 路径参数值：字面量或值引用 */
 export type TriggerValueExpr = string | number | boolean | null | TriggerParamRef;
 
-/** 参数槽里的值组件：当前/前态值、条件筛选引用、列表值 */
+/** 参数槽里的值组件：当前/前态值、条件筛选引用、列表值、条件列表值（内嵌断言） */
 export type TriggerParamRef =
   | { gamestate: string; at?: 'current' | 'before'; args?: Record<string, TriggerPathArg> }
   | { ref: string }
-  | { list: TriggerValueExpr[] };
+  | { list: TriggerValueExpr[] }
+  | { assert: TriggerAssertFilter };
 
-/** 路径参数：字面量 / 任意（筛选）/ 条件列表引用 / 当前/前态值 / 列表值 */
+/** 路径参数：字面量 / 任意（筛选）/ 条件列表引用 / 当前/前态值 / 列表值 / 条件列表值 */
 export type TriggerPathArg =
   | string
   | number
@@ -81,7 +96,8 @@ export type TriggerPathArg =
   | { any: true }
   | { ref: string }
   | { gamestate: string; at?: 'current' | 'before'; args?: Record<string, TriggerPathArg> }
-  | { list: TriggerValueExpr[] };
+  | { list: TriggerValueExpr[] }
+  | { assert: TriggerAssertFilter };
 
 /** 所有脚本组件的公共字段 */
 export interface TriggerComponentBase {

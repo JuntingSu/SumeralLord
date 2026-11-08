@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TIME,
   EMPTY,
+  MOUNTAIN,
   PLAIN,
   assignments,
   makeMap,
@@ -18,6 +19,7 @@ import type {
   GameState,
   MapFullData,
   TriggerDef,
+  TriggerParamRef,
   ValueEvalEnv,
 } from '../src/index.js';
 
@@ -455,5 +457,258 @@ describe('值组件运行时', () => {
       type: 'seat',
       values: [1, 2],
     });
+  });
+});
+
+describe('条件列表值', () => {
+  const asRef = (value: Record<string, unknown>) => value as unknown as TriggerParamRef;
+
+  const terrainAssert = (terrain: number) =>
+    asRef({
+      assert: {
+        path: 'gamestate.tiles.{tile}.terrain',
+        cmp: '=',
+        value: terrain,
+        args: { tile: { any: true } },
+      },
+    });
+
+  const fogTrigger = (reveal: TriggerParamRef): TriggerDef => ({
+    id: 'fog',
+    when: turnStart,
+    effects: [{ op: 'set_fog', enabled: true, reveal: [], hide: [], refs: { reveal } }],
+  });
+
+  it('校验：效果参数、断言 args、列表元素均可使用', () => {
+    const effectTrig = fogTrigger(terrainAssert(PLAIN));
+    expect(validateMapData(mapWithTriggers([effectTrig]))).toBe(true);
+
+    const listTrig: TriggerDef = {
+      id: 'list',
+      when: turnStart,
+      effects: [
+        { op: 'remove_soldier', tile: 0, refs: { tile: { list: [terrainAssert(PLAIN)] } } },
+      ],
+    };
+    expect(validateMapData(mapWithTriggers([listTrig]))).toBe(true);
+
+    const condTrig: TriggerDef = {
+      id: 'cond',
+      when: {
+        op: 'state_assert',
+        cid: 'f',
+        path: 'gamestate.tiles.{tile}.soldier.strength',
+        cmp: '>',
+        value: 0,
+        args: { tile: terrainAssert(PLAIN) },
+      },
+      effects: [{ op: 'remove_soldier', tile: 0, refs: { tile: { ref: 'f' } } }],
+    };
+    expect(validateMapData(mapWithTriggers([condTrig]))).toBe(true);
+  });
+
+  it('校验：拒绝无参数路径、无筛选参数、changed、标量槽与类型不匹配', () => {
+    const bad = (ref: TriggerParamRef) =>
+      expect(validateMapData(mapWithTriggers([fogTrigger(ref)]))).toBe(false);
+
+    bad(asRef({ assert: { path: 'gamestate.turn', cmp: '=', value: 1, args: {} } }));
+    bad(
+      asRef({
+        assert: {
+          path: 'gamestate.tiles.{tile}.terrain',
+          cmp: '=',
+          value: PLAIN,
+          args: { tile: 0 },
+        },
+      }),
+    );
+    bad(
+      asRef({
+        assert: {
+          path: 'gamestate.tiles.{tile}.terrain',
+          cmp: 'changed',
+          value: PLAIN,
+          args: { tile: { any: true } },
+        },
+      }),
+    );
+    bad(
+      asRef({
+        assert: {
+          path: 'gamestate.tiles.{tile}.terrain',
+          cmp: '=',
+          value: '山地',
+          args: { tile: { any: true } },
+        },
+      }),
+    );
+    // 筛选参数产出 seat 列表，放进 tileList 槽
+    bad(
+      asRef({
+        assert: {
+          path: 'gamestate.forces.{seat}.alive',
+          cmp: '=',
+          value: true,
+          args: { seat: { any: true } },
+        },
+      }),
+    );
+
+    // 标量参数槽不能放条件列表值
+    const scalarTrig: TriggerDef = {
+      id: 'scalar',
+      when: turnStart,
+      effects: [
+        {
+          op: 'spawn_soldier',
+          tile: 0,
+          force: 1,
+          strength: 3,
+          movement: true,
+          refs: { strength: terrainAssert(PLAIN) },
+        },
+      ],
+    };
+    expect(validateMapData(mapWithTriggers([scalarTrig]))).toBe(false);
+  });
+
+  it('校验：接受 value_ref，拒绝非法 value_ref 与超深嵌套', () => {
+    const valueRefTrig = fogTrigger(
+      asRef({
+        assert: {
+          path: 'gamestate.tiles.{tile}.terrain',
+          cmp: '=',
+          value_ref: 'gamestate.turn',
+          args: { tile: { any: true } },
+        },
+      }),
+    );
+    expect(validateMapData(mapWithTriggers([valueRefTrig]))).toBe(true);
+
+    const badRef = fogTrigger(
+      asRef({
+        assert: {
+          path: 'gamestate.tiles.{tile}.terrain',
+          cmp: '=',
+          value_ref: 'gamestate.mystery',
+          args: { tile: { any: true } },
+        },
+      }),
+    );
+    expect(validateMapData(mapWithTriggers([badRef]))).toBe(false);
+
+    let nested: unknown = { any: true };
+    for (let i = 0; i < 6; i++) {
+      nested = {
+        assert: {
+          path: 'gamestate.tiles.{tile}.terrain',
+          cmp: '=',
+          value: PLAIN,
+          args: { tile: nested },
+        },
+      };
+    }
+    const deep = fogTrigger(nested as TriggerParamRef);
+    expect(validateMapData(mapWithTriggers([deep]))).toBe(false);
+  });
+
+  it('运行时：按状态断言筛选地块', () => {
+    const state = start([], {
+      0: [MOUNTAIN, EMPTY, 0],
+      1: [PLAIN, 1, 1],
+      2: [MOUNTAIN, EMPTY, 0],
+    });
+    const env = valueEnv(state);
+
+    expect(evaluateValueRef(terrainAssert(MOUNTAIN), 'tile', env)).toEqual({
+      kind: 'list',
+      type: 'tile',
+      values: [0, 2],
+    });
+    expect(evaluateValueRef(terrainAssert(5), 'tile', env)).toEqual({
+      kind: 'list',
+      type: 'tile',
+      values: [],
+    });
+  });
+
+  it('运行时：数值比较、列表嵌套与路径参数', () => {
+    const state = start([], {
+      0: [PLAIN, 1, 2],
+      1: [PLAIN, 1, 1],
+      2: [PLAIN, 2, 1],
+    });
+    const env = valueEnv(state);
+    const strengthOverOne = asRef({
+      assert: {
+        path: 'gamestate.tiles.{tile}.soldier.strength',
+        cmp: '>',
+        value: 1,
+        args: { tile: { any: true } },
+      },
+    });
+
+    expect(evaluateValueRef(strengthOverOne, 'tile', env)).toEqual({
+      kind: 'list',
+      type: 'tile',
+      values: [0],
+    });
+    expect(evaluateValueRef({ list: [strengthOverOne] }, 'tile', env)).toEqual({
+      kind: 'list',
+      type: 'tile',
+      values: [0],
+    });
+    expect(
+      evaluatePathArg(
+        {
+          gamestate: 'gamestate.tiles.{tile}.terrain',
+          args: { tile: terrainAssert(MOUNTAIN) },
+        },
+        'tile',
+        env,
+      ),
+    ).toEqual({ kind: 'list', type: 'terrain', values: [] });
+
+    const mountainState = start([], { 0: [MOUNTAIN, EMPTY, 0] });
+    expect(
+      evaluatePathArg(
+        {
+          gamestate: 'gamestate.tiles.{tile}.terrain',
+          args: { tile: terrainAssert(MOUNTAIN) },
+        },
+        'tile',
+        valueEnv(mountainState),
+      ),
+    ).toEqual({ kind: 'list', type: 'terrain', values: [MOUNTAIN] });
+  });
+
+  it('运行时：value_ref 作为预期值', () => {
+    const state = start([], {
+      0: [PLAIN, 1, 2],
+      1: [PLAIN, 1, 1],
+      2: [PLAIN, 2, 1],
+    });
+    const ref = asRef({
+      assert: {
+        path: 'gamestate.tiles.{tile}.soldier.strength',
+        cmp: '=',
+        value_ref: 'gamestate.turn',
+        args: { tile: { any: true } },
+      },
+    });
+    expect(evaluateValueRef(ref, 'tile', valueEnv(state))).toEqual({
+      kind: 'list',
+      type: 'tile',
+      values: [1, 2],
+    });
+  });
+
+  it('运行时：效果参数引用条件列表值', () => {
+    const state = start([fogTrigger(terrainAssert(MOUNTAIN))], {
+      0: [MOUNTAIN, EMPTY, 0],
+      1: [PLAIN, 1, 2],
+      2: [MOUNTAIN, EMPTY, 0],
+    });
+    expect(state.fogOverrides?.revealed).toEqual([0, 2]);
   });
 });

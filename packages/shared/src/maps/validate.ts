@@ -23,6 +23,7 @@ import {
 import type { TriggerParamKind } from '../game/trigger/params.js';
 import {
   isAnyPathArg,
+  isAssertValueRef,
   isListValueRef,
   isStateValueRef,
   valueRefIsList,
@@ -144,10 +145,6 @@ function isListRef(v: unknown): v is { ref: string } {
   return isRecord(v) && typeof v.ref === 'string';
 }
 
-function isFilterArg(v: unknown): v is { any: true } | { ref: string } {
-  return isRecord(v) && (('any' in v && v.any === true) || typeof v.ref === 'string');
-}
-
 function isCid(v: unknown): v is string {
   return typeof v === 'string' && v.length > 0 && v.length <= 64;
 }
@@ -250,6 +247,21 @@ function validateValueList(
       if (!validateValueList(item.list, elementKind, ctx, depth + 1)) return false;
       continue;
     }
+    if (isAssertValueRef(item)) {
+      const expected = filterTypeOfKind(elementKind);
+      if (
+        !expected ||
+        !validateAssertFilter(
+          item.assert as unknown as Record<string, unknown>,
+          expected,
+          ctx,
+          depth + 1,
+        )
+      ) {
+        return false;
+      }
+      continue;
+    }
     if (isStateValueRef(item)) {
       if (!validateStateValueRef(item, elementKind, ctx, depth + 1)) return false;
       continue;
@@ -278,13 +290,85 @@ function validatePathArgValue(
   if (isStateValueRef(raw)) {
     return validateStateValueRef(raw, kind, ctx, depth + 1);
   }
+  if (isAssertValueRef(raw)) {
+    return validateAssertFilter(
+      raw.assert as unknown as Record<string, unknown>,
+      pathArgFilterType(kind),
+      ctx,
+      depth + 1,
+    );
+  }
   if (typeof raw === 'string' || typeof raw === 'number') {
     return validatePathArgLiteral(raw, kind, ctx);
   }
   return false;
 }
 
-/** 参数槽里的值组件：引用值 / 列表值 / 当前前态值 */
+/** 值组件参数是否会产出列表（any / 引用 / 列表 / 列表型 state / 条件列表） */
+function isListValuedArg(raw: unknown): boolean {
+  return (
+    isAnyPathArg(raw) ||
+    isListRef(raw) ||
+    isListValueRef(raw) ||
+    isAssertValueRef(raw) ||
+    (isStateValueRef(raw) && valueRefIsList(raw))
+  );
+}
+
+/** 内嵌断言校验：必须有一个可产生列表的筛选参数，且产出类型与调用方期望一致 */
+function validateAssertFilter(
+  a: Record<string, unknown>,
+  expectedType: TriggerValueType | null,
+  ctx: TriggerCtx,
+  depth: number,
+): boolean {
+  if (depth > MAX_VALUE_DEPTH) return false;
+  if (typeof a.path !== 'string') return false;
+  const def = parseStatePathTemplate(a.path);
+  if (!def || def.params.length === 0) return false;
+  if (!isRecord(a.args)) return false;
+  const keys = Object.keys(a.args);
+  if (keys.length !== def.params.length) return false;
+  if (keys.some((key) => !def.params.includes(key as never))) return false;
+
+  let filterKey: string | null = null;
+  let filterType: TriggerValueType | null = null;
+  for (const p of def.params) {
+    const kind = pathArgKind(p);
+    if (!kind) return false;
+    const raw = a.args[p];
+    if (!validatePathArgValue(raw, kind, ctx, depth + 1)) return false;
+    if (!isListValuedArg(raw)) continue;
+    if (filterKey !== null) return false; // 只允许一个筛选参数
+    filterType = pathArgFilterType(p);
+    if (!filterType) return false; // 排除不会产生列表的参数种类
+    filterKey = p;
+  }
+  if (filterKey === null || filterType === null) return false;
+  if (expectedType !== null && expectedType !== filterType) return false;
+
+  const cmp = a.cmp;
+  if (cmp !== '=' && cmp !== '!=' && cmp !== '>' && cmp !== '<' && cmp !== '>=' && cmp !== '<=') {
+    return false;
+  }
+  const ordered = cmp === '>' || cmp === '<' || cmp === '>=' || cmp === '<=';
+  if (ordered && def.kind !== 'int') return false;
+
+  if (a.value_ref !== undefined) {
+    if (typeof a.value_ref !== 'string' || !validateStatePath(a.value_ref, ctx)) return false;
+    if (a.value !== undefined) return false;
+    if (ordered) {
+      const ref = parseStatePath(a.value_ref);
+      if (!ref || ref.def.kind !== 'int') return false;
+    }
+    return true;
+  }
+  if (a.value === undefined) return false;
+  if (ordered && typeof a.value !== 'number') return false;
+  return valueMatchesDef(def, a.value, ctx);
+}
+
+/** 参数槽里的值组件：引用值 / 列表值 / 条件列表值 / 当前前态值 */
 function validateValueRef(ref: unknown, kind: TriggerParamKind, ctx: TriggerCtx): boolean {
   if (isListValueRef(ref)) {
     if (!filterTypeOfKind(kind)) return false;
@@ -295,6 +379,13 @@ function validateValueRef(ref: unknown, kind: TriggerParamKind, ctx: TriggerCtx)
   if (isListRef(ref)) {
     const expected = filterTypeOfKind(kind);
     return !!expected && refTargetMatchesType(ref.ref, expected, ctx);
+  }
+  if (isAssertValueRef(ref)) {
+    const expected = filterTypeOfKind(kind);
+    return (
+      !!expected &&
+      validateAssertFilter(ref.assert as unknown as Record<string, unknown>, expected, ctx, 1)
+    );
   }
   if (isStateValueRef(ref)) {
     if (valueRefIsList(ref)) {
@@ -347,21 +438,14 @@ function conditionFilterType(
   if (c.op === 'state_assert') {
     if (!isRecord(c.args)) return null;
     for (const key of Object.keys(c.args)) {
-      const arg = c.args[key];
-      if (isFilterArg(arg) || isListValueRef(arg) || (isStateValueRef(arg) && valueRefIsList(arg))) {
-        return pathArgFilterType(key);
-      }
+      if (isListValuedArg(c.args[key])) return pathArgFilterType(key);
     }
     return null;
   }
   const kinds = CONDITION_PARAM_KINDS[c.op];
   if (!kinds || !isRecord(c.refs)) return null;
   for (const [key, ref] of Object.entries(c.refs)) {
-    if (
-      isListRef(ref) ||
-      isListValueRef(ref) ||
-      (isStateValueRef(ref) && valueRefIsList(ref))
-    ) {
+    if (isListValuedArg(ref)) {
       const kind = kinds[key];
       return kind ? filterTypeOfKind(kind) : null;
     }
@@ -395,6 +479,7 @@ function validateComponentRefs(
     const listValue =
       isListRef(ref) ||
       isListValueRef(ref) ||
+      isAssertValueRef(ref) ||
       (isStateValueRef(ref) && valueRefIsList(ref));
     if (listValue) {
       listRefs += 1;
@@ -447,6 +532,10 @@ function validateConditionRefGraph(ctx: TriggerCtx): boolean {
     }
     if (isListValueRef(value)) {
       return value.list.every((item) => visitValue(item));
+    }
+    if (isAssertValueRef(value)) {
+      const args = value.assert?.args;
+      return !isRecord(args) || Object.values(args).every((arg) => visitValue(arg));
     }
     if (isStateValueRef(value)) {
       return Object.values(value.args ?? {}).every((arg) => visitValue(arg));
@@ -582,11 +671,7 @@ function validateCondition(c: unknown, ctx: TriggerCtx): boolean {
         for (const [key, raw] of Object.entries(c.args)) {
           const kind = pathArgKind(key);
           if (!kind || !def.params.includes(key as never)) return false;
-          const listArg =
-            isAnyPathArg(raw) ||
-            isListRef(raw) ||
-            isListValueRef(raw) ||
-            (isStateValueRef(raw) && valueRefIsList(raw));
+          const listArg = isListValuedArg(raw);
           if (listArg) {
             filterArgs += 1;
             if (!validatePathArgValue(raw, kind, ctx, 1)) return false;

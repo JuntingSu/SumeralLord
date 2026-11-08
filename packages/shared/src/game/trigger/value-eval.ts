@@ -4,6 +4,7 @@ import type { GameState } from '../types.js';
 import { fillStatePath, parseStatePathTemplate } from './state.js';
 import type { StateValueKind } from './state.js';
 import type {
+  TriggerAssertFilter,
   TriggerFilterList,
   TriggerParamRef,
   TriggerPathArg,
@@ -12,6 +13,8 @@ import type {
 } from './types.js';
 import type { TriggerParamKind } from './params.js';
 import { filterTypeOfKind } from './params.js';
+import { compareValues, normalizeExpected } from './compare.js';
+import { isAssertValueRef } from './values.js';
 
 const MAX_VALUE_DEPTH = 5;
 
@@ -199,6 +202,69 @@ function evaluateStateValue(
   return { kind: 'list', type: def.kind, values: canonicalValues(def.kind, values, env.state) };
 }
 
+/**
+ * 条件列表值：内嵌断言按一个列表参数筛选候选值。
+ * 候选来自 any / 引用 / 列表 / 带列表参数的 state 值；其余参数必须是标量。
+ */
+function evaluateAssertList(
+  filter: TriggerAssertFilter,
+  expectedType: TriggerValueType | null,
+  env: ValueEvalEnv,
+  depth: number,
+): EvalValue | undefined {
+  if (depth > MAX_VALUE_DEPTH) return undefined;
+  const def = parseStatePathTemplate(filter.path);
+  if (!def || def.params.length === 0) return undefined;
+  if (!isRecord(filter.args)) return undefined;
+  if (def.params.some((p) => !Object.prototype.hasOwnProperty.call(filter.args, p))) return undefined;
+
+  const scalars: Record<string, string> = {};
+  let filterKey: string | null = null;
+  let filterValues: EvalScalar[] | null = null;
+  let filterType: TriggerValueType | null = null;
+
+  for (const p of def.params) {
+    const kind = pathArgKind(p);
+    if (!kind) return undefined;
+    const arg = evaluatePathArg(filter.args[p], kind, env, depth + 1);
+    if (!arg) return undefined;
+    if (arg.kind === 'list') {
+      if (filterKey !== null) return undefined; // 只允许一个筛选参数
+      const type = filterTypeOfKind(kind);
+      if (!type) return undefined;
+      if (expectedType !== null && type !== expectedType) return undefined;
+      filterKey = p;
+      filterValues = arg.values;
+      filterType = type;
+      continue;
+    }
+    scalars[p] = String(arg.value);
+  }
+  if (filterKey === null || filterValues === null || filterType === null) return undefined;
+
+  let expected: unknown;
+  if (filter.value_ref !== undefined) {
+    expected = env.resolveState(filter.value_ref, 'current');
+    if (expected === undefined) return undefined;
+  } else if (filter.value === undefined) {
+    return undefined;
+  } else {
+    const normalized = normalizeExpected(env.state, def.kind, filter.value);
+    if (!normalized.ok) return undefined;
+    expected = normalized.value;
+  }
+
+  const passed: EvalScalar[] = [];
+  for (const candidate of filterValues) {
+    if (typeof candidate !== 'number' && typeof candidate !== 'string') continue;
+    const path = fillStatePath(def.template, { ...scalars, [filterKey]: String(candidate) });
+    const actual = env.resolveState(path, 'current');
+    if (actual === undefined) continue;
+    if (compareValues(actual, expected, filter.cmp)) passed.push(candidate);
+  }
+  return { kind: 'list', type: filterType, values: canonicalValues(filterType, passed, env.state) };
+}
+
 function evaluateList(
   items: TriggerValueExpr[],
   elementKind: TriggerParamKind,
@@ -222,6 +288,12 @@ function evaluateList(
     }
     if (isListValue(item)) {
       const value = evaluateList(item.list, elementKind, env, depth + 1);
+      if (!value || value.kind !== 'list') return undefined;
+      values.push(...value.values);
+      continue;
+    }
+    if (isAssertValueRef(item)) {
+      const value = evaluateAssertList(item.assert, type, env, depth + 1);
       if (!value || value.kind !== 'list') return undefined;
       values.push(...value.values);
       continue;
@@ -260,6 +332,9 @@ export function evaluatePathArg(
   if (isListValue(arg)) {
     return evaluateList(arg.list, kind, env, depth + 1);
   }
+  if (isAssertValueRef(arg)) {
+    return evaluateAssertList(arg.assert, filterTypeOfKind(kind), env, depth + 1);
+  }
   if (isStateRef(arg)) {
     return evaluateStateValue(arg, env, depth + 1);
   }
@@ -282,6 +357,9 @@ export function evaluateValueRef(
   }
   if (isListValue(ref)) {
     return evaluateList(ref.list, kind, env, depth + 1);
+  }
+  if (isAssertValueRef(ref)) {
+    return evaluateAssertList(ref.assert, filterTypeOfKind(kind), env, depth + 1);
   }
   if (isStateRef(ref)) {
     return evaluateStateValue(ref, env, depth + 1);

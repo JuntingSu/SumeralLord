@@ -41,6 +41,7 @@ const StatePaths = (() => {
     D('gamestate.forces.{seat}.flag', '势力旗帜', 'force', 'int', ['seat']),
     D('gamestate.forces.{seat}.computer', '势力 AI 难度', 'force', 'difficulty', ['seat']),
     D('gamestate.tiles.{tile}.terrain', '地块地形', 'tile', 'terrain', ['tile']),
+    D('gamestate.tiles.{tile}.fog', '地块迷雾模式', 'tile', 'bool', ['tile']),
     D('gamestate.tiles.{tile}.soldier.exists', '地块是否有兵', 'tile', 'bool', ['tile']),
     D('gamestate.tiles.{tile}.soldier.owner', '地块守军归属', 'tile', 'owner', ['tile'], true),
     D('gamestate.tiles.{tile}.soldier.strength', '地块守军兵力', 'tile', 'int', ['tile'], true),

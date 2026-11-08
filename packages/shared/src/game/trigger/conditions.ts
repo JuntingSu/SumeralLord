@@ -26,8 +26,10 @@ import {
 } from './state.js';
 import { CONDITION_PARAM_KINDS, filterTypeOfKind } from './params.js';
 import type { TriggerParamKind } from './params.js';
+import { compareValues, normalizeExpected } from './compare.js';
 import {
   isAnyPathArg,
+  isAssertValueRef,
   isConditionValueRef,
   isListValueRef,
   isStateValueRef,
@@ -210,23 +212,6 @@ function resolveAssertPath(
   return fillStatePath(def.template, args);
 }
 
-function compareValues(actual: unknown, expected: unknown, cmp: string): boolean {
-  if (cmp === '=') return actual === expected;
-  if (cmp === '!=') return actual !== expected;
-  if (typeof actual !== 'number' || typeof expected !== 'number') return false;
-  switch (cmp) {
-    case '>':
-      return actual > expected;
-    case '<':
-      return actual < expected;
-    case '>=':
-      return actual >= expected;
-    case '<=':
-      return actual <= expected;
-  }
-  return false;
-}
-
 function matchLeafBoolean(
   cond: TriggerCondition,
   env: EvalEnv,
@@ -288,14 +273,11 @@ function matchLeafBoolean(
         expected = resolveStatePath(state, cond.value_ref);
         if (expected === undefined) return false;
       } else {
-        expected = cond.value;
-        if (expected === 'player') {
-          const parsed = parseStatePath(path);
-          if (parsed && (parsed.def.kind === 'seat' || parsed.def.kind === 'owner')) {
-            if (state.controlledSeat === null) return false;
-            expected = state.controlledSeat;
-          }
-        }
+        const parsed = parseStatePath(path);
+        if (!parsed) return false;
+        const normalized = normalizeExpected(state, parsed.def.kind, cond.value);
+        if (!normalized.ok) return false;
+        expected = normalized.value;
       }
       return compareValues(actual, expected, cond.cmp);
     }
@@ -426,6 +408,7 @@ function findListRef(cond: TriggerCondition): { key: string; value: TriggerParam
     if (
       isConditionValueRef(ref) ||
       isListValueRef(ref) ||
+      isAssertValueRef(ref) ||
       (isStateValueRef(ref) && valueRefIsList(ref))
     ) {
       return { key, value: ref };
@@ -444,6 +427,7 @@ function findStateAssertFilter(
       isAnyPathArg(arg) ||
       isConditionValueRef(arg) ||
       isListValueRef(arg) ||
+      isAssertValueRef(arg) ||
       (isStateValueRef(arg) && valueRefIsList(arg))
     ) {
       return { key, arg };

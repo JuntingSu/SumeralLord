@@ -5,7 +5,7 @@
   else root.ValueEditor = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const MAX_DEPTH = 5;
-  const MODES = new Set(['state', 'before', 'variable', 'condition', 'ref', 'list', 'any']);
+  const MODES = new Set(['state', 'before', 'variable', 'condition', 'ref', 'list', 'any', 'assert']);
 
   function isComponent(v) {
     return !!v && typeof v === 'object' && typeof v.mode === 'string' && MODES.has(v.mode);
@@ -27,11 +27,20 @@
 
   // ---------- 模型 → DSL ----------
 
+  function assertToDsl(v) {
+    const out = { path: v.path, cmp: v.cmp || '=' };
+    if (typeof v.valueRef === 'string' && v.valueRef) out.value_ref = v.valueRef;
+    else out.value = v.value;
+    out.args = mapValues(v.args || {}, argToDsl);
+    return { assert: out };
+  }
+
   function argToDsl(v) {
     if (!isComponent(v)) return v;
     const mode = modeOf(v);
     if (mode === 'any') return { any: true };
     if (mode === 'condition') return { ref: v.cid };
+    if (mode === 'assert') return assertToDsl(v);
     if (mode === 'list') return { list: (v.items || []).map(exprToDsl) };
     if (mode === 'variable') return { gamestate: `gamestate.vars.${v.varId}` };
     if (mode === 'state' || mode === 'before') {
@@ -52,6 +61,7 @@
     if (!isComponent(v)) throw new Error('值组件非法');
     const mode = modeOf(v);
     if (mode === 'condition') return { ref: v.cid };
+    if (mode === 'assert') return assertToDsl(v);
     if (mode === 'list') return { list: (v.items || []).map(exprToDsl) };
     if (mode === 'variable') return { gamestate: `gamestate.vars.${v.varId}` };
     if (mode === 'state' || mode === 'before') {
@@ -66,10 +76,24 @@
 
   // ---------- DSL → 模型 ----------
 
+  function dslAssertToComponent(a) {
+    return {
+      mode: 'assert',
+      path: a.path,
+      cmp: typeof a.cmp === 'string' ? a.cmp : '=',
+      value: a.value,
+      valueRef: typeof a.value_ref === 'string' ? a.value_ref : undefined,
+      args: mapValues(a.args || {}, dslArgToComponent),
+    };
+  }
+
   function dslArgToComponent(v) {
     if (!v || typeof v !== 'object') return v;
     if ('any' in v && v.any === true) return { mode: 'any' };
     if ('ref' in v && typeof v.ref === 'string') return { mode: 'condition', cid: v.ref };
+    if ('assert' in v && v.assert && typeof v.assert === 'object') {
+      return dslAssertToComponent(v.assert);
+    }
     if ('list' in v && Array.isArray(v.list)) {
       return { mode: 'list', items: v.list.map(dslExprToComponent) };
     }
@@ -89,6 +113,9 @@
   function dslRefToComponent(v) {
     if (!v || typeof v !== 'object') return v;
     if ('ref' in v && typeof v.ref === 'string') return { mode: 'condition', cid: v.ref };
+    if ('assert' in v && v.assert && typeof v.assert === 'object') {
+      return dslAssertToComponent(v.assert);
+    }
     if ('list' in v && Array.isArray(v.list)) {
       return { mode: 'list', items: v.list.map(dslExprToComponent) };
     }
@@ -115,6 +142,9 @@
     if (!isComponent(v)) return 0;
     const mode = modeOf(v);
     if (mode === 'list') return 1 + Math.max(0, ...(v.items || []).map(depth));
+    if (mode === 'assert') {
+      return 1 + Math.max(0, ...Object.values(v.args || {}).map(depth));
+    }
     if (mode === 'state' || mode === 'before') {
       return 1 + Math.max(0, ...Object.values(v.args || {}).map(depth));
     }
@@ -124,7 +154,7 @@
   function isList(v) {
     if (!isComponent(v)) return false;
     const mode = modeOf(v);
-    if (mode === 'condition' || mode === 'list') return true;
+    if (mode === 'condition' || mode === 'list' || mode === 'assert') return true;
     if (mode === 'state' || mode === 'before') {
       return Object.values(v.args || {}).some((a) => {
         const m = isComponent(a) ? modeOf(a) : null;
@@ -143,7 +173,53 @@
     if (mode === 'any') return '任意';
     const def = (data.statePathDefs() || []).find((d) => d.template === v.path);
     const label = data.pathLabel ? data.pathLabel(v.path) : def ? def.label : '';
+    if (mode === 'assert') return `条件列表${label ? ' · ' + label : ''}`;
     return `${mode === 'before' ? '前态' : '当前'}${label ? ' · ' + label : ''}`;
+  }
+
+  /** 条件列表值的路径定义（必须是带动态参数的模板） */
+  function assertPathDef(v, data) {
+    if (!isComponent(v) || modeOf(v) !== 'assert') return null;
+    return (data.statePathDefs() || []).find((d) => d.template === v.path) || null;
+  }
+
+  /** 参数槽里是否是会产出列表的值组件 */
+  function isListArgComponent(a) {
+    if (!isComponent(a)) return false;
+    const m = modeOf(a);
+    return m === 'any' || m === 'condition' || m === 'list' || m === 'assert' || isList(a);
+  }
+
+  /** 条件列表值的筛选参数；零个或多个列表参数时返回 null */
+  function assertFilterKey(v, data) {
+    const def = assertPathDef(v, data);
+    if (!def || !(def.params || []).length) return null;
+    let key = null;
+    for (const p of def.params) {
+      if (!isListArgComponent((v.args || {})[p])) continue;
+      if (key) return null;
+      key = p;
+    }
+    return key;
+  }
+
+  /** 条件列表值产出的列表元素类型 */
+  function assertListType(v, data) {
+    const key = assertFilterKey(v, data);
+    if (!key || !data.filterType) return null;
+    return data.filterType(key) || null;
+  }
+
+  /** 断言预期值的默认字面量 */
+  function defaultStateValue(kind, data) {
+    if (kind === 'bool' || kind === 'textVisible') return true;
+    if (kind === 'text') return '';
+    if (kind === 'phase') return 'ACTION';
+    if (kind === 'terrain') return 0;
+    if (kind === 'difficulty') return 1;
+    const raw = data && data.defaultArg ? data.defaultArg(kind) : 0;
+    const n = Number(raw);
+    return Number.isInteger(n) ? n : 0;
   }
 
   function targetKind(kind, data) {
@@ -159,7 +235,7 @@
       out.push('state', 'before');
     }
     if (data.stateKindOk('int', target)) out.push('variable');
-    if (data.filterType(kind) && opts.allowList !== false) out.push('condition', 'list');
+    if (data.filterType(kind) && opts.allowList !== false) out.push('condition', 'list', 'assert');
     if (opts.allowAny) out.push('any');
     if (opts.allowed) return out.filter((t) => opts.allowed.includes(t));
     return out;
@@ -188,6 +264,35 @@
       if (!element) return null;
       return { mode: 'list', items: [data.defaultArg(element)] };
     }
+    if (type === 'assert') {
+      const element = data.filterType(kind);
+      if (!element) return null;
+      const defs = (data.statePathDefs() || []).filter(
+        (d) =>
+          (d.params || []).length > 0 &&
+          (opts.freeKindFilter === false || d.params.some((p) => data.filterType(p) === element)),
+      );
+      const def = defs[0];
+      if (!def) return null;
+      const args = {};
+      let picked = false;
+      for (const p of def.params) {
+        if (!picked && data.filterType(p) === element) {
+          args[p] = { mode: 'any' };
+          picked = true;
+        } else {
+          args[p] = data.defaultArg(p);
+        }
+      }
+      if (!picked) args[def.params[0]] = { mode: 'any' };
+      return {
+        mode: 'assert',
+        path: def.template,
+        cmp: '=',
+        value: defaultStateValue(def.kind, data),
+        args,
+      };
+    }
     if (type === 'any') return { mode: 'any' };
     return null;
   }
@@ -201,6 +306,7 @@
       if (type === 'condition') {
         return !data.conditionTypeOf || data.conditionTypeOf(item.cid) === element;
       }
+      if (type === 'assert') return assertListType(item, data) === element;
       if (isList(item)) {
         const def = (data.statePathDefs() || []).find((d) => d.template === item.path);
         return !!def && data.stateKindOk(def.kind, element);
@@ -226,6 +332,10 @@
     if (type === 'list') {
       const element = data.filterType(kind);
       return !!element && listItemsFit(comp.items, element, opts.depth || 0, data);
+    }
+    if (type === 'assert') {
+      const element = data.filterType(kind);
+      return !!element && assertListType(comp, data) === element;
     }
     if (type === 'any') return !!opts.allowAny;
     if (type === 'variable') {
@@ -255,6 +365,7 @@
     condition: '引用值',
     list: '列表值',
     any: '任意',
+    assert: '条件列表值',
   };
 
   const PATH_CATEGORY_LABELS = {
@@ -271,6 +382,7 @@
   const PATH_ARG_LABELS = { seat: '座次', tile: '地块', trigger: '触发器', text: '文本', var: '数字变量' };
   const PATH_SHORT_LABELS = {
     'gamestate.forces.{seat}.points': '加点',
+    'gamestate.tiles.{tile}.fog': '迷雾模式',
     'gamestate.tiles.{tile}.soldier.owner': '归属',
     'gamestate.tiles.{tile}.soldier.strength': '兵力',
     'gamestate.tiles.{tile}.soldier.counter': '反击次数',
@@ -631,6 +743,236 @@
         return;
       }
 
+      if (mode === 'assert') {
+        const element = data.filterType(kind);
+        const useFreeTypes = opts.freeKindFilter === false;
+        const defs = (data.statePathDefs() || []).filter(
+          (d) =>
+            (d.params || []).length > 0 &&
+            (useFreeTypes || d.params.some((p) => data.filterType(p) === element)),
+        );
+        value.args = value.args || {};
+        value.cmp = value.cmp || '=';
+        let def = defs.find((d) => d.template === value.path) || null;
+        const setDef = (next) => {
+          value.path = next.template;
+          const want = useFreeTypes ? null : element;
+          const args = {};
+          let picked = false;
+          for (const p of next.params) {
+            if (!picked && (!want || data.filterType(p) === want)) {
+              args[p] = { mode: 'any' };
+              picked = true;
+            } else {
+              args[p] = data.defaultArg(p);
+            }
+          }
+          if (!picked) args[next.params[0]] = { mode: 'any' };
+          value.args = args;
+          value.value = defaultStateValue(next.kind, data);
+          value.valueRef = undefined;
+        };
+        if (!def && defs.length) {
+          setDef(defs[0]);
+          def = defs[0];
+        }
+        if (!def) {
+          const hint = document.createElement('p');
+          hint.className = 'trg-value-hint';
+          hint.textContent = '没有可用于条件列表值的状态路径。';
+          body.appendChild(hint);
+          return;
+        }
+        // 补齐缺失参数并清掉路径切换遗留的多余参数，保证提交结构完整
+        const defParams = def.params || [];
+        for (const key of Object.keys(value.args)) {
+          if (!defParams.includes(key)) delete value.args[key];
+        }
+        for (const p of defParams) {
+          if (value.args[p] === undefined) value.args[p] = data.defaultArg(p);
+        }
+
+        // 对象 → 属性：只列带动态参数（可产出列表）的路径
+        const categories = PATH_CATEGORY_ORDER
+          .map((key) => ({ key, defs: defs.filter((d) => pathCategoriesOf(d).includes(key)) }))
+          .filter((c) => c.defs.length);
+        let category = pathCategoriesOf(def).find((key) => categories.some((c) => c.key === key));
+        if (!category) category = categories[0] ? categories[0].key : null;
+        const cat = categories.find((c) => c.key === category) || null;
+
+        const subjectRow = document.createElement('label');
+        subjectRow.className = 'trg-value-row';
+        subjectRow.textContent = '对象';
+        const subjectSel = document.createElement('select');
+        for (const c of categories) {
+          const o = document.createElement('option');
+          o.value = c.key;
+          o.textContent = PATH_CATEGORY_LABELS[c.key] || c.key;
+          subjectSel.appendChild(o);
+        }
+        subjectSel.value = cat ? cat.key : '';
+        subjectSel.addEventListener('change', () => {
+          const next = categories.find((c) => c.key === subjectSel.value);
+          if (!next || !next.defs.length) return;
+          setDef(next.defs[0]);
+          renderBody();
+        });
+        subjectRow.appendChild(subjectSel);
+        body.appendChild(subjectRow);
+
+        const attrRow = document.createElement('label');
+        attrRow.className = 'trg-value-row';
+        attrRow.textContent = '属性';
+        const attrSel = document.createElement('select');
+        const attrDefs = cat ? cat.defs : defs;
+        for (const d of attrDefs) {
+          const o = document.createElement('option');
+          o.value = d.template;
+          o.textContent = pathShortLabel(d, cat ? cat.key : 'global');
+          attrSel.appendChild(o);
+        }
+        attrSel.value = value.path || '';
+        attrSel.addEventListener('change', () => {
+          const next = attrDefs.find((d) => d.template === attrSel.value);
+          if (!next) return;
+          setDef(next);
+          renderBody();
+        });
+        attrRow.appendChild(attrSel);
+        body.appendChild(attrRow);
+
+        // 筛选参数：只允许能产生列表的参数种类
+        const eligible = (def.params || []).filter((p) => data.filterType(p));
+        let filterKey = assertFilterKey(value, data);
+        if (!filterKey) {
+          const existing = (def.params || []).find((p) => isListArgComponent(value.args[p]));
+          filterKey = existing || eligible[0] || null;
+          if (filterKey) value.args[filterKey] = { mode: 'any' };
+        }
+        // 保证只有一个列表参数：其余列表型参数回落为字面量
+        for (const p of def.params || []) {
+          if (p !== filterKey && isListArgComponent(value.args[p])) {
+            value.args[p] = data.defaultArg(p);
+          }
+        }
+        if (eligible.length > 1) {
+          const keyRow = document.createElement('label');
+          keyRow.className = 'trg-value-row';
+          keyRow.textContent = '筛选参数';
+          const keySel = document.createElement('select');
+          for (const p of eligible) {
+            const o = document.createElement('option');
+            o.value = p;
+            o.textContent = PATH_ARG_LABELS[p] || p;
+            keySel.appendChild(o);
+          }
+          keySel.value = filterKey || '';
+          keySel.addEventListener('change', () => {
+            if (filterKey && filterKey !== keySel.value) {
+              value.args[filterKey] = data.defaultArg(filterKey);
+            }
+            value.args[keySel.value] = { mode: 'any' };
+            renderBody();
+          });
+          keyRow.appendChild(keySel);
+          body.appendChild(keyRow);
+        }
+
+        for (const p of def.params || []) {
+          const argValue = value.args[p];
+          const isFilter = p === filterKey;
+          const row = document.createElement('div');
+          row.className = 'trg-value-row';
+          const label = document.createElement('span');
+          label.className = 'trg-value-arg-label';
+          label.textContent = `${PATH_ARG_LABELS[p] || p}${isFilter ? '（筛选）' : ''}`;
+          row.appendChild(label);
+          const literal = data.literalControl(
+            p,
+            isComponent(argValue)
+              ? data.defaultArg(p)
+              : argValue === undefined
+                ? data.defaultArg(p)
+                : argValue,
+            (v) => {
+              if (!isComponent(value.args[p])) value.args[p] = v;
+            },
+          );
+          row.appendChild(
+            renderSlot({
+              ...opts,
+              value: isComponent(argValue) ? argValue : undefined,
+              kind: p,
+              // 只有筛选参数能接收列表/任意；其他参数只能是标量
+              allowAny: isFilter,
+              allowList: isFilter,
+              allowed: null,
+              literalArgs: !isFilter,
+              depth: baseDepth + 1,
+              literal,
+              onChange: (comp) => {
+                value.args[p] = comp || data.defaultArg(p);
+                renderBody();
+              },
+              data,
+            }),
+          );
+          body.appendChild(row);
+        }
+
+        const cmpRow = document.createElement('label');
+        cmpRow.className = 'trg-value-row';
+        cmpRow.textContent = '比较';
+        const cmpSel = document.createElement('select');
+        const cmpOptions =
+          def.kind === 'int'
+            ? [['=', '='], ['!=', '≠'], ['>', '>'], ['<', '<'], ['>=', '≥'], ['<=', '≤']]
+            : [['=', '='], ['!=', '≠']];
+        if (!cmpOptions.some(([v]) => v === value.cmp)) value.cmp = '=';
+        for (const [v, label] of cmpOptions) {
+          const o = document.createElement('option');
+          o.value = v;
+          o.textContent = label;
+          cmpSel.appendChild(o);
+        }
+        cmpSel.value = value.cmp;
+        cmpSel.addEventListener('change', () => {
+          value.cmp = cmpSel.value;
+          renderBody();
+        });
+        cmpRow.appendChild(cmpSel);
+        body.appendChild(cmpRow);
+
+        const valueRow = document.createElement('div');
+        valueRow.className = 'trg-value-row';
+        const valueLabel = document.createElement('span');
+        valueLabel.className = 'trg-value-arg-label';
+        valueLabel.textContent = '预期值';
+        valueRow.appendChild(valueLabel);
+        if (typeof value.valueRef === 'string' && value.valueRef) {
+          const hint = document.createElement('span');
+          hint.className = 'trg-value-hint';
+          hint.textContent = `${value.valueRef}（外部路径，暂不支持编辑）`;
+          valueRow.appendChild(hint);
+        } else {
+          valueRow.appendChild(
+            data.literalControl(def.kind, value.value, (v) => {
+              value.value = v;
+            }),
+          );
+        }
+        body.appendChild(valueRow);
+
+        const hint = document.createElement('p');
+        hint.className = 'trg-value-hint';
+        const produced = filterKey ? data.filterType(filterKey) : element;
+        hint.textContent =
+          `产出列表：${produced || '未知'}；` +
+          `按「${filterKey ? PATH_ARG_LABELS[filterKey] || filterKey : '无'}」筛选，重复项运行时去重。`;
+        body.appendChild(hint);
+        return;
+      }
+
       // state / before：对象 → 参数 → 属性 分级选择
       const target = targetKind(kind, data);
       const defs = data.statePathDefs() || [];
@@ -793,6 +1135,9 @@
     argToComponent: dslArgToComponent,
     createDefault,
     canUse,
+    assertFilterKey,
+    assertListType,
+    defaultStateValue,
     PATH_CATEGORY_LABELS,
     PATH_CATEGORY_ORDER,
     pathCategoriesOf,

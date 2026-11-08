@@ -7,6 +7,7 @@ import {
   applyIntent,
   formatStateText,
   initState,
+  isTileFogged,
   matchCondition,
   resolveStatePath,
   validateMapData,
@@ -672,5 +673,136 @@ describe('路径表契约', () => {
       nullable: !!d.nullable,
     }));
     expect(editor).toEqual(shared);
+  });
+});
+
+describe('地块迷雾模式', () => {
+  function fogState(opts: {
+    fogMode?: boolean;
+    fogOverrides?: GameState['fogOverrides'];
+    soldierAt?: number;
+    soldierSeat?: number;
+    controlledSeat?: number | null;
+    cylindrical?: boolean;
+  } = {}): GameState {
+    const tiles: Record<number, [number, number, number]> = {};
+    if (opts.soldierAt !== undefined) {
+      tiles[opts.soldierAt] = [PLAIN, opts.soldierSeat ?? 1, 1];
+    }
+    const map: MapFullData = {
+      ...makeMap({ rows: 3, columns: 3, cylindrical: opts.cylindrical, tiles }),
+      trigger_schema_version: 2,
+      triggers: [],
+    };
+    const state = initState({
+      map,
+      seatAssignments: assignments({ seat: 1, playerId: 1 }, { seat: 2, playerId: 2 }),
+      timeSettings: DEFAULT_TIME,
+      seed: 'fog-seed',
+      fogMode: opts.fogMode ?? false,
+    }).state;
+    state.controlledSeat = opts.controlledSeat === undefined ? 1 : opts.controlledSeat;
+    state.fogOverrides = opts.fogOverrides ?? null;
+    return state;
+  }
+
+  it('迷雾关闭时所有地块无雾', () => {
+    const state = fogState({ soldierAt: 0 });
+    for (let i = 0; i < 9; i++) expect(isTileFogged(state, i)).toBe(false);
+  });
+
+  it('自然迷雾：本格与相邻格可见，其余有雾', () => {
+    const state = fogState({ fogMode: true, soldierAt: 0 });
+    expect(isTileFogged(state, 0)).toBe(false); // 本格
+    expect(isTileFogged(state, 1)).toBe(false); // 相邻
+    expect(isTileFogged(state, 3)).toBe(false); // 相邻
+    expect(isTileFogged(state, 7)).toBe(true); // 较远
+  });
+
+  it('强制设雾在迷雾关闭时仍然生效', () => {
+    const state = fogState({
+      soldierAt: 0,
+      fogOverrides: { revealed: [], hidden: [], tiles: { 4: 'fog' } },
+    });
+    expect(isTileFogged(state, 4)).toBe(true);
+  });
+
+  it('强制开雾压过自然迷雾', () => {
+    const state = fogState({
+      fogMode: true,
+      soldierAt: 0,
+      fogOverrides: { revealed: [], hidden: [], tiles: { 7: 'open' } },
+    });
+    expect(isTileFogged(state, 7)).toBe(false);
+  });
+
+  it('revealed / hidden 的优先级与全局开关', () => {
+    const revealed = fogState({
+      fogMode: true,
+      soldierAt: 0,
+      fogOverrides: { revealed: [7], hidden: [] },
+    });
+    expect(isTileFogged(revealed, 7)).toBe(false);
+
+    const hidden = fogState({
+      fogMode: true,
+      soldierAt: 0,
+      fogOverrides: { revealed: [], hidden: [1] },
+    });
+    expect(isTileFogged(hidden, 1)).toBe(true);
+
+    const disabled = fogState({
+      soldierAt: 0,
+      fogOverrides: { revealed: [], hidden: [1] },
+    });
+    expect(isTileFogged(disabled, 1)).toBe(false);
+  });
+
+  it('逐地块强制状态压过 revealed / hidden', () => {
+    const fogOverRevealed = fogState({
+      fogMode: true,
+      soldierAt: 0,
+      fogOverrides: { revealed: [7], hidden: [], tiles: { 7: 'fog' } },
+    });
+    expect(isTileFogged(fogOverRevealed, 7)).toBe(true);
+
+    const openOverHidden = fogState({
+      fogMode: true,
+      soldierAt: 0,
+      fogOverrides: { revealed: [], hidden: [1], tiles: { 1: 'open' } },
+    });
+    expect(isTileFogged(openOverHidden, 1)).toBe(false);
+  });
+
+  it('无受控势力时自然迷雾关闭，逐地块强制仍生效', () => {
+    const state = fogState({
+      fogMode: true,
+      soldierAt: 0,
+      controlledSeat: null,
+      fogOverrides: { revealed: [], hidden: [], tiles: { 4: 'fog' } },
+    });
+    expect(isTileFogged(state, 7)).toBe(false);
+    expect(isTileFogged(state, 4)).toBe(true);
+  });
+
+  it('圆柱地图按列 wrap 判定相邻', () => {
+    const flat = fogState({ fogMode: true, soldierAt: 0 });
+    const wrapped = fogState({ fogMode: true, soldierAt: 0, cylindrical: true });
+    expect(isTileFogged(flat, 2)).toBe(true);
+    expect(isTileFogged(wrapped, 2)).toBe(false);
+  });
+
+  it('gamestate 路径与文本占位符可读取', () => {
+    const state = fogState({ fogMode: true, soldierAt: 0 });
+    expect(resolveStatePath(state, 'gamestate.tiles.7.fog')).toBe(true);
+    expect(formatStateText(state, '{gamestate.tiles.7.fog}')).toBe('是');
+    expect(
+      matchCondition(
+        { op: 'state_assert', path: 'gamestate.tiles.7.fog', cmp: '=', value: true },
+        {},
+        new Set(),
+        state,
+      ),
+    ).toBe(true);
   });
 });
