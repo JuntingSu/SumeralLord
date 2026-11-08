@@ -1,11 +1,12 @@
 // 新触发器参数控件：按 catalog 参数类型渲染，吸附统一走 pick-rules。
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { CatalogParam } from '../../legacy/catalog';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import StatePaths from '../../legacy/statepaths';
 import * as ValueModel from '../../legacy/trigger-value-model';
 import { useEditorStore } from '../../store/editorStore';
 import { resolvePickKind, type PickKind } from '../pick-rules';
+import { valueComponentLabel } from '../value-label';
 import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
 
 const PHASES = [
@@ -165,9 +166,8 @@ function StatePathControl({
             : parsed?.args?.[arg]) ?? '';
         const pickKind = resolvePickKind({ role: 'pathArg', key: arg });
         return (
-          <>
+          <Fragment key={arg}>
           <input
-            key={arg}
             className="tws-input tws-arg"
             value={String(current)}
             placeholder={arg}
@@ -205,7 +205,7 @@ function StatePathControl({
               拾取
             </button>
           ) : null}
-          </>
+          </Fragment>
         );
       })}
     </span>
@@ -215,7 +215,6 @@ function StatePathControl({
 export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; param: CatalogParam }) {
   const map = useEditorStore((s) => s.map);
   const updateParam = useTriggerWorkspace((s) => s.updateParam);
-  const setNodeRef = useTriggerWorkspace((s) => s.setNodeRef);
   const openValueDialog = useTriggerWorkspace((s) => s.openValueDialog);
   const openTextDialog = useTriggerWorkspace((s) => s.openTextDialog);
   const openOrderDialog = useTriggerWorkspace((s) => s.openOrderDialog);
@@ -226,6 +225,10 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
   const { options: sentinels, isSentinel } = useSentinel(param, raw, set);
   const refKind = triggerRuntime.paramsHelper.refKindOf(node, param);
   const currentRef = node.refs?.[param.key] as Record<string, unknown> | undefined;
+  const displayKind =
+    currentRef && ['condition', 'list', 'assert'].includes(String(currentRef.mode))
+      ? triggerRuntime.paramsHelper.refFilterType(refKind) || refKind
+      : refKind;
 
   const placement = param.type === 'placement' ? raw.split(':')[0] : undefined;
   const pickKind = resolvePickKind({
@@ -569,36 +572,29 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
       {currentRef ? (
         <button
           type="button"
-          className="tws-ref-chip"
-          title="值组件"
+          className="tws-value-chip"
+          data-value-mode={String(currentRef.mode)}
+          data-value-kind={displayKind || ''}
+          title="点击编辑值组件"
           onClick={() => openValueDialog(node.uid, param.key)}
         >
-          值
+          {valueComponentLabel(currentRef, displayKind)}
         </button>
-      ) : null}
-      <span className={isSentinel ? 'tws-disabled' : ''}>{input}</span>
-      {needsSentinelSelect ? (
-        <SentinelSelect
-          options={sentinels}
-          value={raw}
-          onChange={(v) => {
-            if (v) set(v);
-            else set('');
-          }}
-        />
-      ) : null}
-      {refKind ? (
-        <span className="tws-ref-actions">
-          <button type="button" className="tws-mini" title="值组件" onClick={() => openValueDialog(node.uid, param.key)}>
-            ƒ
-          </button>
-          {currentRef ? (
-            <button type="button" className="tws-mini" title="清除值组件" onClick={() => setNodeRef(node.uid, param.key, undefined)}>
-              ×
-            </button>
+      ) : (
+        <>
+          <span className={isSentinel ? 'tws-disabled' : ''}>{input}</span>
+          {needsSentinelSelect ? (
+            <SentinelSelect
+              options={sentinels}
+              value={raw}
+              onChange={(v) => {
+                if (v) set(v);
+                else set('');
+              }}
+            />
           ) : null}
-        </span>
-      ) : null}
+        </>
+      )}
     </span>
   );
 }

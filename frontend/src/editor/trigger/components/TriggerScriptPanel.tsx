@@ -1,6 +1,8 @@
 // 新触发器脚本编辑区：E 容器 + 目录驱动的组件卡片。
 import { useState } from 'react';
 import { CATALOG, FREE_VALUE_OPTIONS, defOf, type CatalogParam, type CatalogNode } from '../../legacy/catalog';
+import StatePaths from '../../legacy/statepaths';
+import { valueComponentLabel } from '../value-label';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import { useTriggerWorkspace } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
@@ -95,25 +97,58 @@ function PatchControl({ node, def }: { node: TriggerDraftNode; def: CatalogNode 
   );
 }
 
-function StateAssertControls({ node }: { node: TriggerDraftNode }) {
+function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
   const updateNode = useTriggerWorkspace((s) => s.updateNode);
-  const mode = String(node.params.value_mode || 'literal');
-  const valueParam: CatalogParam = { key: 'value', type: 'stateValue', label: '预期值' };
-  const refParam: CatalogParam = { key: 'value_ref', type: 'statePath', label: '预期值变量' };
+  const openSpecialValueDialog = useTriggerWorkspace((s) => s.openSpecialValueDialog);
+  const takeFreeValueSpecial = useTriggerWorkspace((s) => s.takeFreeValueSpecial);
+  const setHint = useTriggerWorkspace((s) => s.setHint);
+  const special = node.specialValues?.value as Record<string, unknown> | undefined;
+  const tpl = StatePaths.DEFS.find((d) => d.template === node.params.path);
+  const parsed = StatePaths.parse(node.params.path);
+  const kind = tpl?.kind || parsed?.def.kind || 'int';
   return (
-    <span className="tws-row">
-      <Select
-        value={mode}
-        onChange={(v) => updateNode(node.uid, (n) => { n.params.value_mode = v; })}
-        options={[
-          ['literal', '字面量'],
-          ['gamestate', 'gamestate'],
-        ]}
-      />
-      {mode === 'gamestate' ? (
-        <TriggerParamControl node={node} param={refParam} />
+    <span
+      className="tws-row"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/x-trigger-free-value')) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const raw = e.dataTransfer.getData('application/x-trigger-free-value');
+        if (!raw) return;
+        e.preventDefault();
+        if (!takeFreeValueSpecial(Number(raw), node.uid, 'value', kind)) {
+          setHint('该值组件不能作为此断言的预期值', true);
+        }
+      }}
+    >
+      {special ? (
+        <button
+          type="button"
+          className="tws-value-chip"
+          data-value-mode={String(special.mode)}
+          data-value-kind={kind}
+          title="点击编辑预期值组件"
+          onClick={() => openSpecialValueDialog(node.uid, 'value', kind)}
+        >
+          {valueComponentLabel(special, kind)}
+        </button>
       ) : (
-        <TriggerParamControl node={node} param={valueParam} />
+        <>
+          <input
+            className="tws-input"
+            value={String(node.params.value ?? '')}
+            data-param-key="value"
+            data-param-type="stateValue"
+            onChange={(e) => updateNode(node.uid, (n) => { n.params.value = e.target.value; n.params.value_mode = 'literal'; delete n.specialValues?.value; })}
+          />
+          <button
+            type="button"
+            className="tws-pick"
+            onClick={() => openSpecialValueDialog(node.uid, 'value', kind)}
+          >
+            值组件
+          </button>
+        </>
       )}
     </span>
   );
@@ -144,37 +179,6 @@ function VarValueControls({ node, op }: { node: TriggerDraftNode; op: 'declare' 
       ) : (
         <TriggerParamControl node={node} param={valueParam} />
       )}
-    </span>
-  );
-}
-
-function ChoiceOptions({ node }: { node: TriggerDraftNode }) {
-  const setChoiceOptions = useTriggerWorkspace((s) => s.setChoiceOptions);
-  const options = node.choiceOptions || [''];
-  return (
-    <span className="tws-choice">
-      {options.map((opt, index) => (
-        <span key={index} className="tws-row">
-          <input
-            className="tws-input"
-            value={opt}
-            placeholder={`选项 ${index + 1}`}
-            onChange={(e) => {
-              const next = [...options];
-              next[index] = e.target.value;
-              setChoiceOptions(node.uid, next);
-            }}
-          />
-          {index > 0 ? (
-            <button type="button" className="tws-mini" onClick={() => setChoiceOptions(node.uid, options.filter((_, i) => i !== index))}>
-              ×
-            </button>
-          ) : null}
-        </span>
-      ))}
-      <button type="button" className="tws-mini" onClick={() => setChoiceOptions(node.uid, [...options, ''])}>
-        ＋ 选项
-      </button>
     </span>
   );
 }
@@ -234,7 +238,7 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
                 </span>
               );
             }
-            if (part === 'value_mode') return <StateAssertControls key={i} node={node} />;
+            if (part === 'value_mode') return <AssertExpectedValue key={i} node={node} />;
             if (part === 'value' || part === 'value_ref') return null;
           }
           if (node.op === 'declare' || node.op === 'change') {
@@ -251,7 +255,6 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
           ×
         </button>
       </div>
-      {node.op === 'show_choice_text' ? <ChoiceOptions node={node} /> : null}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import StatePaths from '../../legacy/statepaths';
 import { FREE_VALUE_OPTIONS } from '../../legacy/catalog';
 import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
+import { resolvePickKind } from '../pick-rules';
 
 export function FreeValueDialog({ index }: { index: number }) {
   const comp = useTriggerWorkspace((s) => s.freeValues[index]) as Record<string, unknown> | undefined;
@@ -87,12 +88,38 @@ export function FreeValueDialog({ index }: { index: number }) {
                   ))}
                 </select>
               </label>
-              {(def?.params || []).map((p) => (
-                <label className="tws-field" key={p}>
-                  <span>{p}</span>
-                  <input className="tws-input" value={args[p] ?? '0'} onChange={(e) => setArgs((a) => ({ ...a, [p]: e.target.value }))} />
-                </label>
-              ))}
+              {(def?.params || []).map((p) => {
+                const pickKind = resolvePickKind({ role: 'pathArg', key: p });
+                return (
+                  <label className="tws-field" key={p}>
+                    <span>{p}</span>
+                    <div className="tws-row">
+                      <input
+                        className="tws-input"
+                        value={args[p] ?? '0'}
+                        data-param-key={`freeArg.${p}`}
+                        data-pick-kind={pickKind}
+                        onChange={(e) => setArgs((a) => ({ ...a, [p]: e.target.value }))}
+                      />
+                      {pickKind !== 'none' ? (
+                        <button
+                          type="button"
+                          className="tws-pick"
+                          data-pick-kind={pickKind}
+                          onClick={() =>
+                            useTriggerWorkspace.getState().armPick(pickKind, p, (v) => {
+                              setArgs((a) => ({ ...a, [p]: String(v) }));
+                              useTriggerWorkspace.getState().cancelPick();
+                            })
+                          }
+                        >
+                          拾取
+                        </button>
+                      ) : null}
+                    </div>
+                  </label>
+                );
+              })}
             </>
           )}
           {mode === 'variable' && (

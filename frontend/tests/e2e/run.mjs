@@ -94,7 +94,7 @@ async function main() {
     await page.locator('#btn-trg-folder').click();
     const folder = page.locator('.tws-folder').last();
     const folderId = await folder.getAttribute('data-folder-id');
-    await page.locator('.tws-trigger[data-trigger-id="trigger_01"]').dragTo(folder);
+    await page.locator('.tws-trigger[data-trigger-id="trigger_01"] .tws-trigger-main').dragTo(folder);
     await page.waitForTimeout(300);
     assert.equal(
       await page.locator(`.tws-folder-children[data-folder-id="${folderId}"] .tws-trigger[data-trigger-id="trigger_01"]`).count(),
@@ -119,6 +119,14 @@ async function main() {
       }
     }
     assert.equal(await page.locator('.tws-comp').count(), 29);
+    const groupBox = await page
+      .locator('.tws-comp[data-op="and"] .tws-children')
+      .first()
+      .evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { marginLeft: cs.marginLeft, paddingLeft: cs.paddingLeft };
+      });
+    assert.deepEqual(groupBox, { marginLeft: '72px', paddingLeft: '12px' });
     await page.locator('#btn-trg-cancel').click();
     await page.locator('#btn-trg-create').click();
     const valueId = await page.locator('.tws-trigger').last().getAttribute('data-trigger-id');
@@ -138,9 +146,52 @@ async function main() {
     await page.locator('.tws-free-chip .tws-mini').click();
     assert.equal(await page.locator('.tws-free-chip').count(), 0);
 
-    // 4. 值组件弹窗
-    await page.locator('.tws-param[data-param-type="force"] .tws-mini', { hasText: 'ƒ' }).first().click();
-    assert.equal(await page.locator('.tws-dialog').isVisible(), true);
+    // 4. 游离值拖入参数后覆盖输入框，并外显参数种类
+    await page.selectOption('#trg-kind', 'value');
+    await page.locator('#btn-trg-add').click();
+    await page.locator('.tws-dialog .tws-field select').nth(1).selectOption('gamestate.turn');
+    await page.locator('.tws-dialog .tws-primary', { hasText: '确定' }).click();
+    await page.locator('.tws-free-chip').dragTo(page.locator('.tws-param[data-param-key="strength"]'));
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('.tws-free-chip').count(), 0);
+    assert.equal(
+      await page.locator('.tws-param[data-param-key="strength"] .tws-value-chip').textContent(),
+      '当前值·整数',
+    );
+    assert.equal(await page.locator('.tws-param[data-param-key="strength"] input').count(), 0);
+
+    // 5. 断言预期值：无来源下拉，值组件可从游离值拖入
+    await page.selectOption('#trg-kind', 'condition');
+    await page.selectOption('#trg-op', 'state_assert');
+    await page.locator('#btn-trg-add').click();
+    const assertCard = page.locator('.tws-comp[data-op="state_assert"]');
+    await assertCard.locator('.tws-path select').selectOption('gamestate.turn');
+    assert.equal(await assertCard.locator('input[data-param-key="value"]').count(), 1);
+    assert.equal(await assertCard.locator('button', { hasText: '值组件' }).count(), 1);
+    assert.equal(await assertCard.locator('select').count(), 2);
+    await page.selectOption('#trg-kind', 'value');
+    await page.locator('#btn-trg-add').click();
+    await page.locator('.tws-dialog .tws-field select').nth(1).selectOption('gamestate.turn');
+    await page.locator('.tws-dialog .tws-primary', { hasText: '确定' }).click();
+    const assertValueRow = assertCard.locator('.tws-row').filter({ has: page.locator('input[data-param-key="value"]') });
+    await page.locator('.tws-free-chip').dragTo(assertValueRow);
+    await page.waitForTimeout(200);
+    assert.equal(await assertCard.locator('input[data-param-key="value"]').count(), 0);
+    assert.equal(await assertCard.locator('.tws-value-chip').textContent(), '当前值·整数');
+
+    // 6. 选项文本只在文本编辑器内纵向显示
+    await page.selectOption('#trg-kind', 'effect');
+    await page.selectOption('#trg-op', 'show_choice_text');
+    await page.locator('#btn-trg-add').click();
+    const choiceCard = page.locator('.tws-comp[data-op="show_choice_text"]');
+    assert.equal(await choiceCard.locator('.tws-choice-editor').count(), 0);
+    await choiceCard.locator('button[data-param-key="text"]').click();
+    const choiceEditor = page.locator('.tws-dialog .tws-choice-editor');
+    assert.equal(await choiceEditor.isVisible(), true);
+    assert.equal(
+      await choiceEditor.evaluate((el) => getComputedStyle(el).flexDirection),
+      'column',
+    );
     await page.locator('.tws-dialog .tws-mini', { hasText: '×' }).click();
 
     assert.deepEqual(errors, [], `页面错误: ${errors.join(' | ')}`);

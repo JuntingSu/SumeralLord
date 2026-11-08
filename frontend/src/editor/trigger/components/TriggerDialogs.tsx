@@ -47,14 +47,20 @@ function valueEditorData() {
   };
 }
 
-function ValueEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
+function ValueEditorDialog({ uid, keyName, special = false, specialKind }: { uid: number; keyName: string; special?: boolean; specialKind?: string }) {
   const node = getDraftNode(uid);
   const closeDialog = useTriggerWorkspace((s) => s.closeDialog);
   const setNodeRef = useTriggerWorkspace((s) => s.setNodeRef);
+  const setSpecialValue = useTriggerWorkspace((s) => s.setSpecialValue);
   const setHint = useTriggerWorkspace((s) => s.setHint);
   const actualParam = useMemo(
-    () => (node ? defOf(node.kind, node.op)?.params?.find((p) => p.key === keyName) || null : null),
-    [node, keyName],
+    () =>
+      special
+        ? { key: keyName, type: 'stateValue', label: '预期值' }
+        : node
+          ? defOf(node.kind, node.op)?.params?.find((p) => p.key === keyName) || null
+          : null,
+    [node, keyName, special],
   );
   const [mode, setMode] = useState<string>('state');
   const [path, setPath] = useState('');
@@ -67,9 +73,9 @@ function ValueEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
 
   useEffect(() => {
     if (!node || !actualParam) return;
-    const kind = triggerRuntime.paramsHelper.refKindOf(node, actualParam);
+    const kind = special ? specialKind : triggerRuntime.paramsHelper.refKindOf(node, actualParam);
     if (!kind) return;
-    const comp = (node.refs?.[keyName] || null) as Record<string, unknown> | null;
+    const comp = ((special ? node.specialValues?.[keyName] : node.refs?.[keyName]) || null) as Record<string, unknown> | null;
     if (comp) {
       setMode(String(comp.mode || 'state'));
       setPath(String(comp.path || ''));
@@ -79,10 +85,10 @@ function ValueEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
       setListText(Array.isArray(comp.items) ? comp.items.map(String).join(', ') : '0');
       setAssertTemplate(String(comp.path || ''));
     }
-  }, [node, keyName, actualParam]);
+  }, [node, keyName, actualParam, special, specialKind]);
 
   if (!node || !actualParam) return null;
-  const kind = triggerRuntime.paramsHelper.refKindOf(node, actualParam);
+  const kind = special ? specialKind : triggerRuntime.paramsHelper.refKindOf(node, actualParam);
   if (!kind) return null;
   const data = valueEditorData();
   const filter = triggerRuntime.paramsHelper.refFilterType(kind);
@@ -131,7 +137,8 @@ function ValueEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
       setHint('该值组件与该参数类型不兼容', true);
       return;
     }
-    setNodeRef(uid, keyName, comp || undefined);
+    if (special) setSpecialValue(uid, keyName, comp || undefined);
+    else setNodeRef(uid, keyName, comp || undefined);
     closeDialog();
   };
 
@@ -149,7 +156,7 @@ function ValueEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
             <span>来源</span>
             <select className="tws-input" value={mode} onChange={(e) => setMode(e.target.value)}>
               {VALUE_MODES.map(([v, l]) => (
-                <option key={v} value={v} disabled={!ValueModel.availableTypes(kind, { depth: 0, allowAny: actualParam.any, allowList: true }, data).includes(v)}>
+                <option key={v} value={v} disabled={special ? !['state', 'before', 'variable'].includes(v) : !ValueModel.availableTypes(kind, { depth: 0, allowAny: actualParam.any, allowList: true }, data).includes(v)}>
                   {l}
                 </option>
               ))}
@@ -166,12 +173,38 @@ function ValueEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
                   ))}
                 </select>
               </label>
-              {(currentDef?.params || []).map((p) => (
-                <label className="tws-field" key={p}>
-                  <span>{p}</span>
-                  <input className="tws-input" value={args[p] ?? ''} onChange={(e) => setArgs((a) => ({ ...a, [p]: e.target.value }))} />
-                </label>
-              ))}
+              {(currentDef?.params || []).map((p) => {
+                const pickKind = resolvePickKind({ role: 'pathArg', key: p });
+                return (
+                  <label className="tws-field" key={p}>
+                    <span>{p}</span>
+                    <div className="tws-row">
+                      <input
+                        className="tws-input"
+                        value={args[p] ?? ''}
+                        data-param-key={`valueArg.${p}`}
+                        data-pick-kind={pickKind}
+                        onChange={(e) => setArgs((a) => ({ ...a, [p]: e.target.value }))}
+                      />
+                      {pickKind !== 'none' ? (
+                        <button
+                          type="button"
+                          className="tws-pick"
+                          data-pick-kind={pickKind}
+                          onClick={() =>
+                            useTriggerWorkspace.getState().armPick(pickKind, p, (v) => {
+                              setArgs((a) => ({ ...a, [p]: String(v) }));
+                              useTriggerWorkspace.getState().cancelPick();
+                            })
+                          }
+                        >
+                          拾取
+                        </button>
+                      ) : null}
+                    </div>
+                  </label>
+                );
+              })}
             </>
           )}
           {mode === 'variable' && (
@@ -220,7 +253,7 @@ function ValueEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
           {mode === 'any' && <p className="tws-hint">任意（无约束）</p>}
         </div>
         <div className="tws-dialog-foot">
-          <button type="button" className="tws-mini" onClick={() => { setNodeRef(uid, keyName, undefined); closeDialog(); }}>
+          <button type="button" className="tws-mini" onClick={() => { if (special) setSpecialValue(uid, keyName, undefined); else setNodeRef(uid, keyName, undefined); closeDialog(); }}>
             清除
           </button>
           <button type="button" className="tws-primary" onClick={save}>确定</button>
@@ -333,7 +366,7 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
             })}
           </div>
           {isChoice && (
-            <div className="tws-field">
+            <div className="tws-field tws-choice-editor">
               <span>选项</span>
               {options.map((o, i) => (
                 <div key={i} className="tws-row">
@@ -438,7 +471,7 @@ function PickTextDialog({ title, items }: { title: string; items: Array<{ id: st
 export function TriggerDialogs() {
   const dialog = useTriggerWorkspace((s) => s.dialog);
   if (!dialog) return null;
-  if (dialog.type === 'value') return <ValueEditorDialog uid={dialog.uid} keyName={dialog.key} />;
+  if (dialog.type === 'value') return <ValueEditorDialog uid={dialog.uid} keyName={dialog.key} special={dialog.special} specialKind={dialog.specialKind} />;
   if (dialog.type === 'text') return <TextEditorDialog uid={dialog.uid} keyName={dialog.key} />;
   if (dialog.type === 'order') return <OrderEditorDialog uid={dialog.uid} keyName={dialog.key} />;
   if (dialog.type === 'pickText') return <PickTextDialog title={dialog.title} items={dialog.items} />;

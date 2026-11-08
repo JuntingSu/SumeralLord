@@ -36,7 +36,7 @@ export interface PickState {
 }
 
 export type DialogState =
-  | { type: 'value'; uid: number; key: string }
+  | { type: 'value'; uid: number; key: string; special?: boolean; specialKind?: string }
   | { type: 'text'; uid: number; key: string }
   | { type: 'order'; uid: number; key: string }
   | { type: 'pickText'; title: string; items: Array<{ id: string; label: string }>; onPick: (id: string) => void }
@@ -173,6 +173,9 @@ export interface WorkspaceState {
   setNodeRef: (uid: number, key: string, comp: Record<string, unknown> | undefined) => void;
   setChoiceOptions: (uid: number, options: string[]) => void;
   openValueDialog: (uid: number, key: string) => void;
+  openSpecialValueDialog: (uid: number, key: string, kind: string) => void;
+  setSpecialValue: (uid: number, key: string, comp: Record<string, unknown> | undefined) => void;
+  takeFreeValueSpecial: (index: number, uid: number, key: string, kind: string) => boolean;
   openFreeValueDialog: (index: number) => void;
   addFreeValue: (mode: string) => void;
   updateFreeValue: (index: number, comp: Record<string, unknown>) => void;
@@ -693,6 +696,46 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   openValueDialog: (uid, key) => set({ dialog: { type: 'value', uid, key } }),
+  openSpecialValueDialog: (uid, key, kind) => set({ dialog: { type: 'value', uid, key, special: true, specialKind: kind } }),
+  setSpecialValue: (uid, key, comp) => {
+    const node = findNodeByUid(uid);
+    if (!node) return;
+    node.specialValues = node.specialValues || {};
+    if (comp) {
+      node.specialValues[key] = comp;
+      node.params.value_mode = 'gamestate';
+    } else {
+      delete node.specialValues[key];
+      node.params.value_mode = 'literal';
+      delete node.params[`${key}_ref`];
+    }
+    const s = get();
+    set({ version: s.version + 1 });
+  },
+  takeFreeValueSpecial: (index, uid, key, kind) => {
+    const s = get();
+    const comp = s.freeValues[index];
+    if (!comp) return false;
+    const node = findNodeByUid(uid);
+    if (!node) return false;
+    const map = currentMap();
+    const ctx = mapStateCtx(map as never, model.collectTextIds, model.collectVarIds);
+    const data = {
+      statePathDefs: () => StatePaths.DEFS,
+      stateKindOk: (stateKind: string, targetKind: string) => paramsHelper.refStateKindOk(stateKind, targetKind),
+      filterType: (k: string) => paramsHelper.refFilterType(k),
+      isListKind: (k: string) => paramsHelper.isListRefKind(k),
+      vars: () => [...model.collectVarIds()],
+      defaultArg: (k: string) => defaultPathArg(k, ctx as never),
+    };
+    if (!ValueModel.canUse(comp, kind, { depth: 0, allowAny: false, allowList: false, allowed: null }, data)) return false;
+    node.specialValues = node.specialValues || {};
+    node.specialValues[key] = JSON.parse(JSON.stringify(comp));
+    node.params.value_mode = 'gamestate';
+    s.freeValues.splice(index, 1);
+    set({ freeValues: [...s.freeValues], version: s.version + 1 });
+    return true;
+  },
   openFreeValueDialog: (index) => set({ dialog: { type: 'freeValue', index } }),
   addFreeValue: (mode) => {
     const s = get();
