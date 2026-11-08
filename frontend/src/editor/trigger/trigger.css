@@ -228,7 +228,7 @@
   flex-direction: column;
   gap: 4px;
   min-height: 30px;
-  margin-left: 72px;
+  margin-left: 18px;
   padding: 4px 4px 4px 12px;
   border: 1px dashed #465063;
   border-left: 2px solid #4a5568;
@@ -425,3 +425,30 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
 
 .new-map-editor .tws-value-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; color: #ffe08a; background: #2a2f3a; border: 1px solid #8a6d2f; border-radius: 4px; cursor: pointer; font-size: 11px; }
 .new-map-editor .tws-value-chip:hover { border-color: #ffe08a; }
+
+/* 下拉栏按当前选项文字取宽，2~6 字符（--pw 由 TriggerWorkspaceHost 写入）。 */
+.new-map-editor select.tws-input {
+  flex: 0 0 auto;
+  width: calc(var(--pw, 2) * 1em + 30px);
+  max-width: calc(6em + 30px);
+  text-overflow: ellipsis;
+}
+.new-map-editor select.tws-sentinel {
+  flex: 0 0 auto;
+  width: calc(var(--pw, 2) * 1em + 22px);
+  max-width: calc(6em + 22px);
+}
+
+.new-map-editor .tws-assert-preview {
+  padding: 4px 6px;
+  color: #ffe08a;
+  background: #161a22;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+}
+.new-map-editor .tws-assert-statement {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 6px;
+}

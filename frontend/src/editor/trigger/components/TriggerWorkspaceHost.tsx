@@ -17,6 +17,27 @@ export function TriggerWorkspaceHost() {
   const removeNode = useTriggerWorkspace((s) => s.removeNode);
   const moveTriggerToFolder = useTriggerWorkspace((s) => s.moveTriggerToFolder);
   const folders = useTriggerWorkspace((s) => s.folders);
+  const version = useTriggerWorkspace((s) => s.version);
+
+  useEffect(() => {
+    const root = document.querySelector('.new-map-editor');
+    if (!root) return;
+    const fit = (): void => {
+      root.querySelectorAll<HTMLSelectElement>('select.tws-input, select.tws-sentinel').forEach((sel) => {
+        const text = sel.selectedOptions[0]?.textContent || sel.value || '';
+        sel.style.setProperty('--pw', String(Math.min(6, Math.max(2, text.length))));
+      });
+    };
+    const onChange = (): void => fit();
+    fit();
+    root.addEventListener('change', onChange, true);
+    const observer = new MutationObserver(() => requestAnimationFrame(fit));
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      root.removeEventListener('change', onChange, true);
+      observer.disconnect();
+    };
+  }, [version]);
 
   useEffect(() => {
     if (map) initForMap();

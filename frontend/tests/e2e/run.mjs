@@ -126,7 +126,7 @@ async function main() {
         const cs = getComputedStyle(el);
         return { marginLeft: cs.marginLeft, paddingLeft: cs.paddingLeft };
       });
-    assert.deepEqual(groupBox, { marginLeft: '72px', paddingLeft: '12px' });
+    assert.deepEqual(groupBox, { marginLeft: '18px', paddingLeft: '12px' });
     await page.locator('#btn-trg-cancel').click();
     await page.locator('#btn-trg-create').click();
     const valueId = await page.locator('.tws-trigger').last().getAttribute('data-trigger-id');
@@ -134,6 +134,15 @@ async function main() {
     await page.selectOption('#trg-kind', 'effect');
     await page.selectOption('#trg-op', 'spawn_soldier');
     await page.locator('#btn-trg-add').click();
+    const compact = await page
+      .locator('.tws-comp[data-op="spawn_soldier"] .tws-param[data-param-key="movement"] select')
+      .first()
+      .evaluate((el) => ({
+        pw: Number(getComputedStyle(el).getPropertyValue('--pw')),
+        width: el.getBoundingClientRect().width,
+      }));
+    assert.ok(compact.pw >= 2 && compact.pw <= 6, `下拉栏宽度应为 2..6 字符: ${compact.pw}`);
+    assert.ok(compact.width <= 6 * 12 + 31, `下拉栏宽度上限: ${compact.width}`);
 
     // 3d. 顶部“值”类别与游离值
     assert.deepEqual(await page.locator('#trg-kind option').allTextContents(), ['条件', '效果', '值']);
@@ -166,19 +175,52 @@ async function main() {
     await page.locator('#btn-trg-add').click();
     const assertCard = page.locator('.tws-comp[data-op="state_assert"]');
     await assertCard.locator('.tws-path select').selectOption('gamestate.tiles.{tile}.soldier.strength');
-    assert.equal(await assertCard.locator('input[data-param-key="value"]').count(), 1);
-    assert.equal(await assertCard.locator('button', { hasText: '值组件' }).count(), 1);
+    assert.equal(await assertCard.locator('[data-param-key="value"] input').count(), 1);
+    assert.equal(await assertCard.locator('button', { hasText: '值组件' }).count(), 0);
     assert.equal(await assertCard.locator('button[data-pick-kind="board.strength"]').count(), 1);
     assert.equal(await assertCard.locator('select').count(), 2);
     await page.selectOption('#trg-kind', 'value');
     await page.locator('#btn-trg-add').click();
     await page.locator('.tws-dialog .tws-field select').nth(1).selectOption('gamestate.turn');
     await page.locator('.tws-dialog .tws-primary', { hasText: '确定' }).click();
-    const assertValueRow = assertCard.locator('.tws-row').filter({ has: page.locator('input[data-param-key="value"]') });
+    const assertValueRow = assertCard.locator('.tws-row').filter({ has: page.locator('[data-param-key="value"]') });
     await page.locator('.tws-free-chip').dragTo(assertValueRow);
     await page.waitForTimeout(200);
-    assert.equal(await assertCard.locator('input[data-param-key="value"]').count(), 0);
+    assert.equal(await assertCard.locator('[data-param-key="value"]').count(), 0);
     assert.equal(await assertCard.locator('.tws-value-chip').textContent(), '当前值·整数');
+
+    // 5b. 条件列表值编辑：完整断言语句、参数填写、地形名称映射
+    await page.selectOption('#trg-kind', 'value');
+    await page.locator('#btn-trg-add').click();
+    const freeDialog = page.locator('.tws-dialog');
+    await freeDialog.locator('.tws-field select').first().selectOption('assert');
+    const assertEditor = freeDialog.locator('.tws-assert-editor');
+    await assertEditor.locator('[data-assert-path]').selectOption('gamestate.tiles.{tile}.terrain');
+    assert.equal((await assertEditor.locator('.tws-assert-preview').textContent()).trim(), '断言：地块地形：任意=平原');
+    assert.equal(await assertEditor.locator('[data-assert-value] select option:checked').textContent(), '平原');
+    await assertEditor.locator('[data-assert-filter-mode]').selectOption('literal');
+    await assertEditor.locator('[data-param-key="assert.tile"]').fill('2');
+    assert.equal((await assertEditor.locator('.tws-assert-preview').textContent()).trim(), '断言：地块地形：2=平原');
+    await assertEditor.locator('[data-assert-value] select').selectOption('1');
+    assert.equal((await assertEditor.locator('.tws-assert-preview').textContent()).trim(), '断言：地块地形：2=据点');
+    await assertEditor.locator('[data-assert-filter-mode]').selectOption('list');
+    assert.equal((await assertEditor.locator('.tws-assert-preview').textContent()).trim(), '断言：地块地形：任意=据点');
+    await freeDialog.locator('.tws-primary', { hasText: '确定' }).click();
+    assert.equal(await page.locator('.tws-free-chip').count(), 1);
+    await page.locator('.tws-free-chip').dragTo(page.locator('.tws-param[data-param-key="tile"]').first());
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('.tws-free-chip').count(), 0);
+    assert.equal(
+      await page.locator('.tws-param[data-param-key="tile"] .tws-value-chip').first().textContent(),
+      '条件列表·地块',
+    );
+    await page.locator('.tws-param[data-param-key="tile"] .tws-value-chip').first().click();
+    await page.locator('.tws-dialog .tws-assert-editor').waitFor({ state: 'visible' });
+    assert.equal(
+      (await page.locator('.tws-dialog .tws-assert-preview').textContent()).trim(),
+      '断言：地块地形：任意=据点',
+    );
+    await page.locator('.tws-dialog .tws-mini', { hasText: '×' }).click();
 
     // 6. 选项文本只在文本编辑器内纵向显示
     await page.selectOption('#trg-kind', 'effect');

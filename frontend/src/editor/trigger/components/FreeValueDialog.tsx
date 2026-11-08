@@ -4,6 +4,7 @@ import StatePaths from '../../legacy/statepaths';
 import { FREE_VALUE_OPTIONS } from '../../legacy/catalog';
 import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
 import { resolvePickKind } from '../pick-rules';
+import { AssertStatementEditor } from './AssertStatementEditor';
 
 export function FreeValueDialog({ index }: { index: number }) {
   const comp = useTriggerWorkspace((s) => s.freeValues[index]) as Record<string, unknown> | undefined;
@@ -19,7 +20,9 @@ export function FreeValueDialog({ index }: { index: number }) {
   const [listText, setListText] = useState(
     Array.isArray(comp?.items) ? comp.items.map(String).join(', ') : '0',
   );
-  const [assertPath, setAssertPath] = useState(String(comp?.path || ''));
+  const [assertComp, setAssertComp] = useState<Record<string, unknown> | null>(
+    comp?.mode === 'assert' ? comp : null,
+  );
   const def = StatePaths.DEFS.find((d) => d.template === path);
   const vars = [...triggerRuntime.model.collectVarIds()];
   const conditions = useMemo(() => triggerRuntime.build.conditionCandidates('tile'), []);
@@ -44,18 +47,8 @@ export function FreeValueDialog({ index }: { index: number }) {
           .map((v) => Number(v)),
       };
     } else if (mode === 'assert') {
-      if (!assertPath) return;
-      const tpl = StatePaths.DEFS.find((d) => d.template === assertPath);
-      if (!tpl) return;
-      const nextArgs: Record<string, unknown> = {};
-      let picked = false;
-      for (const p of tpl.params) {
-        if (!picked) {
-          nextArgs[p] = { mode: 'any' };
-          picked = true;
-        } else nextArgs[p] = args[p] ?? '0';
-      }
-      next = { mode, path: tpl.template, cmp: '=', value: 0, args: nextArgs };
+      if (!assertComp) return;
+      next = assertComp;
     }
     updateFreeValue(index, next);
     closeDialog();
@@ -147,15 +140,7 @@ export function FreeValueDialog({ index }: { index: number }) {
             </label>
           )}
           {mode === 'assert' && (
-            <label className="tws-field">
-              <span>条件列表</span>
-              <select className="tws-input" value={assertPath} onChange={(e) => setAssertPath(e.target.value)}>
-                <option value="">选择模板</option>
-                {StatePaths.DEFS.filter((d) => d.params.length > 0).map((d) => (
-                  <option key={d.template} value={d.template}>{d.label}</option>
-                ))}
-              </select>
-            </label>
+            <AssertStatementEditor comp={assertComp} onChange={setAssertComp} />
           )}
           {mode === 'any' && <p className="tws-hint">任意（无约束）</p>}
         </div>

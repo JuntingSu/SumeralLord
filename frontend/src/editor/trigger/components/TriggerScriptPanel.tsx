@@ -7,6 +7,7 @@ import { resolvePickKind } from '../pick-rules';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import { useTriggerWorkspace } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
+import { StateValueControl } from './StateValueControl';
 
 function Select({
   value,
@@ -146,13 +147,14 @@ function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
         </button>
       ) : (
         <>
-          <input
-            className="tws-input"
-            value={String(node.params.value ?? '')}
-            data-param-key="value"
-            data-param-type="stateValue"
-            onChange={(e) => setLiteral(e.target.value)}
-          />
+          <span data-param-key="value" data-param-type="stateValue">
+            <StateValueControl
+              kind={kind}
+              value={node.params.value}
+              nullable={!!(tpl?.nullable || parsed?.def.nullable)}
+              onChange={(v) => setLiteral(String(v))}
+            />
+          </span>
           {expectedPickKind !== 'none' ? (
             <button
               type="button"
@@ -166,13 +168,6 @@ function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
               拾取
             </button>
           ) : null}
-          <button
-            type="button"
-            className="tws-pick"
-            onClick={() => openSpecialValueDialog(node.uid, 'value', kind)}
-          >
-            值组件
-          </button>
         </>
       )}
     </span>

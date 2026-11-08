@@ -7,6 +7,7 @@ import { useEditorStore } from '../../store/editorStore';
 import { defaultPathArg, mapStateCtx } from '../helpers';
 import { resolvePickKind } from '../pick-rules';
 import { FreeValueDialog } from './FreeValueDialog';
+import { AssertStatementEditor } from './AssertStatementEditor';
 import {
   getDraftNode,
   triggerRuntime,
@@ -68,8 +69,7 @@ function ValueEditorDialog({ uid, keyName, special = false, specialKind }: { uid
   const [varId, setVarId] = useState('');
   const [cid, setCid] = useState('');
   const [listText, setListText] = useState('0');
-  const [assertTemplate, setAssertTemplate] = useState('');
-  const [assertKey, setAssertKey] = useState('');
+  const [assertComp, setAssertComp] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     if (!node || !actualParam) return;
@@ -83,7 +83,7 @@ function ValueEditorDialog({ uid, keyName, special = false, specialKind }: { uid
       setVarId(String(comp.varId || ''));
       setCid(String(comp.cid || ''));
       setListText(Array.isArray(comp.items) ? comp.items.map(String).join(', ') : '0');
-      setAssertTemplate(String(comp.path || ''));
+      setAssertComp(comp.mode === 'assert' ? comp : null);
     }
   }, [node, keyName, actualParam, special, specialKind]);
 
@@ -99,12 +99,6 @@ function ValueEditorDialog({ uid, keyName, special = false, specialKind }: { uid
   const currentDef = StatePaths.DEFS.find((d) => d.template === path);
   const variables = [...triggerRuntime.model.collectVarIds()];
   const conditions = triggerRuntime.build.conditionCandidates(filter || '');
-  const assertDef = StatePaths.DEFS.find((d) => d.template === assertTemplate);
-  const assertFilterKey =
-    assertKey ||
-    assertDef?.params.find((p) => triggerRuntime.paramsHelper.refFilterType(p) === filter) ||
-    assertDef?.params[0] ||
-    '';
 
   const save = (): void => {
     let comp: Record<string, unknown> | null = null;
@@ -124,12 +118,8 @@ function ValueEditorDialog({ uid, keyName, special = false, specialKind }: { uid
         .map((v) => (filter === 'tile' || filter === 'seat' || filter === 'int' ? Number(v) : v));
       comp = { mode: 'list', items };
     } else if (mode === 'assert') {
-      if (!assertTemplate) return setHint('请选择条件列表', true);
-      const tpl = StatePaths.DEFS.find((d) => d.template === assertTemplate);
-      if (!tpl) return;
-      const nextArgs: Record<string, unknown> = {};
-      for (const p of tpl.params) nextArgs[p] = p === assertFilterKey ? { mode: 'any' } : args[p] ?? '0';
-      comp = { mode: 'assert', path: tpl.template, cmp: '=', value: 0, args: nextArgs };
+      if (!assertComp) return setHint('请配置条件列表值', true);
+      comp = assertComp;
     } else if (mode === 'any') {
       comp = { mode: 'any' };
     }
@@ -232,23 +222,7 @@ function ValueEditorDialog({ uid, keyName, special = false, specialKind }: { uid
             </label>
           )}
           {mode === 'assert' && (
-            <>
-              <label className="tws-field">
-                <span>条件列表</span>
-                <select className="tws-input" value={assertTemplate} onChange={(e) => { setAssertTemplate(e.target.value); setAssertKey(''); }}>
-                  <option value="">选择模板</option>
-                  {StatePaths.DEFS.filter((d) => d.params.length > 0).map((d) => (
-                    <option key={d.template} value={d.template}>{d.label}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="tws-field">
-                <span>筛选参数</span>
-                <select className="tws-input" value={assertFilterKey} onChange={(e) => setAssertKey(e.target.value)}>
-                  {(assertDef?.params || []).map((p) => <option key={p} value={p}>{p}</option>)}
-                </select>
-              </label>
-            </>
+            <AssertStatementEditor comp={assertComp} element={filter || null} onChange={setAssertComp} />
           )}
           {mode === 'any' && <p className="tws-hint">任意（无约束）</p>}
         </div>
