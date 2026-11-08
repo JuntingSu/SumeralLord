@@ -229,3 +229,11 @@ export const FREE_VALUE_OPTIONS = [
 for (const kind of ['condition', 'effect']) {
   for (const def of CATALOG[kind]) def.kind = kind;
 }
+
+export function defOf(kind, op) {
+  return (CATALOG[kind] || []).find((d) => d.op === op) || null;
+}
+
+export function defOfOp(op) {
+  return defOf('condition', op) || defOf('effect', op);
+}

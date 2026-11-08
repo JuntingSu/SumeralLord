@@ -34,3 +34,6 @@ export function P(
   label: string,
   opts?: Partial<CatalogParam>,
 ): CatalogParam;
+
+export function defOf(kind: 'condition' | 'effect', op: string): CatalogNode | null;
+export function defOfOp(op: string): CatalogNode | null;
