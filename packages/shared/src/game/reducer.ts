@@ -43,9 +43,11 @@ import { resolveForceRef, resolveSpawnForceRef } from './trigger/resolve.js';
 import { resolveStatePath } from './trigger/state.js';
 import {
   EFFECT_PARAM_SPECS,
-  filterTypeOfKind,
   isListParamKind,
 } from './trigger/params.js';
+import type { TriggerEffectParamSpec } from './trigger/params.js';
+import { evaluateValueRef } from './trigger/value-eval.js';
+import type { EvalScalar, ValueEvalEnv } from './trigger/value-eval.js';
 
 // ---------- 内部上下文 ----------
 
@@ -733,42 +735,37 @@ function resolveEffectStateRef(
   return resolveStatePath(ctx.state, ref.gamestate);
 }
 
-/** 展开效果上的参数引用：state ref 取标量；condition ref 列表逐项执行或整表赋值 */
+/** 展开效果上的参数引用：标量替换；列表参数整表赋值或逐元素展开 */
 function expandEffectRefs(ctx: Ctx, effect: TriggerEffect): TriggerEffect[] {
   const refs = effect.refs;
   if (!refs || Object.keys(refs).length === 0) return [effect];
-  const listRefs: Array<{ key: string; ref: string }> = [];
+  const env: ValueEvalEnv = {
+    state: ctx.state,
+    resolveState: (path, at) => resolveEffectStateRef(ctx, { gamestate: path, at }),
+    resolveRef: (cid) => ctx.filterBindings[cid],
+  };
+  const listRefs: Array<{ key: string; values: EvalScalar[]; spec: TriggerEffectParamSpec }> = [];
   const base = cloneEffect(effect);
   for (const [key, ref] of Object.entries(refs)) {
-    if ('ref' in ref) {
-      listRefs.push({ key, ref: ref.ref });
-      continue;
-    }
-    const value = resolveEffectStateRef(ctx, ref);
-    if (value === undefined) return [];
     const spec = EFFECT_PARAM_SPECS[effect.op]?.[key];
     if (!spec) return [];
-    setEffectParam(base, key, value, !!spec.inPatch);
+    const value = evaluateValueRef(ref, spec.kind, env);
+    if (!value) return [];
+    if (value.kind === 'list') {
+      listRefs.push({ key, values: value.values, spec });
+    } else {
+      setEffectParam(base, key, value.value, !!spec.inPatch);
+    }
   }
-  if (listRefs.length === 0) return [base];
   if (listRefs.length > 1) return [];
-  const { key, ref } = listRefs[0];
-  const list = ctx.filterBindings[ref];
-  if (!list) return [];
-  const spec = EFFECT_PARAM_SPECS[effect.op]?.[key];
-  if (!spec) return [];
-  const expected = filterTypeOfKind(spec.kind);
-  if (expected && expected !== list.type) return [];
+  if (listRefs.length === 0) return [base];
+  const { key, values, spec } = listRefs[0];
   if (isListParamKind(spec.kind)) {
-    const values =
-      list.type === 'tile' || list.type === 'seat'
-        ? list.values.map((v) => Number(v))
-        : [...list.values];
     setEffectParam(base, key, values, !!spec.inPatch);
     return [base];
   }
   const out: TriggerEffect[] = [];
-  for (const value of list.values) {
+  for (const value of values) {
     const item = cloneEffect(base);
     setEffectParam(item, key, value, !!spec.inPatch);
     out.push(item);

@@ -143,7 +143,7 @@ const ScriptEditor = (() => {
       },
       {
         op: 'update_soldier', label: '修改兵',
-        text: '修改地块 {tile} 的兵（兵力 {strength} / 归属 {owner} / 移动 {movement}）',
+        text: '修改地块 {tile} 的兵 {patch_key} {patch_value}',
         params: [
           P('tile', 'tile', '地块'),
           P('strength', 'int', '兵力', { patch: true, unchanged: true, def: 'unchanged', min: 0 }),
@@ -163,7 +163,7 @@ const ScriptEditor = (() => {
       },
       {
         op: 'update_force', label: '修改势力',
-        text: '修改势力 {force}（名称 {name} / 旗帜 {flag} / 队伍 {team} / 加点 {points} / 难度 {computer}）',
+        text: '修改势力 {force} {patch_key} {patch_value}',
         params: [
           P('force', 'force', '势力'),
           P('name', 'text', '名称', { patch: true, unchanged: true, def: 'unchanged', maxLen: 64 }),
@@ -264,6 +264,16 @@ const ScriptEditor = (() => {
     ],
   };
 
+  /** 可创建为游离组件的值类型 */
+  const FREE_VALUE_OPTIONS = [
+    { mode: 'state', label: '当前值' },
+    { mode: 'before', label: '前态值' },
+    { mode: 'variable', label: '变量' },
+    { mode: 'condition', label: '引用值' },
+    { mode: 'list', label: '列表值' },
+    { mode: 'any', label: '任意' },
+  ];
+
   const state = {
     /** 当前编辑 { id, isNew, src? } */
     editing: null,
@@ -272,6 +282,8 @@ const ScriptEditor = (() => {
     cond: [],
     eff: [],
     free: [],
+    /** 游离值组件（仅编辑态，不写入触发器） */
+    freeValues: [],
     pick: null,
     pickZones: [],
     pop: null,
@@ -339,7 +351,7 @@ const ScriptEditor = (() => {
   }
   function defaultHint() {
     if (!state.editing) return '';
-    return `正在编辑「${state.editing.id}」：拖动 ⠿/标题调整或嵌套，右键删除组件。`;
+    return `正在编辑「${state.editing.id}」：拖动 ⠿/标题调整或嵌套，右键删除；值组件在类别选「值」后点 ＋ 创建，再拖入参数槽。`;
   }
   function setHint(message, isError = false) {
     const hint = $('trg-hint');
@@ -371,6 +383,11 @@ const ScriptEditor = (() => {
       const map = Editor.getState().map;
       const seats = (map?.player_list || []).map((p) => p.seat).sort((a, b) => a - b);
       node.params.order = seats.join(', ');
+    }
+    const patchParams = patchParamsOf(def);
+    if (patchParams.length) {
+      node.patchKey = patchParams[0].key;
+      node.params[node.patchKey] = patchDefaultValue(patchParams[0]);
     }
     return node;
   }
@@ -581,6 +598,20 @@ const ScriptEditor = (() => {
         ? (p.type === 'placement' ? (p.def ?? '') : (p.def ?? ''))
         : String(v);
     }
+    const patchParams = def.params.filter((p) => p.patch);
+    if (patchParams.length) {
+      const modified = patchParams.find((p) => String(node.params[p.key]) !== 'unchanged');
+      node.patchKey = (modified || patchParams[0]).key;
+    }
+    if (obj.op === 'state_assert') {
+      // 具体路径带动态段时，编辑器统一用模板 + args 表示，便于值组件槽位编辑
+      const parsedPath = StatePaths.parse(String(node.params.path || ''));
+      if (parsedPath && parsedPath.def.params.length > 0) {
+        node.params.path = parsedPath.def.template;
+        node.filterArgs = {};
+        for (const p of parsedPath.def.params) node.filterArgs[p] = parsedPath.args[p];
+      }
+    }
     if (obj.op === 'show_text' || obj.op === 'show_choice_text') {
       node.textIdOrigin = String(node.params.text_id ?? '');
     }
@@ -596,20 +627,8 @@ const ScriptEditor = (() => {
       node.filterArgs = {};
       for (const p of templateDef?.params || []) {
         const arg = obj.args[p];
-        if (!arg) continue;
-        if (typeof arg === 'object' && arg.any === true) {
-          node.filterArgs[p] = { mode: 'any' };
-        } else if (typeof arg === 'object' && typeof arg.ref === 'string') {
-          node.filterArgs[p] = { mode: 'condition', cid: arg.ref };
-        } else if (typeof arg === 'object' && typeof arg.gamestate === 'string') {
-          node.filterArgs[p] = {
-            mode: 'state',
-            path: arg.gamestate,
-            at: arg.at === 'before' ? 'before' : 'current',
-          };
-        } else {
-          node.filterArgs[p] = { mode: 'literal', value: String(arg) };
-        }
+        if (arg === undefined) continue;
+        node.filterArgs[p] = ValueEditor.argToComponent(arg);
       }
     }
     // 参数引用：条件列表引用 / gamestate 当前值或前态值
@@ -633,15 +652,27 @@ const ScriptEditor = (() => {
             continue;
           }
         }
-        if (typeof ref.ref === 'string') {
-          node.refs[key] = { mode: 'condition', cid: ref.ref };
-        } else if (typeof ref.gamestate === 'string') {
-          node.refs[key] = {
-            mode: ref.at === 'before' ? 'before' : 'state',
-            path: ref.gamestate,
-          };
+        if (typeof ref.ref === 'string' || typeof ref.gamestate === 'string' || Array.isArray(ref.list)) {
+          node.refs[key] = ValueEditor.refToComponent(ref);
         }
       }
+    }
+    if (node.patchKey && node.refs) {
+      const refPatchKey = Object.keys(node.refs).find((key) =>
+        def.params.some((p) => p.patch && p.key === key),
+      );
+      if (refPatchKey) node.patchKey = refPatchKey;
+    }
+    // 特殊字段（预期值 / 变量初始值 / 变量修改值）的 gamestate 路径
+    if (obj.op === 'state_assert' && typeof obj.value_ref === 'string') {
+      const comp = specialPathComponent(obj.value_ref);
+      if (comp) node.specialValues = { value: comp };
+    } else if (obj.op === 'declare' && typeof obj.init_ref === 'string') {
+      const comp = specialPathComponent(obj.init_ref);
+      if (comp) node.specialValues = { init: comp };
+    } else if (obj.op === 'change' && typeof obj.param_ref === 'string') {
+      const comp = specialPathComponent(obj.param_ref);
+      if (comp) node.specialValues = { param: comp };
     }
     return node;
   }
@@ -937,7 +968,15 @@ const ScriptEditor = (() => {
     }
     if (node.op === 'state_assert') {
       for (const [key, arg] of Object.entries(node.filterArgs || {})) {
-        if (arg.mode === 'any' || arg.mode === 'condition') return pathArgFilterType(key);
+        if (!ValueEditor.isComponent(arg)) continue;
+        if (
+          arg.mode === 'any' ||
+          arg.mode === 'condition' ||
+          arg.mode === 'ref' ||
+          ValueEditor.isList(arg)
+        ) {
+          return pathArgFilterType(key);
+        }
       }
       return null;
     }
@@ -957,37 +996,42 @@ const ScriptEditor = (() => {
     );
   }
 
-  /** 把编辑器里的参数引用校验并转成 DSL refs */
+  /** 把编辑器里的值组件校验并转成 DSL refs */
   function buildNodeRefs(node, def, ctx) {
     const out = {};
     let listRefs = 0;
     for (const [key, ref] of Object.entries(node.refs || {})) {
       const param = def.params.find((p) => p.key === key);
       const kind = refKindOf(node, param);
-      if (!param || !kind) throw new Error(`参数「${key}」不支持引用`);
-      if (ref.mode === 'condition') {
+      if (!param || !kind) throw new Error(`参数「${key}」不支持值组件`);
+      if (!ValueEditor.isComponent(ref)) throw new Error(`参数「${param.label}」的值组件非法`);
+      if (ValueEditor.isList(ref)) {
         listRefs += 1;
-        if (listRefs > 1) throw new Error('每个组件最多引用一个筛选列表');
+        if (listRefs > 1) throw new Error('每个组件最多引用一个列表值');
+        if (!refFilterType(kind)) throw new Error(`参数「${param.label}」不能接收列表值`);
+      } else if (isListRefKind(kind)) {
+        throw new Error(`参数「${param.label}」需要列表值`);
+      }
+      const mode = ref.mode === 'ref' ? 'condition' : ref.mode;
+      if (mode === 'condition') {
         const type = refFilterType(kind);
         if (!type) throw new Error(`参数「${param.label}」不能接收筛选列表`);
         const target = conditionCandidates(type).find((n) => n.cid === ref.cid);
         if (!target) {
           throw new Error(`「${param.label}」引用的条件「${ref.cid}」不存在或筛选类型不匹配`);
         }
-        out[key] = { ref: ref.cid };
-      } else if (ref.mode === 'state' || ref.mode === 'before') {
-        if (isListRefKind(kind)) throw new Error(`「${param.label}」需要筛选列表，不能引用单个值`);
-        const path = String(ref.path || '').trim();
-        const parsed = StatePaths.parse(path);
-        if (!path || !parsed || !StatePaths.validatePath(path, ctx)) {
-          throw new Error(`「${param.label}」引用的 gamestate 变量非法`);
-        }
-        if (!refStateKindOk(parsed.def.kind, kind)) {
+      } else if (mode === 'state' || mode === 'before' || mode === 'variable') {
+        const stateKind =
+          mode === 'variable'
+            ? 'int'
+            : (StatePaths.DEFS.find((d) => d.template === ref.path)?.kind ??
+              StatePaths.parse(String(ref.path || ''))?.def.kind);
+        const targetKind = isListRefKind(kind) ? refFilterType(kind) : kind;
+        if (!stateKind || !refStateKindOk(stateKind, targetKind)) {
           throw new Error(`「${param.label}」与 gamestate 变量类型不匹配`);
         }
-        out[key] =
-          ref.mode === 'before' ? { gamestate: path, at: 'before' } : { gamestate: path };
       }
+      out[key] = ValueEditor.componentToRef(ref);
     }
     return out;
   }
@@ -1013,39 +1057,16 @@ const ScriptEditor = (() => {
         args = {};
         let filterCount = 0;
         for (const p of templateDef.params) {
-          const flow = node.filterArgs?.[p] || {
-            mode: 'literal',
-            value: defaultPathArg(p, mapStateCtx()),
-          };
-          if (flow.mode === 'any') {
-            filterCount += 1;
-            args[p] = { any: true };
-            continue;
-          }
-          if (flow.mode === 'condition') {
-            filterCount += 1;
-            const type = pathArgFilterType(p);
-            const target = conditionCandidates(type).find((n) => n.cid === flow.cid);
-            if (!target) throw new Error(`筛选参数「${p}」引用的条件不存在或类型不匹配`);
-            args[p] = { ref: flow.cid };
-            continue;
-          }
-          if (flow.mode === 'state') {
-            const statePath = String(flow.path || '').trim();
-            const stateParsed = statePath ? StatePaths.parse(statePath) : null;
-            if (!stateParsed || !StatePaths.validatePath(statePath, ctx)) {
-              throw new Error(`筛选参数「${p}」引用的 gamestate 变量非法`);
+          const flow = node.filterArgs?.[p] ?? defaultPathArg(p, mapStateCtx());
+          if (ValueEditor.isComponent(flow)) {
+            const mode = flow.mode === 'ref' ? 'condition' : flow.mode;
+            if (mode === 'any' || mode === 'condition' || ValueEditor.isList(flow)) {
+              filterCount += 1;
             }
-            if (!pathArgStateKindOk(stateParsed.def.kind, p)) {
-              throw new Error(`筛选参数「${p}」与 gamestate 变量类型不匹配`);
-            }
-            args[p] = {
-              gamestate: statePath,
-              at: flow.at === 'before' ? 'before' : 'current',
-            };
+            args[p] = ValueEditor.componentToArg(flow);
             continue;
           }
-          const v = String(flow.value ?? '').trim();
+          const v = String(flow ?? '').trim();
           if (!v) throw new Error(`请填写「${p}」参数`);
           if (p === 'seat') {
             if (v === 'player') args.seat = 'player';
@@ -1078,9 +1099,12 @@ const ScriptEditor = (() => {
       if (!['=', '!=', '>', '<', '>=', '<=', 'changed'].includes(cmp)) throw new Error('「比较」非法');
       // “改变”比较本步骤前后值，不需要预期值
       if (cmp === 'changed') return { ...base, cmp };
-      const mode = String(node.params.value_mode || 'literal');
+      const special = node.specialValues?.value;
+      const mode = special ? 'gamestate' : String(node.params.value_mode || 'literal');
       if (mode === 'gamestate') {
-        const ref = String(node.params.value_ref ?? '').trim();
+        const ref = special
+          ? specialComponentPath(special)
+          : String(node.params.value_ref ?? '').trim();
         if (!ref) throw new Error('请选择「预期值变量」');
         if (
           !StatePaths.validatePath(ref, {
@@ -1088,13 +1112,17 @@ const ScriptEditor = (() => {
             seats: ctx.seats,
             ids: ctx.ids,
             texts: ctx.texts ?? new Set(),
+            vars: ctx.vars ?? new Set(),
           })
         ) {
           throw new Error('「预期值变量」非法');
         }
+        const parsedRef = StatePaths.parse(ref);
+        if (!parsedRef || !refStateKindOk(parsedRef.def.kind, kind)) {
+          throw new Error('「预期值变量」与断言类型不匹配');
+        }
         if (cmp !== '=' && cmp !== '!=') {
-          const parsedRef = StatePaths.parse(ref);
-          if (kind !== 'int' || !parsedRef || parsedRef.def.kind !== 'int') {
+          if (kind !== 'int' || parsedRef.def.kind !== 'int') {
             throw new Error('只有整数变量支持大小比较');
           }
         }
@@ -1194,11 +1222,17 @@ const ScriptEditor = (() => {
         }
         return { op: 'change', ...meta, ...varOut, operator };
       }
-      const mode = String(node.params[modeKey] || 'literal');
+      const specialKey = node.op === 'declare' ? 'init' : 'param';
+      const special = node.specialValues?.[specialKey];
+      const mode = special ? 'gamestate' : String(node.params[modeKey] || 'literal');
       if (mode === 'gamestate') {
-        const ref = String(node.params[refKey] || '').trim();
+        const ref = special
+          ? specialComponentPath(special)
+          : String(node.params[refKey] || '').trim();
         if (!ref) throw new Error('请选择「变量」');
         if (!StatePaths.validatePath(ref, pathCtx)) throw new Error('「变量」非法');
+        const parsedRef = StatePaths.parse(ref);
+        if (!parsedRef || parsedRef.def.kind !== 'int') throw new Error('「变量」需为整数');
         if (node.op === 'declare') return { op: 'declare', ...meta, ...varOut, init_ref: ref };
         const operator = String(node.params.operator || '+');
         if (!['+', '-', '*', '/', '='].includes(operator)) throw new Error('「运算符」非法');
@@ -1642,6 +1676,7 @@ const ScriptEditor = (() => {
       state.cond = [];
       state.eff = [];
       state.free = [];
+      state.freeValues = [];
       state.pick = null;
     }
     const valid = new Set((map.triggers || []).map((t) => t.id));
@@ -2128,16 +2163,16 @@ const ScriptEditor = (() => {
     const sel = $('trg-op');
     if (!sel) return;
     const kind = state.kind;
-    const defs = CATALOG[kind] || [];
+    const defs = kind === 'value' ? FREE_VALUE_OPTIONS : (CATALOG[kind] || []);
     const prev = sel.value;
     sel.innerHTML = '';
     for (const d of defs) {
       const opt = document.createElement('option');
-      opt.value = d.op;
+      opt.value = kind === 'value' ? d.mode : d.op;
       opt.textContent = d.label;
       sel.appendChild(opt);
     }
-    if (defs.some((d) => d.op === prev)) sel.value = prev;
+    if (defs.some((d) => (kind === 'value' ? d.mode : d.op) === prev)) sel.value = prev;
   }
 
   /** 参数框宽度：2..6 字符，随文本自适应 */
@@ -2165,6 +2200,81 @@ const ScriptEditor = (() => {
   }
 
   // ---------- 参数控件 ----------
+  /** 「修改兵/修改势力」的 patch 属性：默认值（选中属性时使用） */
+  function patchDefaultValue(param) {
+    if (param.type === 'seat' || param.type === 'owner') {
+      const seats = mapStateCtx().seats;
+      return seats.length ? String(seats[0].seat) : '';
+    }
+    if (param.type === 'team') {
+      const map = Editor.getState().map;
+      const teams = [...new Set((map?.player_list || []).map((p) => p.team))].sort((a, b) => a - b);
+      return teams.length ? String(teams[0]) : '';
+    }
+    if (param.type === 'bool') return 'false';
+    if (param.type === 'difficulty') return '1';
+    if (param.type === 'text') return '';
+    return '0';
+  }
+
+  function patchParamsOf(def) {
+    return (def?.params || []).filter((p) => p.patch);
+  }
+
+  /** 保证 node.patchKey 指向一个 patch 属性，并给“不修改/空”的选中项补具体值 */
+  function ensurePatchKey(node, def) {
+    const params = patchParamsOf(def);
+    if (!params.length) return null;
+    let param = params.find((p) => p.key === node.patchKey);
+    if (!param) {
+      param = params[0];
+      node.patchKey = param.key;
+    }
+    const raw = String(node.params[param.key] ?? '');
+    if (raw === '' || raw === 'unchanged') node.params[param.key] = patchDefaultValue(param);
+    return param;
+  }
+
+  /** 下拉选择要修改的属性；切换属性时其他 patch 项恢复为“不修改” */
+  function renderPatchKey(node, def) {
+    const params = patchParamsOf(def);
+    const current = ensurePatchKey(node, def);
+    if (!current) return document.createTextNode('');
+    const sel = document.createElement('select');
+    sel.className = 'trg-param';
+    sel.title = '要修改的属性';
+    for (const p of params) {
+      const o = document.createElement('option');
+      o.value = p.key;
+      o.textContent = p.label;
+      sel.appendChild(o);
+    }
+    sel.value = current.key;
+    fitWidth(sel, current.label);
+    sel.addEventListener('change', () => {
+      const next = sel.value;
+      for (const p of params) {
+        if (p.key === next) {
+          const raw = String(node.params[p.key] ?? '');
+          if (raw === '' || raw === 'unchanged') node.params[p.key] = patchDefaultValue(p);
+        } else {
+          node.params[p.key] = 'unchanged';
+          if (node.refs) delete node.refs[p.key];
+        }
+      }
+      node.patchKey = next;
+      renderEditor();
+    });
+    return sel;
+  }
+
+  /** 当前选中 patch 属性的值控件（不再提供“不修改”） */
+  function renderPatchValue(node, def) {
+    const param = ensurePatchKey(node, def);
+    if (!param) return document.createTextNode('');
+    return renderParamField(node, { ...param, unchanged: false });
+  }
+
   function renderParamField(node, param) {
     let control;
     if (param.type === 'placement') control = renderPlacementControl(node, param);
@@ -2178,154 +2288,240 @@ const ScriptEditor = (() => {
     return withParamRef(node, param, control);
   }
 
-  /**
-   * 参数引用开关：值 / 条件筛选列表 / 当前值 / 前态值。
-   * 只对可引用的参数显示；引用存在时原输入仍保留但禁用。
-   */
+  /** 值组件数据上下文：状态路径、条件候选、变量、字面量控件 */
+  function valueEditorData() {
+    const ctx = mapStateCtx();
+    return {
+      statePathDefs: () => StatePaths.DEFS,
+      stateKindOk: (stateKind, kind) => {
+        const target = isListRefKind(kind) ? refFilterType(kind) : kind;
+        return refStateKindOk(stateKind, target);
+      },
+      filterType: (kind) => refFilterType(kind),
+      isListKind: (kind) => isListRefKind(kind),
+      conditionCandidates: (type) => conditionCandidates(type),
+      allConditionCandidates: () =>
+        collectEditorConditions().filter((n) => n.cid && editorConditionFilterType(n)),
+      conditionTypeOf: (cid) => {
+        const node = collectEditorConditions().find((n) => n.cid === cid);
+        return node ? editorConditionFilterType(node) : null;
+      },
+      vars: () => ctx.vars,
+      defaultArg: (kind) => defaultPathArg(kind, ctx),
+      pathLabel: (path) => {
+        const def =
+          StatePaths.DEFS.find((d) => d.template === path) ||
+          StatePaths.parse(String(path || ''))?.def;
+        return def ? def.label : String(path || '');
+      },
+      literalControl: (kind, value, onChange) => makeLiteralControl(kind, value, onChange),
+      showMenu: (x, y, items) => showContextMenu(x, y, items),
+      peekValueDrop: (raw) => peekFreeValue(raw),
+      takeValueDrop: (raw) => takeFreeValue(raw),
+      renderValueSources: (excludeComp) => renderFreeValueSources(excludeComp),
+      rerender: renderEditor,
+      toast: (message, kind) => toast(message, kind),
+    };
+  }
+
+  /** 值组件内部/列表元素使用的字面量控件 */
+  function makeLiteralControl(kind, value, onChange) {
+    const ctx = mapStateCtx();
+    let el;
+    if (kind === 'bool') {
+      el = document.createElement('select');
+      el.innerHTML = '<option value="true">是</option><option value="false">否</option>';
+      el.value = value === false ? 'false' : 'true';
+      el.addEventListener('change', () => onChange(el.value === 'true'));
+    } else if (kind === 'terrain') {
+      el = document.createElement('select');
+      el.innerHTML =
+        '<option value="0">平原</option><option value="1">据点</option><option value="3">海洋</option>' +
+        '<option value="4">山地</option><option value="5">虚空</option>';
+      el.value = String(value ?? 0);
+      el.addEventListener('change', () => onChange(Number(el.value)));
+    } else if (kind === 'phase') {
+      el = document.createElement('select');
+      el.innerHTML =
+        '<option value="PREPARE">准备</option><option value="ACTION">行动</option>' +
+        '<option value="ADD_POINT">加点</option><option value="END">结束</option>';
+      el.value = value || 'ACTION';
+      el.addEventListener('change', () => onChange(el.value));
+    } else if (kind === 'difficulty') {
+      el = document.createElement('select');
+      el.innerHTML =
+        '<option value="1">简单</option><option value="2">普通</option>' +
+        '<option value="3">困难</option><option value="255">休闲</option>';
+      el.value = String(value ?? 1);
+      el.addEventListener('change', () => onChange(Number(el.value)));
+    } else if (kind === 'operator') {
+      el = document.createElement('select');
+      el.innerHTML = ['+', '-', '*', '/', '=']
+        .map((v) => `<option value="${v}">${v}</option>`)
+        .join('');
+      el.value = value || '+';
+      el.addEventListener('change', () => onChange(el.value));
+    } else if (kind === 'seat' || kind === 'force' || kind === 'owner') {
+      el = document.createElement('select');
+      el.innerHTML =
+        ctx.seats.map((s) => `<option value="${s.seat}">P${s.seat}</option>`).join('') +
+        (kind === 'seat' ? '<option value="player">玩家</option>' : '') +
+        (kind === 'owner' ? '<option value="">无主</option>' : '');
+      el.value = value === undefined ? (ctx.seats[0] ? String(ctx.seats[0].seat) : '') : String(value);
+      el.addEventListener('change', () => {
+        onChange(el.value === '' ? null : el.value === 'player' ? 'player' : Number(el.value));
+      });
+    } else if (kind === 'text' || kind === 'trigger' || kind === 'var' || kind === 'textValue' || kind === 'placement') {
+      el = document.createElement('input');
+      el.type = 'text';
+      el.value = value ?? '';
+      el.addEventListener('input', () => onChange(el.value));
+    } else {
+      el = document.createElement('input');
+      el.type = 'number';
+      el.min = '0';
+      el.step = '1';
+      el.value = value === undefined ? '0' : String(value);
+      el.addEventListener('input', () => onChange(Number(el.value)));
+    }
+    el.className = 'trg-value-literal';
+    fitWidth(el, el.tagName === 'SELECT' ? (el.selectedOptions[0]?.textContent || el.value) : (el.value || ''));
+    return el;
+  }
+
+  /** 参数槽：默认字面量，可嵌入当前值/前态值/变量/引用值/列表值 */
   function withParamRef(node, param, control) {
     const kind = refKindOf(node, param);
     if (!kind) return control;
-    const listType = refFilterType(kind);
-    const wrap = document.createElement('span');
-    wrap.className = 'trg-ref-wrap';
-    const target = document.createElement('span');
-    target.className = 'trg-ref-target';
-    target.appendChild(control);
-    wrap.appendChild(target);
-
-    const current = node.refs?.[param.key];
-    const modeSel = document.createElement('select');
-    modeSel.className = 'trg-ref-mode';
-    modeSel.title = '参数来源';
-    modeSel.innerHTML =
-      '<option value="">值</option>' +
-      (listType ? '<option value="condition">来自</option>' : '') +
-      '<option value="state">当前值</option>' +
-      '<option value="before">前态值</option>';
-    modeSel.value = current ? current.mode : '';
-    modeSel.addEventListener('change', () => {
-      if (!modeSel.value) {
-        if (node.refs) delete node.refs[param.key];
-      } else if (modeSel.value === 'condition') {
-        const candidates = conditionCandidates(listType);
-        node.refs = node.refs || {};
-        node.refs[param.key] = { mode: 'condition', cid: candidates[0]?.cid ?? '' };
-      } else {
-        node.refs = node.refs || {};
-        node.refs[param.key] = { mode: modeSel.value, path: 'gamestate.turn' };
-      }
-      renderEditor();
+    const data = valueEditorData();
+    const hasOtherList = Object.entries(node.refs || {}).some(
+      ([key, ref]) => key !== param.key && ValueEditor.isList(ref),
+    );
+    return ValueEditor.renderSlot({
+      value: node.refs?.[param.key],
+      kind,
+      allowAny: false,
+      allowList: !hasOtherList && !!refFilterType(kind),
+      allowed: null,
+      depth: 0,
+      literal: control,
+      data,
+      onChange: (comp) => {
+        if (comp === undefined) {
+          if (node.refs) delete node.refs[param.key];
+        } else {
+          node.refs = node.refs || {};
+          node.refs[param.key] = comp;
+        }
+        renderEditor();
+      },
     });
-    wrap.appendChild(modeSel);
-
-    if (current && current.mode === 'condition') {
-      const refSel = document.createElement('select');
-      refSel.className = 'trg-ref-cid';
-      const candidates = conditionCandidates(listType);
-      refSel.innerHTML = candidates
-        .map((n) => `<option value="${esc(n.cid)}">${esc(n.cid)} ${esc(defOfOp(n.op)?.label || n.op)}</option>`)
-        .join('');
-      if (!candidates.length) {
-        const none = document.createElement('option');
-        none.value = '';
-        none.textContent = '没有匹配的筛选条件';
-        refSel.appendChild(none);
-      }
-      refSel.value = current.cid;
-      refSel.addEventListener('change', () => {
-        current.cid = refSel.value;
-      });
-      wrap.appendChild(refSel);
-    } else if (current && (current.mode === 'state' || current.mode === 'before')) {
-      wrap.appendChild(renderStateRefEditor(node, param, kind, current));
-    }
-
-    if (current) {
-      wrap.classList.add('is-ref');
-      target
-        .querySelectorAll('input, select, textarea, button')
-        .forEach((el) => { el.disabled = true; });
-      target.title = '该参数由引用提供';
-    }
-    return wrap;
   }
 
-  /** 单个值引用：选择 gamestate 路径（当前值/前态值由 mode 决定） */
-  function renderStateRefEditor(node, param, kind, ref) {
-    const box = document.createElement('span');
-    box.className = 'trg-state-ref';
-    const ctx = mapStateCtx();
-    const parsed = StatePaths.parse(ref.path || '');
-    const def = parsed ? parsed.def : StatePaths.DEFS[0];
+  /** 特殊字段的字符串路径 → 值组件（具体路径归一为模板 + 参数） */
+  function specialPathComponent(path) {
+    const raw = String(path || '');
+    if (!raw) return undefined;
+    if (/^gamestate\.vars\./.test(raw)) return ValueEditor.refToComponent({ gamestate: raw });
+    const parsed = StatePaths.parse(raw);
+    if (parsed && parsed.def.params.length > 0) {
+      const args = {};
+      for (const p of parsed.def.params) args[p] = parsed.args[p];
+      return { mode: 'state', path: parsed.def.template, args };
+    }
+    return ValueEditor.refToComponent({ gamestate: raw });
+  }
+
+  /** 特殊字段的值组件 → 具体字符串路径（只允许字面量路径参数） */
+  function specialComponentPath(comp) {
+    if (!ValueEditor.isComponent(comp)) return null;
+    const mode = comp.mode === 'ref' ? 'condition' : comp.mode;
+    if (mode === 'variable') return `gamestate.vars.${comp.varId}`;
+    if (mode !== 'state') return null;
+    const def = StatePaths.DEFS.find((d) => d.template === comp.path);
+    if (!def) return comp.path || null;
     const args = {};
     for (const p of def.params) {
-      args[p] = parsed && parsed.args[p] !== undefined ? parsed.args[p] : defaultPathArg(p, ctx);
+      const v = comp.args?.[p];
+      if (v !== null && typeof v === 'object') return null; // 特殊字段只允许字面量参数
+      args[p] = v !== undefined ? v : defaultPathArg(p, mapStateCtx());
     }
-    const defSel = document.createElement('select');
-    defSel.className = 'trg-ref-path-def';
-    for (const [g, label] of Object.entries(StatePaths.GROUPS)) {
-      const defs = StatePaths.DEFS.filter((d) => d.group === g);
-      if (!defs.length) continue;
-      const og = document.createElement('optgroup');
-      og.label = label;
-      for (const d of defs) {
-        const o = document.createElement('option');
-        o.value = d.template;
-        o.textContent = d.label;
-        og.appendChild(o);
+    return StatePaths.fill(def.template, args);
+  }
+
+  /** 特殊字段：预期值 / 变量值。只开放字面量、当前值、变量当前值 */
+  function renderSpecialValue(node, key, def) {
+    node.specialValues = node.specialValues || {};
+    let value = node.specialValues[key];
+    if (!value) {
+      if (key === 'value' && String(node.params.value_mode) === 'gamestate' && node.params.value_ref) {
+        value = specialPathComponent(node.params.value_ref);
+      } else if (key === 'init' && String(node.params.init_mode) === 'gamestate' && node.params.init_ref) {
+        value = specialPathComponent(node.params.init_ref);
+      } else if (key === 'param' && String(node.params.param_mode) === 'gamestate' && node.params.param_ref) {
+        value = specialPathComponent(node.params.param_ref);
       }
-      defSel.appendChild(og);
+      if (value) node.specialValues[key] = value;
     }
-    defSel.value = def.template;
-    const sync = () => {
-      ref.path = StatePaths.fill(defSel.value, args);
-    };
-    defSel.addEventListener('change', () => {
-      const next = StatePaths.DEFS.find((d) => d.template === defSel.value);
-      for (const p of next.params) {
-        if (args[p] === undefined) args[p] = defaultPathArg(p, ctx);
-      }
-      sync();
-      renderEditor();
-    });
-    box.appendChild(defSel);
-    for (const p of def.params) {
-      let el;
-      if (p === 'seat') {
-        el = document.createElement('select');
-        el.innerHTML =
-          ctx.seats.map((s) => `<option value="${s.seat}">P${s.seat}</option>`).join('') +
-          '<option value="player">玩家</option>';
-      } else if (p === 'tile') {
-        el = document.createElement('input');
-        el.type = 'number';
-        el.min = '0';
-        el.step = '1';
-      } else if (p === 'text') {
-        el = document.createElement('select');
-        el.innerHTML = ctx.texts.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
-      } else if (p === 'var') {
-        el = document.createElement('select');
-        el.innerHTML = ctx.vars.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
-      } else {
-        el = document.createElement('select');
-        el.innerHTML = ctx.ids.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
-      }
-      el.className = 'trg-ref-path-arg';
-      el.value = args[p] ?? '';
-      el.addEventListener('change', () => {
-        args[p] = el.value;
-        sync();
+
+    let kind = 'int';
+    let literal;
+    if (key === 'value') {
+      const path = String(node.params.path || '');
+      const parsed = StatePaths.parse(path);
+      const pdef = parsed?.def || StatePaths.DEFS.find((d) => d.template === path) || null;
+      if (pdef) kind = pdef.kind;
+      const param = def.params.find((p) => p.key === 'value');
+      literal = renderStateValueControl(node, param);
+    } else {
+      literal = makeLiteralControl('int', node.params[key], (v) => {
+        node.params[key] = String(v);
       });
-      if (el.tagName === 'INPUT') {
-        el.addEventListener('input', () => {
-          args[p] = el.value;
-          sync();
-        });
-      }
-      box.appendChild(el);
     }
-    return box;
+
+    return ValueEditor.renderSlot({
+      value,
+      kind,
+      allowAny: false,
+      allowList: false,
+      allowed: ['state', 'variable'],
+      literalArgs: true,
+      depth: 0,
+      literal,
+      data: valueEditorData(),
+      onChange: (comp) => {
+        node.specialValues = node.specialValues || {};
+        if (comp) node.specialValues[key] = comp;
+        else delete node.specialValues[key];
+        const path = comp ? specialComponentPath(comp) : null;
+        if (key === 'value') {
+          if (path) {
+            node.params.value_mode = 'gamestate';
+            node.params.value_ref = path;
+          } else {
+            node.params.value_mode = 'literal';
+            delete node.params.value_ref;
+          }
+        } else if (key === 'init') {
+          if (path) {
+            node.params.init_mode = 'gamestate';
+            node.params.init_ref = path;
+          } else {
+            node.params.init_mode = 'literal';
+            delete node.params.init_ref;
+          }
+        } else {
+          if (path) {
+            node.params.param_mode = 'gamestate';
+            node.params.param_ref = path;
+          } else {
+            node.params.param_mode = 'literal';
+            delete node.params.param_ref;
+          }
+        }
+        renderEditor();
+      },
+    });
   }
 
   /** 自由输入 + 特殊值（any / unchanged / auto / flipped）的下拉 */
@@ -2571,6 +2767,14 @@ const ScriptEditor = (() => {
     };
     defSel.addEventListener('change', () => {
       const next = StatePaths.DEFS.find((d) => d.template === defSel.value);
+      // 带动态参数的路径统一保留模板 + args，交给值组件槽位编辑
+      if (next.params.length > 0) {
+        node.params[param.key] = next.template;
+        node.filterArgs = {};
+        for (const p of next.params) node.filterArgs[p] = defaultPathArg(p, ctx);
+        renderEditor();
+        return;
+      }
       const nextArgs = {};
       for (const p of next.params) {
         nextArgs[p] = args[p] !== undefined ? args[p] : defaultPathArg(p, ctx);
@@ -2697,8 +2901,11 @@ const ScriptEditor = (() => {
     const ctx = mapStateCtx();
     node.filterArgs = node.filterArgs || {};
     for (const p of templateDef.params) {
-      if (!node.filterArgs[p]) {
-        node.filterArgs[p] = { mode: 'literal', value: defaultPathArg(p, ctx) };
+      const current = node.filterArgs[p];
+      if (current && typeof current === 'object' && current.mode === 'literal') {
+        node.filterArgs[p] = current.value;
+      } else if (current === undefined) {
+        node.filterArgs[p] = defaultPathArg(p, ctx);
       }
     }
     const wrap = document.createElement('span');
@@ -2729,91 +2936,43 @@ const ScriptEditor = (() => {
       node.params[param.key] = next.template;
       node.filterArgs = {};
       for (const p of next.params) {
-        node.filterArgs[p] = { mode: 'literal', value: defaultPathArg(p, ctx) };
+        node.filterArgs[p] = defaultPathArg(p, ctx);
       }
       renderEditor();
     });
     wrap.appendChild(defSel);
 
     for (const p of templateDef.params) {
-      const flow = node.filterArgs[p];
-      const modeSel = document.createElement('select');
-      modeSel.className = 'trg-path-arg-mode';
-      modeSel.title = '该参数的筛选方式';
-      modeSel.innerHTML =
-        '<option value="literal">具体值</option>' +
-        '<option value="any">任意</option>' +
-        '<option value="condition">来自</option>';
-      modeSel.value = flow.mode === 'any' || flow.mode === 'condition' ? flow.mode : 'literal';
-      modeSel.addEventListener('change', () => {
-        if (modeSel.value === 'any') {
-          node.filterArgs[p] = { mode: 'any' };
-        } else if (modeSel.value === 'condition') {
-          const type = pathArgFilterType(p);
-          const candidates = conditionCandidates(type);
-          node.filterArgs[p] = { mode: 'condition', cid: candidates[0]?.cid ?? '' };
-        } else {
-          node.filterArgs[p] = { mode: 'literal', value: defaultPathArg(p, ctx) };
-        }
-        renderEditor();
-      });
-      wrap.appendChild(modeSel);
-
-      if (flow.mode === 'condition') {
-        const candidates = conditionCandidates(pathArgFilterType(p));
-        const refSel = document.createElement('select');
-        refSel.className = 'trg-path-arg-ref';
-        refSel.innerHTML = candidates
-          .map((n) => `<option value="${esc(n.cid)}">${esc(n.cid)} ${esc(defOfOp(n.op)?.label || n.op)}</option>`)
-          .join('');
-        if (!candidates.length) {
-          refSel.innerHTML = '<option value="">没有匹配的筛选条件</option>';
-        }
-        refSel.value = flow.cid || '';
-        refSel.addEventListener('change', () => {
-          flow.cid = refSel.value;
-        });
-        wrap.appendChild(refSel);
-        continue;
-      }
-      if (flow.mode === 'any') {
-        const hint = document.createElement('span');
-        hint.className = 'hint';
-        hint.textContent = '任意';
-        wrap.appendChild(hint);
-        continue;
-      }
-
-      let el;
-      if (p === 'seat') {
-        el = document.createElement('select');
-        el.innerHTML =
-          ctx.seats.map((s) => `<option value="${s.seat}">P${s.seat} ${esc(s.name || '')}</option>`).join('') +
-          '<option value="player">玩家</option>';
-      } else if (p === 'tile') {
-        el = document.createElement('input');
-        el.type = 'number';
-        el.min = '0';
-        el.max = String(Math.max(0, ctx.total - 1));
-        el.step = '1';
-      } else if (p === 'text') {
-        el = document.createElement('select');
-        el.innerHTML = ctx.texts.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
-      } else if (p === 'var') {
-        el = document.createElement('select');
-        el.innerHTML = ctx.vars.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
-      } else {
-        el = document.createElement('select');
-        el.innerHTML = ctx.ids.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
-      }
-      el.className = 'trg-param trg-path-arg';
-      el.value = String(flow.value ?? '');
-      const onChange = () => {
-        flow.value = el.value;
-      };
-      el.addEventListener('change', onChange);
-      if (el.tagName === 'INPUT') el.addEventListener('input', onChange);
-      wrap.appendChild(el);
+      let flow = node.filterArgs[p];
+      if (flow && typeof flow === 'object' && flow.mode === 'literal') flow = flow.value;
+      node.filterArgs[p] = flow;
+      const label = document.createElement('span');
+      label.className = 'trg-path-arg-label';
+      label.textContent = p;
+      wrap.appendChild(label);
+      const literal = makeLiteralControl(
+        p,
+        ValueEditor.isComponent(flow) ? defaultPathArg(p, ctx) : flow,
+        (v) => {
+          node.filterArgs[p] = v;
+        },
+      );
+      wrap.appendChild(
+        ValueEditor.renderSlot({
+          value: ValueEditor.isComponent(flow) ? flow : undefined,
+          kind: p,
+          allowAny: true,
+          allowList: true,
+          allowed: null,
+          depth: 0,
+          literal,
+          data: valueEditorData(),
+          onChange: (comp) => {
+            node.filterArgs[p] = comp || defaultPathArg(p, ctx);
+            renderEditor();
+          },
+        }),
+      );
     }
     return wrap;
   }
@@ -2823,15 +2982,19 @@ const ScriptEditor = (() => {
     wrap.className = 'trg-value-wrap';
     // “改变”谓词不需要预期值
     if (String(node.params.cmp) === 'changed') return wrap;
-    const parsed = StatePaths.parse(node.params.path || '');
-    if (!parsed) {
+    const pathRaw = String(node.params.path || '');
+    const parsed = StatePaths.parse(pathRaw);
+    const def =
+      (parsed ? parsed.def : null) ||
+      StatePaths.DEFS.find((d) => d.template === pathRaw) ||
+      null;
+    if (!def) {
       const hint = document.createElement('span');
       hint.className = 'hint';
       hint.textContent = '先选择变量';
       wrap.appendChild(hint);
       return wrap;
     }
-    const def = parsed.def;
     const nullable = !!def.nullable || def.kind === 'owner';
     const raw = String(node.params.value ?? '').trim();
     const set = (v) => {
@@ -3726,21 +3889,36 @@ const ScriptEditor = (() => {
         if (i % 2 === 0) {
           if (part) el.appendChild(document.createTextNode(part));
         } else {
-          // 断言的“改变”谓词不需要预期值；预期值来源按具体值 / gamestate 变量二选一
+          if (node.op === 'update_soldier' || node.op === 'update_force') {
+            if (part === 'patch_key') {
+              el.appendChild(renderPatchKey(node, def));
+              return;
+            }
+            if (part === 'patch_value') {
+              el.appendChild(renderPatchValue(node, def));
+              return;
+            }
+          }
+          // 断言的“改变”谓词不需要预期值；预期值/变量值使用受限值组件槽
           if (node.op === 'state_assert') {
             const changed = String(node.params.cmp) === 'changed';
-            const byRef = String(node.params.value_mode) === 'gamestate';
-            if (part === 'value_mode' && changed) return;
-            if (part === 'value' && (changed || byRef)) return;
-            if (part === 'value_ref' && (changed || !byRef)) return;
+            if (part === 'value_mode') {
+              if (!changed) el.appendChild(renderSpecialValue(node, 'value', def));
+              return;
+            }
+            if (part === 'value' || part === 'value_ref') return;
           } else if (node.op === 'declare') {
-            const byRef = String(node.params.init_mode) === 'gamestate';
-            if (part === 'init' && byRef) return;
-            if (part === 'init_ref' && !byRef) return;
+            if (part === 'init_mode') {
+              el.appendChild(renderSpecialValue(node, 'init', def));
+              return;
+            }
+            if (part === 'init' || part === 'init_ref') return;
           } else if (node.op === 'change') {
-            const byRef = String(node.params.param_mode) === 'gamestate';
-            if (part === 'param' && byRef) return;
-            if (part === 'param_ref' && !byRef) return;
+            if (part === 'param_mode') {
+              el.appendChild(renderSpecialValue(node, 'param', def));
+              return;
+            }
+            if (part === 'param' || part === 'param_ref') return;
           }
           const param = def.params.find((p) => p.key === part);
           if (param) el.appendChild(renderParamField(node, param));
@@ -3808,6 +3986,13 @@ const ScriptEditor = (() => {
     state.free.forEach((n) => freeRow.appendChild(renderNode(n)));
     $('trg-free').hidden = state.free.length === 0;
 
+    const freeValueRow = $('trg-free-value-row');
+    if (freeValueRow) {
+      freeValueRow.innerHTML = '';
+      state.freeValues.forEach((entry) => freeValueRow.appendChild(renderFreeValue(entry)));
+      $('trg-free-values').hidden = state.freeValues.length === 0;
+    }
+
     if (!state.pick) setHint(defaultHint());
     fitAllParams();
   }
@@ -3864,6 +4049,7 @@ const ScriptEditor = (() => {
     state.cond = trigger.when ? [dslToNode(trigger.when)] : [];
     state.eff = (trigger.effects || []).map(dslToNode);
     state.free = [];
+    state.freeValues = [];
     state.pick = null;
     state.kind = 'condition';
     Editor.setTool('script');
@@ -3904,6 +4090,7 @@ const ScriptEditor = (() => {
     state.cond = [];
     state.eff = [];
     state.free = [];
+    state.freeValues = [];
     cancelPick();
     closeParamPop();
     renderManager();
@@ -4063,8 +4250,192 @@ const ScriptEditor = (() => {
     el.style.top = `${Math.max(4, Math.min(y, window.innerHeight - rect.height - 8))}px`;
   }
 
+  const FREE_LIST_KINDS = [
+    ['tileList', '地块'],
+    ['seatList', '座次'],
+  ];
+
+  /** 游离值组件当前对应的参数类型 */
+  function freeValueKind(comp) {
+    const mode = comp.mode === 'ref' ? 'condition' : comp.mode;
+    if (mode === 'variable') return 'int';
+    if (mode === 'list') return comp.listKind || 'tileList';
+    if (mode === 'condition') {
+      const node = collectEditorConditions().find((n) => n.cid === comp.cid);
+      return (node && editorConditionFilterType(node)) || 'tile';
+    }
+    if (mode === 'state' || mode === 'before') {
+      const def =
+        StatePaths.DEFS.find((d) => d.template === comp.path) ||
+        StatePaths.parse(String(comp.path || ''))?.def;
+      return def?.kind || 'int';
+    }
+    return 'int';
+  }
+
+  /** 从工具栏创建一个游离值组件 */
+  function createFreeValueEntry(mode) {
+    if (mode === 'any') return { uid: nextUid(), comp: { mode: 'any' } };
+    const data = valueEditorData();
+    let kind = 'int';
+    if (mode === 'list') kind = 'tileList';
+    else if (mode === 'condition') {
+      const candidate = data.allConditionCandidates()[0];
+      if (!candidate) {
+        toast('没有可用于引用的筛选条件', 'error');
+        return null;
+      }
+      kind = data.conditionTypeOf(candidate.cid) || 'tile';
+    } else if (mode === 'variable' && !data.vars().length) {
+      toast('该触发器没有数字变量', 'error');
+      return null;
+    }
+    const comp = ValueEditor.createDefault(
+      mode,
+      kind,
+      { depth: 0, allowAny: true, allowList: true, allowed: null },
+      data,
+    );
+    if (!comp) {
+      toast('无法创建该值组件', 'error');
+      return null;
+    }
+    if (mode === 'list') comp.listKind = kind;
+    return { uid: nextUid(), comp };
+  }
+
+  /** 打开游离值组件配置；类型不预先绑定参数，路径/条件可跨类型选择 */
+  function openFreeValueConfig(entry) {
+    const comp = entry.comp;
+    const mode = comp.mode === 'ref' ? 'condition' : comp.mode;
+    if (mode === 'any') return;
+    ValueEditor.openConfig({
+      value: comp,
+      kind: freeValueKind(comp),
+      allowAny: true,
+      allowList: true,
+      allowed: null,
+      freeKindFilter: mode === 'state' || mode === 'before' || mode === 'condition' ? false : undefined,
+      listKindChoices: mode === 'list' ? FREE_LIST_KINDS : undefined,
+      depth: 0,
+      data: valueEditorData(),
+    });
+  }
+
+  function removeFreeValue(entry) {
+    const idx = state.freeValues.indexOf(entry);
+    if (idx >= 0) state.freeValues.splice(idx, 1);
+    renderEditor();
+  }
+
+  function renderFreeValue(entry) {
+    const data = valueEditorData();
+    const wrap = document.createElement('div');
+    wrap.className = 'trg-comp trg-free-value';
+    wrap.dataset.uid = String(entry.uid);
+    wrap.title = '拖入参数槽；点击芯片配置';
+
+    const grip = document.createElement('span');
+    grip.className = 'trg-grip';
+    grip.draggable = true;
+    grip.title = '拖动到参数槽';
+    grip.textContent = '⠿';
+    wrap.appendChild(grip);
+
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'trg-value-chip';
+    chip.dataset.mode = entry.comp.mode === 'ref' ? 'condition' : entry.comp.mode;
+    chip.textContent = ValueEditor.summary(entry.comp, data);
+    chip.title = '点击配置';
+    chip.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openFreeValueConfig(entry);
+    });
+    wrap.appendChild(chip);
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'trg-value-remove';
+    del.textContent = '×';
+    del.title = '删除游离值组件';
+    del.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      removeFreeValue(entry);
+    });
+    wrap.appendChild(del);
+
+    wrap.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      showContextMenu(e.clientX, e.clientY, [
+        { label: '删除', action: () => removeFreeValue(entry) },
+      ]);
+    });
+    return wrap;
+  }
+
+  function peekFreeValue(raw) {
+    const text = String(raw || '');
+    if (!text.startsWith('ve:')) return null;
+    const uid = Number(text.slice(3));
+    const entry = state.freeValues.find((e) => e.uid === uid);
+    return entry ? entry.comp : null;
+  }
+
+  /** 配置弹窗内的游离值来源：拖入弹窗中的参数槽 */
+  function renderFreeValueSources(excludeComp) {
+    const data = valueEditorData();
+    const entries = state.freeValues.filter((e) => e.comp !== excludeComp);
+    if (!entries.length) return null;
+    const box = document.createElement('div');
+    box.className = 'trg-value-sources';
+    const label = document.createElement('span');
+    label.className = 'trg-value-sources-label';
+    label.textContent = '游离值组件（拖入参数槽）';
+    box.appendChild(label);
+    for (const entry of entries) {
+      const chip = document.createElement('span');
+      chip.className = 'trg-value-chip';
+      chip.dataset.mode = entry.comp.mode === 'ref' ? 'condition' : entry.comp.mode;
+      chip.dataset.uid = String(entry.uid);
+      chip.textContent = ValueEditor.summary(entry.comp, data);
+      chip.title = '拖入参数槽';
+      chip.draggable = true;
+      chip.addEventListener('dragstart', (e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', `ve:${entry.uid}`);
+      });
+      box.appendChild(chip);
+    }
+    return box;
+  }
+
+  function takeFreeValue(raw) {
+    const text = String(raw || '');
+    if (!text.startsWith('ve:')) return;
+    const uid = Number(text.slice(3));
+    const idx = state.freeValues.findIndex((e) => e.uid === uid);
+    if (idx >= 0) state.freeValues.splice(idx, 1);
+    document
+      .querySelectorAll(`.trg-free-value[data-uid="${uid}"], .trg-value-sources .trg-value-chip[data-uid="${uid}"]`)
+      .forEach((el) => el.remove());
+    const box = $('trg-free-values');
+    if (box) box.hidden = state.freeValues.length === 0;
+  }
+
   function addComponent() {
     if (!state.editing) return;
+    if (state.kind === 'value') {
+      const entry = createFreeValueEntry($('trg-op').value);
+      if (!entry) return;
+      state.freeValues.push(entry);
+      renderEditor();
+      openFreeValueConfig(entry);
+      return;
+    }
     const op = $('trg-op').value;
     const def = defOf(state.kind, op);
     if (!def) return;
@@ -4673,6 +5044,14 @@ const ScriptEditor = (() => {
       if (!handle) return;
       const comp = handle.closest('.trg-comp');
       if (!comp) return;
+      if (comp.classList.contains('trg-free-value')) {
+        const entry = state.freeValues.find((x) => x.uid === Number(comp.dataset.uid));
+        if (!entry) return;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', `ve:${entry.uid}`);
+        try { e.dataTransfer.setDragImage(comp, 12, 12); } catch { /* 部分环境不支持 */ }
+        return;
+      }
       const entry = findEntry(Number(comp.dataset.uid));
       if (!entry) return;
       dragNode = entry.node;
@@ -4712,6 +5091,7 @@ const ScriptEditor = (() => {
         state.cond = [];
         state.eff = [];
         state.free = [];
+        state.freeValues = [];
         state.pick = null;
       }
     }

@@ -25,6 +25,16 @@ import {
   resolveStatePath,
 } from './state.js';
 import { CONDITION_PARAM_KINDS, filterTypeOfKind } from './params.js';
+import type { TriggerParamKind } from './params.js';
+import {
+  isAnyPathArg,
+  isConditionValueRef,
+  isListValueRef,
+  isStateValueRef,
+  valueRefIsList,
+} from './values.js';
+import { evaluatePathArg, evaluateValueRef } from './value-eval.js';
+import type { ValueEvalEnv } from './value-eval.js';
 
 /** 条件求值上下文：动作叶子需要 delta，回合叶子需要 transition */
 export interface TriggerMatchContext {
@@ -101,7 +111,27 @@ function resolveStateRef(ref: Extract<TriggerParamRef, { gamestate: string }>, e
   return resolveStatePath(target, ref.gamestate);
 }
 
-/** 条件参数取值：筛选候选 > refs 中的 gamestate 标量 > 字面值 */
+function pathArgKind(key: string): TriggerParamKind | null {
+  if (key === 'seat' || key === 'tile' || key === 'trigger' || key === 'text' || key === 'var') {
+    return key;
+  }
+  return null;
+}
+
+/** 值组件求值环境：状态路径沿用 resolveStateRef；引用值走条件图 */
+function valueEnv(env: EvalEnv): ValueEvalEnv {
+  return {
+    state: env.state,
+    resolveState: (path, at) => resolveStateRef({ gamestate: path, at }, env),
+    resolveRef: (cid) => {
+      const target = env.byId.get(cid);
+      if (!target) return undefined;
+      return evalNode(target, env).list;
+    },
+  };
+}
+
+/** 条件参数取值：筛选候选 > refs 中的值组件 > 字面值 */
 function paramValue(
   cond: TriggerCondition,
   key: string,
@@ -112,8 +142,11 @@ function paramValue(
   if (Object.prototype.hasOwnProperty.call(overrides, key)) return overrides[key];
   const ref = cond.refs?.[key];
   if (ref) {
-    if ('gamestate' in ref) return resolveStateRef(ref, env);
-    return undefined;
+    if (!isStateValueRef(ref)) return undefined;
+    const kind = CONDITION_PARAM_KINDS[cond.op]?.[key];
+    if (!kind) return undefined;
+    const value = evaluateValueRef(ref, kind, valueEnv(env));
+    return value?.kind === 'scalar' ? value.value : undefined;
   }
   return literal;
 }
@@ -135,20 +168,23 @@ function pathArgValue(
 ): unknown {
   if (Object.prototype.hasOwnProperty.call(overrides, key)) return overrides[key];
   const ref = cond.refs?.[key];
-  if (ref && 'gamestate' in ref) {
-    return resolveStateRef({ gamestate: ref.gamestate, at: ref.at }, env);
+  if (isStateValueRef(ref)) {
+    const kind = pathArgKind(key);
+    if (!kind) return undefined;
+    const value = evaluateValueRef(ref, kind, valueEnv(env));
+    return value?.kind === 'scalar' ? value.value : undefined;
   }
   const arg = cond.args?.[key];
   if (arg !== undefined) {
     if (typeof arg === 'string' || typeof arg === 'number') return arg;
     if (isRecord(arg)) {
-      if ('gamestate' in arg && typeof arg.gamestate === 'string') {
-        return resolveStateRef(
-          { gamestate: arg.gamestate, at: arg.at as 'current' | 'before' | undefined },
-          env,
-        );
+      if (isStateValueRef(arg)) {
+        const kind = pathArgKind(key);
+        if (!kind) return undefined;
+        const value = evaluatePathArg(arg, kind, valueEnv(env));
+        return value?.kind === 'scalar' ? value.value : undefined;
       }
-      // any / ref 是筛选变量，必须由 overrides 提供
+      // any / ref / list 是筛选变量，必须由 overrides 提供
       return undefined;
     }
     return undefined;
@@ -335,31 +371,6 @@ function textIdsOfState(state: GameState): string[] {
   return out;
 }
 
-function varIdsOfState(state: GameState): string[] {
-  const set = new Set<string>();
-  for (const trigger of state.triggers) {
-    for (const effect of trigger.effects) {
-      if (effect.op === 'declare' && effect.var_id) set.add(effect.var_id);
-    }
-  }
-  for (const id of Object.keys(state.triggerRuntime?.numberVars ?? {})) set.add(id);
-  return [...set].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-}
-
-function domainValues(state: GameState, type: TriggerValueType): Array<number | string> {
-  if (type === 'tile') {
-    return Array.from({ length: state.rows * state.columns }, (_, i) => i);
-  }
-  if (type === 'seat') {
-    return [...state.forces]
-      .map((f) => f.seat)
-      .sort((a, b) => a - b);
-  }
-  if (type === 'trigger') return state.triggers.map((t) => t.id);
-  if (type === 'text') return textIdsOfState(state);
-  return varIdsOfState(state);
-}
-
 function canonicalValues(
   type: TriggerValueType,
   values: Array<number | string>,
@@ -409,11 +420,15 @@ function combineLists(
   return { type, values: canonicalValues(type, [...result.values()], state) };
 }
 
-function findListRef(cond: TriggerCondition): { key: string; ref: string } | null {
+function findListRef(cond: TriggerCondition): { key: string; value: TriggerParamRef } | null {
   if (!cond.refs) return null;
   for (const [key, ref] of Object.entries(cond.refs)) {
-    if (ref && typeof ref === 'object' && 'ref' in ref && typeof ref.ref === 'string') {
-      return { key, ref: ref.ref };
+    if (
+      isConditionValueRef(ref) ||
+      isListValueRef(ref) ||
+      (isStateValueRef(ref) && valueRefIsList(ref))
+    ) {
+      return { key, value: ref };
     }
   }
   return null;
@@ -421,26 +436,20 @@ function findListRef(cond: TriggerCondition): { key: string; ref: string } | nul
 
 function findStateAssertFilter(
   cond: Extract<TriggerCondition, { op: 'state_assert' }>,
-): { key: string; arg: Extract<TriggerPathArg, { any: true } | { ref: string }> } | null {
+): { key: string; arg: TriggerPathArg } | null {
   if (!cond.args) return null;
   for (const [key, arg] of Object.entries(cond.args)) {
-    if (arg && typeof arg === 'object' && ('any' in arg || 'ref' in arg)) {
-      return { key, arg: arg as Extract<TriggerPathArg, { any: true } | { ref: string }> };
+    if (typeof arg !== 'object' || arg === null) continue;
+    if (
+      isAnyPathArg(arg) ||
+      isConditionValueRef(arg) ||
+      isListValueRef(arg) ||
+      (isStateValueRef(arg) && valueRefIsList(arg))
+    ) {
+      return { key, arg };
     }
   }
   return null;
-}
-
-function referencedList(
-  refId: string,
-  expected: TriggerValueType,
-  env: EvalEnv,
-): TriggerFilterList | undefined {
-  const target = env.byId.get(refId);
-  if (!target) return undefined;
-  const result = evalNode(target, env);
-  if (!result.list || result.list.type !== expected) return undefined;
-  return result.list;
 }
 
 function stateAssertFilterType(
@@ -479,27 +488,29 @@ function evalLeaf(cond: TriggerCondition, env: EvalEnv): ConditionEval {
     const filter = findStateAssertFilter(cond);
     if (filter) {
       const type = stateAssertFilterType(cond, filter.key);
-      if (!type) return { pass: false };
-      let candidates: Array<number | string> | undefined;
-      if ('any' in filter.arg) {
-        candidates = domainValues(env.state, type);
-      } else {
-        const list = referencedList(filter.arg.ref, type, env);
-        candidates = list?.values;
-      }
-      if (!candidates) return { pass: false };
+      const kind = pathArgKind(filter.key);
+      if (!type || !kind) return { pass: false };
+      const evaluated = evaluatePathArg(filter.arg, kind, valueEnv(env));
+      if (!evaluated || evaluated.kind !== 'list') return { pass: false };
+      const candidates = evaluated.values.filter(
+        (v): v is number | string => typeof v === 'number' || typeof v === 'string',
+      );
       return evalFilterLeaf(cond, env, { key: filter.key, type, candidates });
     }
   }
-  // 普通条件参数上的列表引用
+  // 普通条件参数上的列表值/引用值
   const listRef = findListRef(cond);
   if (listRef) {
     const kind = CONDITION_PARAM_KINDS[cond.op]?.[listRef.key];
-    const type = kind ? filterTypeOfKind(kind) : null;
+    if (!kind) return { pass: false };
+    const type = filterTypeOfKind(kind);
     if (!type) return { pass: false };
-    const list = referencedList(listRef.ref, type, env);
-    if (!list) return { pass: false };
-    return evalFilterLeaf(cond, env, { key: listRef.key, type, candidates: list.values });
+    const evaluated = evaluateValueRef(listRef.value, kind, valueEnv(env));
+    if (!evaluated || evaluated.kind !== 'list') return { pass: false };
+    const candidates = evaluated.values.filter(
+      (v): v is number | string => typeof v === 'number' || typeof v === 'string',
+    );
+    return evalFilterLeaf(cond, env, { key: listRef.key, type, candidates });
   }
   return { pass: matchLeafBoolean(cond, env, {}) };
 }

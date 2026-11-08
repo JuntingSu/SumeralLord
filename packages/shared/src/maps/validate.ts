@@ -16,10 +16,19 @@ import {
   CONDITION_PARAM_KINDS,
   EFFECT_PARAM_SPECS,
   filterTypeOfKind,
+  isListParamKind,
   isStateRefCapable,
   stateKindCompatibleWithParam,
 } from '../game/trigger/params.js';
 import type { TriggerParamKind } from '../game/trigger/params.js';
+import {
+  isAnyPathArg,
+  isListValueRef,
+  isStateValueRef,
+  valueRefIsList,
+} from '../game/trigger/values.js';
+
+const MAX_VALUE_DEPTH = 5;
 
 /** 剥离 // 行注释（字符串内的 // 不受影响） */
 export function stripJsonComments(raw: string): string {
@@ -176,10 +185,124 @@ function validatePathArgLiteral(arg: unknown, kind: TriggerParamKind, ctx: State
   }
 }
 
-function stateRefKindOk(path: string, kind: TriggerParamKind, ctx: StatePathCtx): boolean {
-  if (!validateStatePath(path, ctx)) return false;
-  const parsed = parseStatePath(path);
-  return !!parsed && stateKindCompatibleWithParam(parsed.def.kind, kind);
+function filterKindOfParamKind(kind: TriggerParamKind): TriggerParamKind | null {
+  return (filterTypeOfKind(kind) as TriggerParamKind | null) ?? null;
+}
+
+interface StateValueRefLike {
+  gamestate: string;
+  at?: 'current' | 'before';
+  args?: Record<string, unknown>;
+}
+
+/** 当前/前态值：具体路径或模板 + 路径参数；递归深度 ≤5 */
+function validateStateValueRef(
+  ref: StateValueRefLike,
+  targetKind: TriggerParamKind,
+  ctx: TriggerCtx,
+  depth: number,
+): boolean {
+  if (depth > MAX_VALUE_DEPTH) return false;
+  if (ref.at !== undefined && ref.at !== 'current' && ref.at !== 'before') return false;
+  const def = parseStatePathTemplate(ref.gamestate);
+  if (!def) return false;
+  const isTemplate = ref.gamestate.includes('{');
+  if (isTemplate) {
+    if (!isRecord(ref.args)) return false;
+    if (def.params.some((p) => !Object.prototype.hasOwnProperty.call(ref.args, p))) return false;
+    for (const p of def.params) {
+      const kind = pathArgKind(p);
+      if (!kind) return false;
+      if (!validatePathArgValue(ref.args[p], kind, ctx, depth + 1)) return false;
+    }
+  } else {
+    if (!validateStatePath(ref.gamestate, ctx)) return false;
+    if (ref.args !== undefined) return false;
+  }
+  const compatKind = isListParamKind(targetKind)
+    ? (filterKindOfParamKind(targetKind) ?? targetKind)
+    : targetKind;
+  return stateKindCompatibleWithParam(def.kind, compatKind);
+}
+
+/** 列表值：非空、元素类型一致、子列表/引用扁平化、禁止 any */
+function validateValueList(
+  items: unknown[],
+  elementKind: TriggerParamKind,
+  ctx: TriggerCtx,
+  depth: number,
+): boolean {
+  if (depth > MAX_VALUE_DEPTH || items.length === 0) return false;
+  for (const item of items) {
+    if (isAnyPathArg(item)) return false;
+    if (typeof item === 'string' || typeof item === 'number') {
+      if (!validatePathArgLiteral(item, elementKind, ctx)) return false;
+      continue;
+    }
+    if (isListRef(item)) {
+      const expected = filterTypeOfKind(elementKind);
+      if (!expected || !refTargetMatchesType(item.ref, expected, ctx)) return false;
+      continue;
+    }
+    if (isListValueRef(item)) {
+      if (!validateValueList(item.list, elementKind, ctx, depth + 1)) return false;
+      continue;
+    }
+    if (isStateValueRef(item)) {
+      if (!validateStateValueRef(item, elementKind, ctx, depth + 1)) return false;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/** 路径参数：字面量 / any / 引用 / 当前前态值 / 列表值 */
+function validatePathArgValue(
+  raw: unknown,
+  kind: TriggerParamKind,
+  ctx: TriggerCtx,
+  depth: number,
+): boolean {
+  if (depth > MAX_VALUE_DEPTH) return false;
+  if (isAnyPathArg(raw)) return filterTypeOfKind(kind) !== null;
+  if (isListRef(raw)) {
+    const expected = filterTypeOfKind(kind);
+    return !!expected && refTargetMatchesType(raw.ref, expected, ctx);
+  }
+  if (isListValueRef(raw)) {
+    return validateValueList(raw.list, kind, ctx, depth + 1);
+  }
+  if (isStateValueRef(raw)) {
+    return validateStateValueRef(raw, kind, ctx, depth + 1);
+  }
+  if (typeof raw === 'string' || typeof raw === 'number') {
+    return validatePathArgLiteral(raw, kind, ctx);
+  }
+  return false;
+}
+
+/** 参数槽里的值组件：引用值 / 列表值 / 当前前态值 */
+function validateValueRef(ref: unknown, kind: TriggerParamKind, ctx: TriggerCtx): boolean {
+  if (isListValueRef(ref)) {
+    if (!filterTypeOfKind(kind)) return false;
+    const elementKind = filterKindOfParamKind(kind);
+    if (!elementKind) return false;
+    return validateValueList(ref.list, elementKind, ctx, 1);
+  }
+  if (isListRef(ref)) {
+    const expected = filterTypeOfKind(kind);
+    return !!expected && refTargetMatchesType(ref.ref, expected, ctx);
+  }
+  if (isStateValueRef(ref)) {
+    if (valueRefIsList(ref)) {
+      if (!filterTypeOfKind(kind)) return false;
+    } else if (!isStateRefCapable(kind)) {
+      return false;
+    }
+    return validateStateValueRef(ref, kind, ctx, 1);
+  }
+  return false;
 }
 
 function stateAssertParamKinds(
@@ -222,14 +345,21 @@ function conditionFilterType(
   if (c.op === 'state_assert') {
     if (!isRecord(c.args)) return null;
     for (const key of Object.keys(c.args)) {
-      if (isFilterArg(c.args[key])) return pathArgFilterType(key);
+      const arg = c.args[key];
+      if (isFilterArg(arg) || isListValueRef(arg) || (isStateValueRef(arg) && valueRefIsList(arg))) {
+        return pathArgFilterType(key);
+      }
     }
     return null;
   }
   const kinds = CONDITION_PARAM_KINDS[c.op];
   if (!kinds || !isRecord(c.refs)) return null;
   for (const [key, ref] of Object.entries(c.refs)) {
-    if (isListRef(ref)) {
+    if (
+      isListRef(ref) ||
+      isListValueRef(ref) ||
+      (isStateValueRef(ref) && valueRefIsList(ref))
+    ) {
       const kind = kinds[key];
       return kind ? filterTypeOfKind(kind) : null;
     }
@@ -260,21 +390,15 @@ function validateComponentRefs(
   for (const [key, ref] of Object.entries(refs)) {
     if (!paramKinds || !paramKinds[key]) return false;
     const kind = paramKinds[key];
-    if (isListRef(ref)) {
+    const listValue =
+      isListRef(ref) ||
+      isListValueRef(ref) ||
+      (isStateValueRef(ref) && valueRefIsList(ref));
+    if (listValue) {
       listRefs += 1;
-      if (listRefs > 1) return false; // 每个组件最多一个列表筛选引用
-      if (!filterTypeOfKind(kind)) return false;
-      const expected = filterTypeOfKind(kind)!;
-      if (!refTargetMatchesType(ref.ref, expected, ctx)) return false;
-      continue;
+      if (listRefs > 1) return false; // 每个组件最多一个列表值参数
     }
-    if (isStateRef(ref)) {
-      if (ref.at !== undefined && ref.at !== 'current' && ref.at !== 'before') return false;
-      if (!isStateRefCapable(kind)) return false;
-      if (!stateRefKindOk(ref.gamestate, kind, ctx)) return false;
-      continue;
-    }
-    return false;
+    if (!validateValueRef(ref, kind, ctx)) return false;
   }
   return true;
 }
@@ -311,9 +435,22 @@ function collectEffectCids(effects: unknown[], components: Map<string, Record<st
   return true;
 }
 
-/** 条件引用不得成环（只跟随 { ref } 列表引用） */
+/** 条件引用不得成环（跟随 refs / args 里的所有引用，包括列表与嵌套参数） */
 function validateConditionRefGraph(ctx: TriggerCtx): boolean {
   const state = new Map<string, 'visiting' | 'done'>();
+  const visitValue = (value: unknown): boolean => {
+    if (isListRef(value)) {
+      if (!ctx.conditions.has(value.ref)) return false;
+      return visit(value.ref);
+    }
+    if (isListValueRef(value)) {
+      return value.list.every((item) => visitValue(item));
+    }
+    if (isStateValueRef(value)) {
+      return Object.values(value.args ?? {}).every((arg) => visitValue(arg));
+    }
+    return true;
+  };
   const visit = (cid: string): boolean => {
     const mark = state.get(cid);
     if (mark === 'done') return true;
@@ -323,16 +460,12 @@ function validateConditionRefGraph(ctx: TriggerCtx): boolean {
     if (!cond) return false;
     if (isRecord(cond.refs)) {
       for (const ref of Object.values(cond.refs)) {
-        if (!isListRef(ref)) continue;
-        if (!ctx.conditions.has(ref.ref)) return false;
-        if (!visit(ref.ref)) return false;
+        if (!visitValue(ref)) return false;
       }
     }
     if (cond.op === 'state_assert' && isRecord(cond.args)) {
       for (const arg of Object.values(cond.args)) {
-        if (!isListRef(arg)) continue;
-        if (!ctx.conditions.has(arg.ref)) return false;
-        if (!visit(arg.ref)) return false;
+        if (!visitValue(arg)) return false;
       }
     }
     state.set(cid, 'done');
@@ -447,17 +580,19 @@ function validateCondition(c: unknown, ctx: TriggerCtx): boolean {
         for (const [key, raw] of Object.entries(c.args)) {
           const kind = pathArgKind(key);
           if (!kind || !def.params.includes(key as never)) return false;
-          if (isFilterArg(raw)) {
+          const listArg =
+            isAnyPathArg(raw) ||
+            isListRef(raw) ||
+            isListValueRef(raw) ||
+            (isStateValueRef(raw) && valueRefIsList(raw));
+          if (listArg) {
             filterArgs += 1;
-            const expected = pathArgFilterType(key);
-            if (!expected) return false;
-            if (isListRef(raw) && !refTargetMatchesType(raw.ref, expected, ctx)) return false;
+            if (!validatePathArgValue(raw, kind, ctx, 1)) return false;
             allLiteral = false;
             continue;
           }
-          if (isStateRef(raw)) {
-            if (raw.at !== undefined && raw.at !== 'current' && raw.at !== 'before') return false;
-            if (!stateRefKindOk(raw.gamestate, kind, ctx)) return false;
+          if (isStateValueRef(raw)) {
+            if (!validatePathArgValue(raw, kind, ctx, 1)) return false;
             allLiteral = false;
             continue;
           }
@@ -474,7 +609,7 @@ function validateCondition(c: unknown, ctx: TriggerCtx): boolean {
         if (!isRecord(c.refs)) return false;
         // state_assert 的筛选变量只能放在 args 的“任意”位置；refs 仅接受 state 标量
         for (const ref of Object.values(c.refs)) {
-          if (!isStateRef(ref)) return false;
+          if (!isStateRef(ref) || (isStateValueRef(ref) && valueRefIsList(ref))) return false;
         }
         if (!validateComponentRefs(c, stateAssertParamKinds(c), ctx)) return false;
       }
@@ -604,7 +739,8 @@ function validateEffect(
     case 'transfer_control':
       return has('ai_level') || e.ai_level === 1 || e.ai_level === 2 || e.ai_level === 255;
     case 'set_turn_order': {
-      if (has('order')) return true;
+      // 座次顺序使用专用编辑器，不参与值组件/参数引用体系
+      if (isRecord(e.refs) && Object.keys(e.refs).length > 0) return false;
       if (!Array.isArray(e.order) || e.order.length !== seats.size) return false;
       const seen = new Set<number>();
       for (const s of e.order) {
