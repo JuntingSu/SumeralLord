@@ -15,25 +15,33 @@ frontend/src/editor/
   newmapeditor.css         从旧 style.css 作用域化生成（.new-map-editor）
   store/editorStore.ts     可变地图文档 + 版本号 + 画笔/视图/作品同步
   core/                    地图操作、画笔、校验、生成器、IO、hash、PVE 交接
-  legacy/                  旧版触发器编辑器原样移植（见下）
+  trigger/                 新 React 触发器编辑器（见下）
+  legacy/                  触发器纯逻辑：catalog/params/model/build/folders/value-model/statepaths
   canvas/                  六边形几何、命令式渲染
-  components/              顶栏、左右栏、画布、信息/势力、触发器宿主、移动端 UI
+  components/              顶栏、左右栏、画布、信息/势力、移动端 UI
 ```
 
 关键设计：
 
 - `battlefield` 不进入 React 逐格 state；用可变对象 + `mapVersion`，画布命令式重绘，面板订阅粗粒度版本。
-- 触发器编辑器不再重写：`legacy/scripteditor.js`、`legacy/valueeditor.js`、`legacy/statepaths.js` 由 `mapeditor/js/` 对应文件原样转换而来，DOM 结构、CSS 类名、交互逻辑、校验与提交逻辑均保持旧版。
-- `LegacyScriptPanel` 只负责渲染旧版 `#script-panel` DOM 骨架，并在 `map` 就绪后实例化旧控制器；`EditorCanvas` 在脚本模式下把棋盘点击转给旧 `handleBoardClick`。
-- 旧控制器通过一个极小的 `Editor` 适配器读写 Zustand store（`getState/commit/setTool/onUI`），其余仍是旧代码。
-- `valueeditor.js` 的值配置浮层挂载到 `.new-map-editor` 根节点，以复用作用域 CSS。
-- 旧控制器注册的事件监听、MutationObserver 在 React 卸载时统一清理，兼容 StrictMode。
+- 触发器编辑器已改为 React 新 UI：`trigger/components/TriggerWorkspace` 管理草稿、文件夹、吸附、对话框；允许视觉重做。
+- 触发器判定与构建不重写：新 UI 调用 `legacy/catalog.js`、`trigger-params.js`、`trigger-model.js`、`trigger-build.js`、`trigger-folders.js`、`trigger-value-model.js`。
+- 吸附区域由 `trigger/pick-rules.ts` 统一决定：tile/terrain/strength → 棋盘，force → 势力列表，trigger/text/var → 触发器列表；UI 不再散落 if/else。
+- 拖拽嵌套规则由 `trigger/dnd.ts` 统一决定，条件区/效果区/游离区/条件组的合法性不变。
+- 旧 `legacy/scripteditor.js` DOM 控制器已不再挂载；旧 `/mapeditor` 仍使用自己的 `mapeditor/js/scripteditor.js`，未改动。
 
 ## 触发器编辑器
 
-- 完整复制旧版：E 型“当/则”、and/or/not、全部条件/效果、参数槽、值组件、拖拽吸附、右键菜单、游离组件/游离值、文本编辑器、行动顺序编辑器、选择文本/变量、触发器文件夹树。
-- 触发器目录与校验逻辑以旧 `scripteditor.js` 为准；新编辑器不再维护第二份触发器目录。
-- 如需新增触发器 op，需同步修改 `legacy/scripteditor.js` 的 CATALOG（与旧编辑器一致），否则旧/新编辑器都不会识别。
+- 全部 op、参数结构、默认值、哨兵/值域、patch 归属保持旧版。
+- `buildLeaf/buildCondition/buildTrigger`、文本 id 改名、文件夹 sanitize/排序继续使用已对拍的纯模块。
+- 新 UI 支持 E 型“当/则”、and/or/not、条件/效果卡片、参数控件、值组件弹窗、文本编辑器、行动顺序、文本/变量选择、文件夹树与拖拽。
+- 新增契约测试：
+  - `frontend/tests/contracts/trigger-catalog.contract.test.ts`：op/参数结构；
+  - `trigger-build.contract.test.ts`：全部 op 构建冒烟；
+  - `trigger-pick.contract.test.ts`：吸附类型 → 区域；
+  - `trigger-dnd.contract.test.ts`：拖拽/嵌套规则；
+  - `trigger-folders.contract.test.ts`：文件夹结构 round-trip；
+  - `frontend/tests/e2e/run.mjs`：真实浏览器创建/编辑/提交、吸附、文件夹拖拽、全 op 渲染。
 
 ## 已实现的其他功能
 
@@ -51,6 +59,8 @@ frontend/src/editor/
 npm run typecheck:frontend
 npm run build:frontend
 npm run test -w frontend
+npm run test:editor-contracts -w frontend
+NL_E2E_BASE=http://127.0.0.1:4098 npm run test:editor-e2e -w frontend
 npm run test:shared
 npm run typecheck:backend
 npm run lint

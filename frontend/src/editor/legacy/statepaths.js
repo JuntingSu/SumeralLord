@@ -1,5 +1,5 @@
 // gamestate 路径表：直接复用 @dl/shared，不再维护编辑器副本。
-// 保留旧版 StatePaths 的 API 形状，供 legacy/scripteditor.js 与 valueeditor.js 原样调用。
+// 保留旧版 StatePaths API 形状，供触发器模型/构建/值组件复用。
 import {
   STATE_PATH_DEFS,
   TRIGGER_INTENT_TYPES,

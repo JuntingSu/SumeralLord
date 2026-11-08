@@ -1,0 +1,437 @@
+/* 新触发器编辑器样式：视觉自由，但命名全部 tws- 前缀，避免影响编辑器其他区域。 */
+.tws-manager,
+.tws-script {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: #e6e8ee;
+}
+.tws-manager {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+.tws-new,
+.tws-toolbar,
+.tws-row,
+.tws-arm-head,
+.tws-footer,
+.tws-dialog-foot,
+.tws-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tws-new {
+  flex-wrap: wrap;
+}
+.tws-input {
+  min-width: 0;
+  flex: 1;
+  height: 26px;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: #e6e8ee;
+  background: #1b1e26;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  outline: none;
+}
+.tws-input:focus {
+  border-color: #4da3ff;
+}
+.tws-num {
+  flex: none;
+  width: 58px;
+}
+.tws-primary,
+.tws-mini,
+.tws-pick,
+.tws-ref-chip {
+  flex: none;
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: #e6e8ee;
+  background: #2f3440;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.tws-primary {
+  color: #fff;
+  background: #2b6fb3;
+  border-color: #2b6fb3;
+}
+.tws-mini {
+  padding: 1px 5px;
+}
+.tws-danger {
+  color: #ff9d94;
+}
+.tws-pick {
+  border-style: dashed;
+  color: #8cc8ff;
+}
+.tws-ref-chip {
+  color: #ffe08a;
+  border-color: #8a6d2f;
+}
+.tws-ref-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+.tws-trigger-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tws-folder {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  background: #2a2f3a;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+}
+.tws-folder-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.tws-folder-toggle,
+.tws-folder-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+.tws-folder-toggle {
+  padding: 0 2px;
+  color: #9aa3b2;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.tws-folder-children {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 4px 14px;
+  padding-left: 8px;
+  border-left: 1px dashed #3a4050;
+  min-height: 8px;
+}
+.tws-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #22262f;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: grab;
+}
+.tws-trigger.editing {
+  border-color: #4da3ff;
+  box-shadow: 0 0 0 1px rgba(77, 163, 255, 0.35);
+}
+.tws-trigger-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.tws-trigger-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tws-badge {
+  padding: 0 4px;
+  font-size: 10px;
+  color: #8cc8ff;
+  border: 1px solid #2b6fb3;
+  border-radius: 3px;
+}
+.tws-trigger-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.tws-priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #9aa3b2;
+}
+.tws-priority .tws-num {
+  width: 48px;
+}
+.tws-script {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+.tws-editing {
+  color: #8cc8ff;
+}
+.tws-toolbar .tws-input {
+  max-width: 180px;
+}
+.tws-arms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tws-arm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #222a35;
+  border: 1px solid #3a4050;
+  border-radius: 5px;
+}
+.tws-arm-head {
+  flex-wrap: wrap;
+}
+.tws-arm-label {
+  flex: none;
+  min-width: 20px;
+  color: #8cc8ff;
+  font-weight: 700;
+}
+.tws-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px;
+  border: 1px dashed #465063;
+  border-radius: 4px;
+}
+.tws-empty {
+  padding: 3px 4px;
+  color: #7f8898;
+}
+.tws-comp {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 5px;
+  background: #1d222b;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+}
+.tws-comp-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tws-group {
+  border-color: #5b667a;
+  background: #202734;
+}
+.tws-comp-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tws-children {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px;
+  border: 1px dashed #465063;
+  border-radius: 4px;
+}
+.tws-grip {
+  color: #7f8898;
+  cursor: grab;
+}
+.tws-op {
+  font-weight: 700;
+  color: #d8deea;
+}
+.tws-cid {
+  padding: 0 3px;
+  font-size: 10px;
+  color: #8cc8ff;
+  border: 1px solid #2b6fb3;
+  border-radius: 3px;
+}
+.tws-param {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.tws-label {
+  color: #9aa3b2;
+}
+.tws-param .tws-input {
+  flex: none;
+  width: 88px;
+}
+.tws-param .tws-input[type='number'] {
+  width: 62px;
+}
+.tws-sentinel {
+  height: 26px;
+  font-size: 11px;
+  color: #ffe08a;
+  background: #1b1e26;
+  border: 1px dashed #8a6d2f;
+  border-radius: 4px;
+}
+.tws-disabled {
+  opacity: 0.55;
+}
+.tws-path {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.tws-arg {
+  width: 54px !important;
+}
+.tws-summary {
+  max-width: 130px;
+  overflow: hidden;
+  color: #9aa3b2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tws-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 18px;
+}
+.tws-hint {
+  margin: 0;
+  color: #9aa3b2;
+  font-size: 11px;
+}
+.tws-error {
+  color: #ff9d94;
+}
+.tws-footer {
+  justify-content: flex-end;
+}
+.tws-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.tws-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 440px);
+  max-height: 86vh;
+  background: #232833;
+  border: 1px solid #4a5568;
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+.tws-dialog-head,
+.tws-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #3a4050;
+}
+.tws-dialog-foot {
+  justify-content: flex-end;
+  border-top: 1px solid #3a4050;
+  border-bottom: 0;
+}
+.tws-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow: auto;
+}
+.tws-field {
+  align-items: flex-start;
+}
+.tws-field > span {
+  flex: none;
+  width: 88px;
+  padding-top: 5px;
+  color: #9aa3b2;
+}
+.tws-textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 6px;
+  font-size: 12px;
+  color: #e6e8ee;
+  background: #1b1e26;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  resize: vertical;
+}
+.tws-ctx {
+  position: fixed;
+  z-index: 500;
+  min-width: 150px;
+  padding: 3px;
+  background: #2a2f3a;
+  border: 1px solid #4a5568;
+  border-radius: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.tws-ctx button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  color: #e6e8ee;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.tws-ctx button:hover {
+  background: #3a4150;
+}
+.tws-ctx-head {
+  padding: 4px 8px;
+  color: #7f8898;
+  font-size: 10px;
+}
+.tws-pick-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px;
+  color: #e6e8ee;
+  background: #1b1e26;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.tws-pick-item:hover {
+  border-color: #4da3ff;
+}
+#canvas-wrap.pick-zone,
+#right.pick-zone,
+#player-list.pick-zone,
+#trigger-list.pick-zone {
+  outline: 2px dashed #4da3ff;
+  outline-offset: -2px;
+}

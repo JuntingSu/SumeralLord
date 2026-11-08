@@ -1,5 +1,5 @@
 // 编辑器状态：可变地图文档 + 版本号，画布命令式重绘，面板按版本刷新。
-// 触发器编辑状态由 legacy/scripteditor.js 自行维护，这里不再保留第二份实现。
+// 触发器编辑状态由 trigger/workspace-store.ts 维护，这里只保留地图文档与画笔状态。
 import { create } from 'zustand';
 import type { MapFileData, UserMapMeta } from '@dl/shared';
 import { DEFAULT_BRUSH, applyBrush, type BrushState } from '../core/brush';

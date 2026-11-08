@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MapFileData, MapPlayer } from '@dl/shared';
 import { AI_LABELS, AI_LEVELS, FLAG_IMAGE_NUMS, flagColor, flagImage } from '../core/constants';
 import { useEditorStore } from '../store/editorStore';
+import { TriggerManagerPanel } from '../trigger/components/TriggerManagerPanel';
 
 function hasTriggers(map: MapFileData): boolean {
   return Array.isArray(map.triggers) && map.triggers.length > 0;
@@ -484,19 +485,7 @@ export function RightPanel() {
       <InfoTab hidden={activeTab !== 'info'} />
       <PlayersTab hidden={activeTab !== 'players'} />
       <div className="tab-page" id="tab-triggers" hidden={activeTab !== 'triggers'}>
-        <div className="trg-new">
-          <input id="trg-new-id" placeholder="触发器 id（≤64 字符）" maxLength={64} />
-          <div className="trg-new-actions">
-            <button id="btn-trg-create" type="button" title="新建触发器">
-              ＋ 新建触发器
-            </button>
-            <button id="btn-trg-folder" type="button" title="新建文件夹">
-              ＋ 新建文件夹
-            </button>
-          </div>
-        </div>
-        <div id="trigger-list"></div>
-        <p className="hint">点击「编辑」回到左侧「脚本」栏进行编辑</p>
+        <TriggerManagerPanel />
       </div>
     </aside>
   );

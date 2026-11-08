@@ -6,7 +6,8 @@ import { useAuth } from '../stores/auth';
 import { EditorCanvas } from './components/EditorCanvas';
 import { LeftPanel } from './components/LeftPanel';
 import { RightPanel } from './components/RightPanel';
-import { LegacyScriptPanel } from './components/LegacyScriptPanel';
+import { TriggerScriptPanel } from './trigger/components/TriggerScriptPanel';
+import { TriggerWorkspaceHost } from './trigger/components/TriggerWorkspaceHost';
 import { Topbar } from './components/Topbar';
 import { drawPreview } from './canvas/renderer';
 import {
@@ -525,7 +526,7 @@ export default function NewMapEditorPage() {
       />
 
       <main>
-        {!mobile ? <LeftPanel scriptPanel={<LegacyScriptPanel />} /> : null}
+        {!mobile ? <LeftPanel scriptPanel={<TriggerScriptPanel />} /> : null}
         <EditorCanvas>
           <div id="board-actions">
             <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" onClick={undo}>
@@ -600,6 +601,8 @@ export default function NewMapEditorPage() {
         {!mobile ? <div id="right-resizer" title="拖动调整右侧面板宽度" /> : null}
         {!mobile ? <RightPanel /> : null}
       </main>
+
+      <TriggerWorkspaceHost />
 
       <div id="m-toast" className={status.kind === 'error' ? 'error show' : status.text !== '就绪' ? 'ok show' : ''}>
         {status.text}
@@ -771,74 +774,6 @@ export default function NewMapEditorPage() {
           </dialog>
         </>
       ) : null}
-      <dialog id="dlg-order-editor">
-        <div className="dlg-head">
-          <h3>设置行动顺序</h3>
-          <button id="dlg-order-editor-close" className="dlg-close" title="关闭">
-            ✕
-          </button>
-        </div>
-        <div className="dlg-body">
-          <p className="hint">按住势力拖动调整顺序；从上到下依次行动。</p>
-          <div id="order-editor-list" className="order-editor-list"></div>
-          <div className="dlg-btns">
-            <button id="order-editor-cancel" type="button">
-              取消
-            </button>
-            <button id="order-editor-submit" type="button" className="primary">
-              提交
-            </button>
-          </div>
-        </div>
-      </dialog>
-
-      <dialog id="dlg-text-editor" className="te-dlg">
-        <div className="dlg-head">
-          <h3>文本编辑器</h3>
-          <button id="dlg-text-editor-close" className="dlg-close" title="关闭">
-            ✕
-          </button>
-        </div>
-        <div className="dlg-body">
-          <textarea id="te-text" rows={7} placeholder="输入文本，可从下方插入 gamestate 变量"></textarea>
-          <div className="te-actions">
-            <button id="te-insert" type="button">
-              ＋ 插入变量
-            </button>
-          </div>
-          <div id="te-choice" hidden>
-            <div className="te-choice-head">选项</div>
-            <div id="te-choice-list"></div>
-            <button id="te-choice-add" type="button">
-              ＋ 添加选项
-            </button>
-          </div>
-          <div id="te-tree" className="te-tree"></div>
-          <div className="dlg-btns">
-            <button id="te-cancel" type="button">
-              取消
-            </button>
-            <button id="te-submit" type="button" className="primary">
-              提交
-            </button>
-          </div>
-        </div>
-      </dialog>
-
-      <dialog id="dlg-pick-text">
-        <div className="dlg-head">
-          <h3>选择文本</h3>
-          <button id="dlg-pick-text-close" className="dlg-close" title="关闭">
-            ✕
-          </button>
-        </div>
-        <div className="dlg-body">
-          <div id="pick-text-list" className="pick-text-list"></div>
-        </div>
-      </dialog>
-
-      <div id="trg-param-pop" className="trg-param-pop" hidden></div>
-      <div id="ctx-menu" className="ctx-menu" hidden></div>
 
     </div>
   );

@@ -39,6 +39,14 @@ export function createTriggerBuild({
     };
   }
 
+  function walk(list, fn) {
+    for (let i = 0; i < list.length; i++) {
+      if (fn(list[i], list, i)) return true;
+      if (list[i].children && list[i].children.length && walk(list[i].children, fn)) return true;
+    }
+    return false;
+  }
+
   function collectEditorConditions() {
     const out = [];
     walk(getState().cond, (n) => {

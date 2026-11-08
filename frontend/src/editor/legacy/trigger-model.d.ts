@@ -15,6 +15,7 @@ export interface TriggerDraftNode {
 
 export function createTriggerModel(deps: Record<string, unknown>): {
   newNode: (op: string, kind: 'condition' | 'effect') => TriggerDraftNode;
+  padSeq: (n: number) => string;
   nextTriggerId: () => string;
   collectTextIds: () => Set<string>;
   collectVarIds: () => Set<string>;

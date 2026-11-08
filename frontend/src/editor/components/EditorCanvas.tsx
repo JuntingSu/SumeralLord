@@ -5,7 +5,7 @@ import { OWNER_LABELS, TERRAIN_LABELS } from '../core/constants';
 import { centerOf, computeLayout, pickIndex } from '../canvas/geometry';
 import { draw, onSpriteReady, preloadAllFlags } from '../canvas/renderer';
 import { useEditorStore } from '../store/editorStore';
-import { getLegacyScriptEditor } from './LegacyScriptPanel';
+import { useTriggerWorkspace } from '../trigger/workspace-store';
 
 const PAN_CLICK_SLOP = 4;
 const SQRT3 = Math.sqrt(3);
@@ -137,7 +137,7 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
       const s = useEditorStore.getState();
       if (!s.map) return;
       if (s.tool === 'script') {
-        getLegacyScriptEditor()?.handleBoardClick(indexAt(clientX, clientY));
+        useTriggerWorkspace.getState().handleBoardClick(indexAt(clientX, clientY));
         return;
       }
       if (s.tool !== 'paint') {
