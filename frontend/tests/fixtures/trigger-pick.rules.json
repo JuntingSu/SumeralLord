@@ -1,0 +1,62 @@
+{
+  "paramRules": {
+    "tile": "board.tile",
+    "int": "none",
+    "flag": "none",
+    "text": "none",
+    "force": "list.force",
+    "seat": "none",
+    "owner": "none",
+    "team": "none",
+    "difficulty": "none",
+    "trigger": "list.trigger",
+    "bool": "none",
+    "phase": "none",
+    "terrain": "board.terrain",
+    "compare": "none",
+    "tileFogMode": "none",
+    "position": "none",
+    "placement": "none",
+    "tileList": "none",
+    "seatList": "none",
+    "orderEditor": "none",
+    "statePath": "none",
+    "stateValue": "none",
+    "valueMode": "none",
+    "varValueMode": "none",
+    "operator": "none",
+    "textId": "list.text",
+    "varId": "list.var",
+    "textEditor": "none"
+  },
+  "zones": {
+    "board.tile": "board",
+    "board.terrain": "board",
+    "board.strength": "board",
+    "list.force": "players",
+    "list.trigger": "triggers",
+    "list.text": "triggers",
+    "list.var": "triggers",
+    "none": "none"
+  },
+  "expected": [
+    { "stateKind": "terrain", "path": "gamestate.tiles.1.terrain", "kind": "board.terrain" },
+    { "stateKind": "owner", "path": "gamestate.tiles.1.soldier.owner", "kind": "list.force" },
+    { "stateKind": "seat", "path": "gamestate.tiles.1.soldier.owner", "kind": "list.force" },
+    { "stateKind": "int", "path": "gamestate.tiles.1.soldier.strength", "kind": "board.strength" },
+    { "stateKind": "int", "path": "gamestate.turn", "kind": "none" },
+    { "stateKind": "bool", "path": "gamestate.finished", "kind": "none" }
+  ],
+  "pathArgs": [
+    { "key": "seat", "kind": "list.force" },
+    { "key": "tile", "kind": "board.tile" },
+    { "key": "trigger", "kind": "list.trigger" },
+    { "key": "text", "kind": "list.text" },
+    { "key": "var", "kind": "list.var" },
+    { "key": "unknown", "kind": "none" }
+  ],
+  "placement": [
+    { "placement": "tile", "kind": "board.tile" },
+    { "placement": "screen", "kind": "none" }
+  ]
+}

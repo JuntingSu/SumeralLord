@@ -1,0 +1,650 @@
+{
+  "condition": [
+    {
+      "op": "and",
+      "kind": "condition",
+      "label": "全部满足",
+      "group": true,
+      "params": []
+    },
+    {
+      "op": "or",
+      "kind": "condition",
+      "label": "任一满足",
+      "group": true,
+      "params": []
+    },
+    {
+      "op": "not",
+      "kind": "condition",
+      "label": "不满足",
+      "group": true,
+      "single": true,
+      "params": []
+    },
+    {
+      "op": "tile_owner_changed",
+      "kind": "condition",
+      "label": "地块归属变化",
+      "text": "地块 {tile} 归属由 {from} 变为 {to}",
+      "params": [
+        {
+          "key": "tile",
+          "type": "tile",
+          "label": "地块",
+          "any": true
+        },
+        {
+          "key": "from",
+          "type": "owner",
+          "label": "原归属",
+          "def": "any",
+          "any": true
+        },
+        {
+          "key": "to",
+          "type": "owner",
+          "label": "新归属",
+          "any": true
+        }
+      ]
+    },
+    {
+      "op": "force_gone",
+      "kind": "condition",
+      "label": "势力消失",
+      "text": "势力 {force} 消失",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力",
+          "def": "any",
+          "any": true
+        }
+      ]
+    },
+    {
+      "op": "state_assert",
+      "kind": "condition",
+      "label": "断言",
+      "text": "断言 {path} {cmp} {value_mode} {value} {value_ref}",
+      "params": [
+        {
+          "key": "path",
+          "type": "statePath",
+          "label": "变量"
+        },
+        {
+          "key": "cmp",
+          "type": "compare",
+          "label": "比较",
+          "def": "="
+        },
+        {
+          "key": "value_mode",
+          "type": "valueMode",
+          "label": "预期值来源",
+          "def": "literal"
+        },
+        {
+          "key": "value",
+          "type": "stateValue",
+          "label": "预期值"
+        },
+        {
+          "key": "value_ref",
+          "type": "statePath",
+          "label": "预期值变量"
+        }
+      ]
+    },
+    {
+      "op": "phase_start",
+      "kind": "condition",
+      "label": "阶段开始",
+      "text": "势力 {force} 的 {phase} 阶段开始，回合 {turn}",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力",
+          "def": "any",
+          "any": true
+        },
+        {
+          "key": "phase",
+          "type": "phase",
+          "label": "阶段",
+          "def": "any",
+          "any": true
+        },
+        {
+          "key": "turn",
+          "type": "int",
+          "label": "回合",
+          "def": "any",
+          "any": true,
+          "min": 1
+        }
+      ]
+    },
+    {
+      "op": "phase_end",
+      "kind": "condition",
+      "label": "阶段结束",
+      "text": "势力 {force} 的 {phase} 阶段结束，回合 {turn}",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力",
+          "def": "any",
+          "any": true
+        },
+        {
+          "key": "phase",
+          "type": "phase",
+          "label": "阶段",
+          "def": "any",
+          "any": true
+        },
+        {
+          "key": "turn",
+          "type": "int",
+          "label": "回合",
+          "def": "any",
+          "any": true,
+          "min": 1
+        }
+      ]
+    },
+    {
+      "op": "turn_start",
+      "kind": "condition",
+      "label": "回合开始",
+      "text": "第 {turn} 回合开始",
+      "params": [
+        {
+          "key": "turn",
+          "type": "int",
+          "label": "回合",
+          "def": "any",
+          "any": true,
+          "min": 1
+        }
+      ]
+    },
+    {
+      "op": "trigger_fired",
+      "kind": "condition",
+      "label": "触发器连锁",
+      "text": "连锁自触发器 {trigger_id}",
+      "params": [
+        {
+          "key": "trigger_id",
+          "type": "trigger",
+          "label": "触发器",
+          "def": "any",
+          "any": true
+        }
+      ]
+    }
+  ],
+  "effect": [
+    {
+      "op": "spawn_soldier",
+      "kind": "effect",
+      "label": "生成兵",
+      "text": "在地块 {tile} 为 {force} 生成 {strength} 兵（移动 {movement}）",
+      "params": [
+        {
+          "key": "tile",
+          "type": "tile",
+          "label": "地块"
+        },
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力",
+          "spawn": true
+        },
+        {
+          "key": "strength",
+          "type": "int",
+          "label": "兵力",
+          "min": 1
+        },
+        {
+          "key": "movement",
+          "type": "bool",
+          "label": "移动",
+          "def": "false"
+        }
+      ]
+    },
+    {
+      "op": "update_soldier",
+      "kind": "effect",
+      "label": "修改兵",
+      "text": "修改地块 {tile} 的兵 {patch_key} {patch_value}",
+      "params": [
+        {
+          "key": "tile",
+          "type": "tile",
+          "label": "地块"
+        },
+        {
+          "key": "strength",
+          "type": "int",
+          "label": "兵力",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true,
+          "min": 0
+        },
+        {
+          "key": "owner",
+          "type": "seat",
+          "label": "归属",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true
+        },
+        {
+          "key": "movement",
+          "type": "bool",
+          "label": "移动",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true
+        }
+      ]
+    },
+    {
+      "op": "remove_soldier",
+      "kind": "effect",
+      "label": "移除兵",
+      "text": "移除地块 {tile} 的兵",
+      "params": [
+        {
+          "key": "tile",
+          "type": "tile",
+          "label": "地块"
+        }
+      ]
+    },
+    {
+      "op": "set_terrain",
+      "kind": "effect",
+      "label": "修改地形",
+      "text": "把地块 {tile} 的地形改为 {terrain}",
+      "params": [
+        {
+          "key": "tile",
+          "type": "tile",
+          "label": "地块"
+        },
+        {
+          "key": "terrain",
+          "type": "terrain",
+          "label": "地形"
+        }
+      ]
+    },
+    {
+      "op": "update_force",
+      "kind": "effect",
+      "label": "修改势力",
+      "text": "修改势力 {force} {patch_key} {patch_value}",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力"
+        },
+        {
+          "key": "name",
+          "type": "text",
+          "label": "名称",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true,
+          "maxLen": 64
+        },
+        {
+          "key": "flag",
+          "type": "flag",
+          "label": "旗帜",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true
+        },
+        {
+          "key": "team",
+          "type": "team",
+          "label": "队伍",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true
+        },
+        {
+          "key": "points",
+          "type": "int",
+          "label": "加点",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true,
+          "min": 0
+        },
+        {
+          "key": "computer",
+          "type": "difficulty",
+          "label": "难度",
+          "def": "unchanged",
+          "unchanged": true,
+          "patch": true
+        }
+      ]
+    },
+    {
+      "op": "clear_force",
+      "kind": "effect",
+      "label": "清除势力",
+      "text": "清除势力 {force}",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力"
+        }
+      ]
+    },
+    {
+      "op": "transfer_control",
+      "kind": "effect",
+      "label": "转移控制权",
+      "text": "把玩家势力控制权交给新建 AI，AI 难度 {ai_level}",
+      "params": [
+        {
+          "key": "ai_level",
+          "type": "difficulty",
+          "label": "AI 难度",
+          "values": [
+            1,
+            2,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "op": "set_turn_order",
+      "kind": "effect",
+      "label": "设置行动顺序",
+      "text": "设置行动顺序为 {order}",
+      "params": [
+        {
+          "key": "order",
+          "type": "orderEditor",
+          "label": "座次顺序"
+        }
+      ]
+    },
+    {
+      "op": "set_fog",
+      "kind": "effect",
+      "label": "设置迷雾",
+      "text": "设置迷雾：{enabled}",
+      "params": [
+        {
+          "key": "enabled",
+          "type": "bool",
+          "label": "开关",
+          "def": "unchanged",
+          "unchanged": true,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "op": "set_tile_fog",
+      "kind": "effect",
+      "label": "设置迷雾地块",
+      "text": "地块 {tile} 迷雾：{mode}",
+      "params": [
+        {
+          "key": "tile",
+          "type": "tile",
+          "label": "地块"
+        },
+        {
+          "key": "mode",
+          "type": "tileFogMode",
+          "label": "迷雾状态",
+          "def": "fog"
+        }
+      ]
+    },
+    {
+      "op": "show_text",
+      "kind": "effect",
+      "label": "显示文本",
+      "text": "文本ID：{text_id}，内容：{text}（位置 {placement}）",
+      "params": [
+        {
+          "key": "text_id",
+          "type": "textId",
+          "label": "文本ID",
+          "maxLen": 64,
+          "placeholder": "指定文本 id 或点触发器拾取"
+        },
+        {
+          "key": "text",
+          "type": "textEditor",
+          "label": "内容",
+          "maxLen": 4000
+        },
+        {
+          "key": "placement",
+          "type": "placement",
+          "label": "位置",
+          "def": "screen:top-right"
+        }
+      ]
+    },
+    {
+      "op": "show_choice_text",
+      "kind": "effect",
+      "label": "显示选项文本",
+      "text": "文本ID：{text_id}，内容：{text}（位置 {placement}）",
+      "params": [
+        {
+          "key": "text_id",
+          "type": "textId",
+          "label": "文本ID",
+          "maxLen": 64,
+          "placeholder": "指定文本 id 或点触发器拾取"
+        },
+        {
+          "key": "text",
+          "type": "textEditor",
+          "label": "内容",
+          "maxLen": 4000
+        },
+        {
+          "key": "placement",
+          "type": "placement",
+          "label": "位置",
+          "def": "screen:top-right"
+        }
+      ]
+    },
+    {
+      "op": "hide_text",
+      "kind": "effect",
+      "label": "隐藏文本",
+      "text": "隐藏 {text_id}",
+      "params": [
+        {
+          "key": "text_id",
+          "type": "textId",
+          "label": "文本ID",
+          "maxLen": 64,
+          "placeholder": "指定文本 id 或点触发器拾取"
+        }
+      ]
+    },
+    {
+      "op": "declare",
+      "kind": "effect",
+      "label": "设置数字变量",
+      "text": "设置数字变量 ID {var_id} 值 {init} {init_mode} {init_ref}",
+      "params": [
+        {
+          "key": "var_id",
+          "type": "text",
+          "label": "ID",
+          "maxLen": 64,
+          "placeholder": "变量 id"
+        },
+        {
+          "key": "init",
+          "type": "int",
+          "label": "值"
+        },
+        {
+          "key": "init_mode",
+          "type": "varValueMode",
+          "label": "输入方式",
+          "def": "literal"
+        },
+        {
+          "key": "init_ref",
+          "type": "statePath",
+          "label": "变量"
+        }
+      ]
+    },
+    {
+      "op": "change",
+      "kind": "effect",
+      "label": "修改数字变量",
+      "text": "修改数字变量 ID {var_id} {operator} {param} {param_mode} {param_ref}",
+      "params": [
+        {
+          "key": "var_id",
+          "type": "varId",
+          "label": "ID",
+          "maxLen": 64,
+          "placeholder": "变量 id 或点触发器拾取"
+        },
+        {
+          "key": "operator",
+          "type": "operator",
+          "label": "运算符",
+          "def": "+"
+        },
+        {
+          "key": "param",
+          "type": "int",
+          "label": "值"
+        },
+        {
+          "key": "param_mode",
+          "type": "varValueMode",
+          "label": "输入方式",
+          "def": "literal"
+        },
+        {
+          "key": "param_ref",
+          "type": "statePath",
+          "label": "变量"
+        }
+      ]
+    },
+    {
+      "op": "insert_move_intent",
+      "kind": "effect",
+      "label": "插入移动意图",
+      "text": "让 {force} 把地块 {from} 的兵移动到 {to}",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力"
+        },
+        {
+          "key": "from",
+          "type": "tile",
+          "label": "起点"
+        },
+        {
+          "key": "to",
+          "type": "tile",
+          "label": "终点"
+        }
+      ]
+    },
+    {
+      "op": "insert_attack_intent",
+      "kind": "effect",
+      "label": "插入进攻意图",
+      "text": "让 {force} 从地块 {from} 进攻 {to}",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力"
+        },
+        {
+          "key": "from",
+          "type": "tile",
+          "label": "起点"
+        },
+        {
+          "key": "to",
+          "type": "tile",
+          "label": "终点"
+        }
+      ]
+    },
+    {
+      "op": "insert_add_point_intent",
+      "kind": "effect",
+      "label": "插入加点意图",
+      "text": "让 {force} 在地块 {coordinate} 加点 {amount}",
+      "params": [
+        {
+          "key": "force",
+          "type": "force",
+          "label": "势力"
+        },
+        {
+          "key": "coordinate",
+          "type": "tile",
+          "label": "地块"
+        },
+        {
+          "key": "amount",
+          "type": "int",
+          "label": "点数",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "op": "end_game",
+      "kind": "effect",
+      "label": "结束游戏",
+      "text": "游戏结束，获胜队伍 {winning_team}",
+      "params": [
+        {
+          "key": "winning_team",
+          "type": "team",
+          "label": "获胜队伍"
+        }
+      ]
+    }
+  ]
+}

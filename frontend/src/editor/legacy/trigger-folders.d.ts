@@ -1,0 +1,21 @@
+export function createTriggerFolders(deps: Record<string, unknown>): {
+  nextFolderId: () => string;
+  uniqueFolderName: () => string;
+  createFolder: (parentId?: string | null, name?: string | null) => { id: string; name: string; parentId: string | null };
+  expandFolderAncestors: (folderId: string) => void;
+  rootFolderList: () => unknown[];
+  folderPath: (folder: unknown) => string;
+  parseFolderMeta: (raw: unknown, validTriggers: Set<string>) => unknown;
+  loadFolderMeta: (map: unknown, validTriggers: Set<string>) => void;
+  sanitizeFolders: (validTriggers: Set<string>) => void;
+  buildEditorTree: (parentId?: string | null) => unknown[];
+  syncEditorMetaToMap: () => void;
+  ensureFolders: (map: unknown) => void;
+  folderOfTrigger: (id: string) => { id: string; name: string; parentId: string | null } | null;
+  defaultTargetFolder: () => string | null;
+  assignTriggerToFolder: (triggerId: string, folderId: string) => void;
+  removeTriggerFromFolders: (triggerId: string) => void;
+  renameTriggerInFolders: (oldId: string, newId: string) => void;
+  flattenTriggerIds: (parentId?: string | null, out?: string[]) => string[];
+  orderMapTriggers: (map: unknown) => void;
+};

@@ -1,0 +1,25 @@
+{
+  "type": "folder",
+  "id": "folder_1",
+  "name": "第一章",
+  "collapsed": false,
+  "children": [
+    {
+      "type": "folder",
+      "id": "folder_2",
+      "name": "支线",
+      "collapsed": true,
+      "children": [
+        {
+          "type": "folder",
+          "id": "folder_3",
+          "name": "隐藏",
+          "collapsed": false,
+          "children": [{ "type": "trigger", "id": "trigger_03" }]
+        },
+        { "type": "trigger", "id": "trigger_02" }
+      ]
+    },
+    { "type": "trigger", "id": "trigger_01" }
+  ]
+}

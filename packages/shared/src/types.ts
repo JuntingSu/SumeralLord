@@ -153,7 +153,35 @@ export interface MapFullData {
   trigger_schema_version?: number;
   /** 战役触发器定义；缺省/空数组 = 普通地图 */
   triggers?: TriggerDef[];
+  /** 编辑器专用元数据（触发器文件夹树等）；不参与对局逻辑 */
+  editor_meta?: EditorMeta;
 }
+
+/** 编辑器触发器文件夹节点（editor_meta.trigger_tree） */
+export interface TriggerTreeFolderNode {
+  type: 'folder';
+  id: string;
+  name: string;
+  collapsed?: boolean;
+  children: TriggerTreeNode[];
+}
+
+/** 编辑器触发器叶子节点（editor_meta.trigger_tree） */
+export interface TriggerTreeTriggerNode {
+  type: 'trigger';
+  id: string;
+}
+
+export type TriggerTreeNode = TriggerTreeFolderNode | TriggerTreeTriggerNode;
+
+/** 编辑器专用元数据；随地图 JSON 保存，后端校验忽略 */
+export interface EditorMeta {
+  version: number;
+  trigger_tree: TriggerTreeNode[];
+}
+
+/** 地图文件数据：文件内不含 id（由文件名派生），编辑器读写使用该类型 */
+export type MapFileData = Omit<MapFullData, 'id'> & { id?: string };
 
 export interface MapMeta {
   id: string;

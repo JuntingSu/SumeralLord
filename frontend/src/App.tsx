@@ -1,5 +1,5 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import type { ReactNode } from 'react';
 import { useAuth } from './stores/auth';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -23,6 +23,8 @@ import MyAssets from './pages/MyAssets';
 import CommunityAssets from './pages/CommunityAssets';
 import TerrainEditor from './pages/TerrainEditor';
 import Workshop from './pages/Workshop';
+
+const NewMapEditorPage = lazy(() => import('./editor/NewMapEditorPage'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token);
@@ -81,6 +83,19 @@ export default function App() {
           </RequireAuth>
         }
       />
+      {/* 地图编辑器：统一挂在 /mapeditor（原独立编辑器已下线） */}
+      <Route
+        path="/mapeditor"
+        element={
+          <RequireAuth>
+            <Suspense fallback={null}>
+              <NewMapEditorPage />
+            </Suspense>
+          </RequireAuth>
+        }
+      />
+      {/* 旧地址兼容：/newmapeditor 永久重定向到 /mapeditor */}
+      <Route path="/newmapeditor" element={<Navigate to="/mapeditor" replace />} />
       <Route
         path="/room/:roomId"
         element={

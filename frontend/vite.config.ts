@@ -21,7 +21,6 @@ export default defineConfig({
     proxy: {
       '/api':      'http://localhost:4096',
       '/static':   'http://localhost:4096',
-      '/mapeditor': 'http://localhost:4096',
       '/ws':       { target: 'http://localhost:4096', ws: true },
     },
   },

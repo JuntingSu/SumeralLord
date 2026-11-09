@@ -92,12 +92,13 @@ export default function PveRoom() {
       sessionStorage.removeItem('dl_pve_test_mode');
       sessionStorage.removeItem('dl_pve_test_origin');
       sessionStorage.removeItem('dl_pve_work_v1');
+      sessionStorage.removeItem('dl_pve_test_route');
     } catch {
       // 本地存储不可用时仍返回编辑器（编辑器会加载服务器默认地图）
     }
     window.location.href = workId
-      ? `/mapeditor/?embed=1&work=${encodeURIComponent(workId)}`
-      : '/mapeditor/?embed=1';
+      ? `/mapeditor?work=${encodeURIComponent(workId)}`
+      : '/mapeditor';
   };
 
   const loadSaveMeta = useCallback(async () => {

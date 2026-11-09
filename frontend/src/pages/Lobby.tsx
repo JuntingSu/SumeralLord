@@ -326,13 +326,13 @@ export default function Lobby() {
               aria-label="更多功能"
               className="absolute bottom-full left-0 mb-3 w-44 overflow-hidden rounded-xl border border-slate-700 bg-slate-800 py-1 shadow-xl"
             >
-              <a
-                href="/mapeditor/?embed=1"
-                title="打开独立地图编辑器（服务器与当前大厅一致）"
+              <Link
+                to="/mapeditor"
+                title="打开地图编辑器（服务器与当前大厅一致）"
                 className="block px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-700"
               >
                 🗺 地图编辑器
-              </a>
+              </Link>
               <Link to="/maps" className="block px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-700">
                 🧭 浏览地图
               </Link>
