@@ -6,6 +6,8 @@ backend/static/skin/
 # PVE 本地地图产物（运行时生成，不入库）
 backend/static/pve_maps/
 mapeditor-release/
+# 旧版独立地图编辑器（已下线，仅本地保留参考；路由 /mapeditor 由 React 版接管）
+/mapeditor/
 temp/
 .zcode/
 .agents/
