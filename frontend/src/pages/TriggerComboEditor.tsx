@@ -15,6 +15,8 @@ import { ComboScriptPanel } from '../editor/combo/ComboScriptPanel';
 import { ComboInputEditor } from '../editor/combo/ComboInputEditor';
 import { ComboParamSettings } from '../editor/combo/ComboParamSettings';
 import { ComboMetaPanel } from '../editor/combo/ComboMetaPanel';
+import { ComboAttachmentPanel } from '../editor/combo/ComboAttachmentPanel';
+import { HexCropEditor } from '../components/HexCropEditor';
 import { TriggerWorkspaceProvider } from '../editor/trigger/workspace-context';
 import '../editor/trigger/trigger.css';
 import '../editor/combo/combo.css';
@@ -24,6 +26,8 @@ const KIND_LABEL: Record<string, string> = {
   effect: '效果组合',
   value: '值组合',
 };
+
+const COMBO_DEFAULT_IMAGE = '/static/combo-default.svg';
 
 export default function TriggerComboEditor() {
   const { id } = useParams<{ id: string }>();
@@ -36,7 +40,7 @@ export default function TriggerComboEditor() {
   const workspace = useMemo(() => createComboWorkspace(), []);
   const store = workspace.store;
   const comboKind = store((s: any) => s.comboKind) as string;
-  const dirty = store((s: any) => s.dirty) as boolean;
+  const storeDirty = store((s: any) => s.dirty) as boolean;
 
   const [savedAsset, setSavedAsset] = useState<AssetDetail | null>(null);
   const [kindChosen, setKindChosen] = useState(false);
@@ -45,6 +49,11 @@ export default function TriggerComboEditor() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const [attachmentSrc, setAttachmentSrc] = useState<string | null>(COMBO_DEFAULT_IMAGE);
+  const [attachmentData, setAttachmentData] = useState<string | null>(null);
+  const [attachmentChanged, setAttachmentChanged] = useState(false);
+  const [cropping, setCropping] = useState(false);
+  const dirty = storeDirty || attachmentChanged;
 
   useEffect(() => {
     let alive = true;
@@ -57,6 +66,10 @@ export default function TriggerComboEditor() {
       setSavedAsset(null);
       setKindChosen(false);
       setLoading(false);
+      setAttachmentSrc(COMBO_DEFAULT_IMAGE);
+      setAttachmentData(null);
+      setAttachmentChanged(false);
+      setCropping(false);
       return () => {
         alive = false;
       };
@@ -88,6 +101,10 @@ export default function TriggerComboEditor() {
         setSavedAsset(detail);
         setKindChosen(true);
         setLoading(false);
+        setAttachmentSrc(detail.previewUrl ?? detail.iconUrl ?? COMBO_DEFAULT_IMAGE);
+        setAttachmentData(null);
+        setAttachmentChanged(false);
+        setCropping(false);
       })
       .catch((err: unknown) => {
         if (!alive) return;
@@ -138,12 +155,16 @@ export default function TriggerComboEditor() {
         name: state.meta.name.trim(),
         tags: [] as string[],
         logic,
+        ...(attachmentChanged && attachmentData ? { preview: attachmentData } : {}),
       };
       if (id) {
         const detail = await createComboVersion(id, payload);
         setSavedAsset(detail);
         store.getState().setSavedAsset(detail as unknown as Record<string, unknown>);
         store.getState().markClean();
+        setAttachmentSrc(detail.previewUrl ?? detail.iconUrl ?? COMBO_DEFAULT_IMAGE);
+        setAttachmentData(null);
+        setAttachmentChanged(false);
         setNotice(`已保存为 v${detail.version}（未发布）`);
       } else {
         const detail = await createComboAsset(payload);
@@ -257,19 +278,22 @@ export default function TriggerComboEditor() {
         <TriggerWorkspaceProvider value={env}>
           <ComboWorkspaceHost workspace={workspace} />
           <div className="combo-body">
-            <section className="combo-area combo-area-meta">
-              <div className="combo-area-head">
-                第三区 · 组合信息 <span>名称 / 简介 / 状态</span>
-              </div>
-              <div className="combo-area-body">
-                <ComboMetaPanel
-                  author={savedAsset?.author ?? user?.username ?? '—'}
-                  savedAsset={savedAsset}
-                  error={error}
-                  notice={notice}
-                />
-              </div>
-            </section>
+            <div className="combo-left-stack">
+              <ComboAttachmentPanel src={attachmentSrc} onEdit={() => setCropping(true)} />
+              <section className="combo-area combo-area-meta">
+                <div className="combo-area-head">
+                  第三区 · 组合信息 <span>名称 / 简介 / 状态</span>
+                </div>
+                <div className="combo-area-body">
+                  <ComboMetaPanel
+                    author={savedAsset?.author ?? user?.username ?? '—'}
+                    savedAsset={savedAsset}
+                    error={error}
+                    notice={notice}
+                  />
+                </div>
+              </section>
+            </div>
 
             <section className="combo-area combo-area-script">
               <div className="combo-area-head">
@@ -293,6 +317,36 @@ export default function TriggerComboEditor() {
           </div>
         </TriggerWorkspaceProvider>
       )}
+
+      {cropping ? (
+        <div className="combo-overlay" onClick={() => setCropping(false)}>
+          <div className="combo-crop-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="combo-dialog-head">
+              <strong>裁切附图（4:3）</strong>
+              <button type="button" className="tws-mini" onClick={() => setCropping(false)}>
+                ×
+              </button>
+            </div>
+            <div className="combo-crop-body">
+              <HexCropEditor
+                shape="rect"
+                aspect={4 / 3}
+                outputWidth={480}
+                outputHeight={360}
+                initialSrc={attachmentSrc}
+                confirmLabel="使用这张附图"
+                onConfirm={(dataUrl) => {
+                  setAttachmentSrc(dataUrl);
+                  setAttachmentData(dataUrl);
+                  setAttachmentChanged(true);
+                  setCropping(false);
+                }}
+                onCancel={() => setCropping(false)}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

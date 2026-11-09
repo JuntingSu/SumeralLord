@@ -109,10 +109,15 @@
   overflow: auto;
   padding: 8px;
 }
-/* 三列纵向并列：第三区 · 第一区 · 第二区，宽度 2:4:4 */
-.combo-editor .combo-area-meta {
+/* 三列纵向并列：第三区（上方再分出第四区）· 第一区 · 第二区，宽度 2:4:4 */
+.combo-editor .combo-left-stack {
   grid-column: 1;
   grid-row: 1;
+  display: grid;
+  grid-template-rows: 1fr 3fr;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
 }
 .combo-editor .combo-area-script {
   grid-column: 2;
@@ -367,6 +372,34 @@
   color: #86efac;
 }
 
+/* ---------- 第四区：附图 ---------- */
+.combo-editor .combo-attachment-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+.combo-editor .combo-attachment-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #10141c;
+  border: 1px solid #2c3340;
+  border-radius: 6px;
+}
+.combo-editor .combo-attachment-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.combo-editor .combo-attachment-upload {
+  flex: none;
+}
+
 /* ---------- 第三区 ---------- */
 .combo-editor .combo-meta {
   display: flex;
@@ -523,6 +556,28 @@
   border-radius: 10px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
+.combo-editor .combo-crop-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, 94vw);
+  height: min(84vh, 760px);
+  overflow: hidden;
+  background: #1a1f29;
+  border: 1px solid #3a4050;
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.combo-editor .combo-crop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: 10px;
+}
+.combo-editor .combo-crop-body > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
 .combo-editor .combo-dialog-head {
   flex: none;
   display: flex;
@@ -627,12 +682,23 @@
     grid-template-rows: auto auto auto;
     overflow: auto;
   }
+  .combo-editor .combo-left-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   .combo-editor .combo-area-input,
   .combo-editor .combo-area-script,
   .combo-editor .combo-area-meta {
     grid-column: 1;
     grid-row: auto;
     min-height: 320px;
+  }
+  .combo-editor .combo-area-attachment {
+    min-height: 240px;
+  }
+  .combo-editor .combo-area-meta {
+    min-height: 360px;
   }
   .combo-editor .combo-area-script {
     min-height: 520px;

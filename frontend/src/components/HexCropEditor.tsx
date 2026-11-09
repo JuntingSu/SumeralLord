@@ -1,5 +1,5 @@
-// 可复用的尖顶六边形裁剪器：上传/拖拽图片 → 缩放平移 → 确认后输出 192×216 PNG data URL。
-// 几何与皮肤工坊共用 frontend/src/lib/hexCrop.ts；地形贴图默认不画深色内描边。
+// 可复用的图片裁剪器：上传/拖拽图片 → 缩放平移 → 确认后输出 PNG data URL。
+// 默认尖顶六边形 192×216（地形/皮肤）；shape='rect' 时输出 4:3 矩形（组合附图）。
 import {
   useEffect,
   useRef,
@@ -13,11 +13,18 @@ import {
   HEX_OUTPUT_HEIGHT,
   HEX_OUTPUT_RADIUS,
   HEX_OUTPUT_WIDTH,
+  RECT_OUTPUT_ASPECT,
+  RECT_OUTPUT_HEIGHT,
+  RECT_OUTPUT_WIDTH,
   drawCheckerboard,
   fitImageToHex,
+  fitImageToRect,
   hexPath,
   previewHexRadius,
+  previewRect,
   renderHexCrop,
+  renderRectCrop,
+  type CropRect,
 } from '../lib/hexCrop';
 
 interface Props {
@@ -28,6 +35,10 @@ interface Props {
   confirmLabel?: string;
   /** 皮肤工坊用 true；地形贴图默认 false */
   innerStroke?: boolean;
+  /** 默认 hex（地形/皮肤）；rect = 4:3 矩形（组合附图） */
+  shape?: 'hex' | 'rect';
+  /** 矩形裁切比例，默认 4:3 */
+  aspect?: number;
   outputWidth?: number;
   outputHeight?: number;
   outputHexRadius?: number;
@@ -46,11 +57,18 @@ export function HexCropEditor({
   onCancel,
   confirmLabel = '确认裁剪',
   innerStroke = false,
-  outputWidth = HEX_OUTPUT_WIDTH,
-  outputHeight = HEX_OUTPUT_HEIGHT,
+  shape = 'hex',
+  aspect = RECT_OUTPUT_ASPECT,
+  outputWidth,
+  outputHeight,
   outputHexRadius = HEX_OUTPUT_RADIUS,
   className = '',
 }: Props) {
+  const rectMode = shape === 'rect';
+  const resolvedOutputWidth =
+    outputWidth ?? (rectMode ? RECT_OUTPUT_WIDTH : HEX_OUTPUT_WIDTH);
+  const resolvedOutputHeight =
+    outputHeight ?? (rectMode ? RECT_OUTPUT_HEIGHT : HEX_OUTPUT_HEIGHT);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [fileName, setFileName] = useState('');
   const [fileInfo, setFileInfo] = useState('');
@@ -64,7 +82,12 @@ export function HexCropEditor({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** 最近一次预览渲染的几何：导出必须用用户看到的那一帧 */
-  const previewGeomRef = useRef({ w: 0, h: 0, hexR: 60 });
+  const previewGeomRef = useRef<{
+    w: number;
+    h: number;
+    hexR: number;
+    rect: CropRect | null;
+  }>({ w: 0, h: 0, hexR: 60, rect: null });
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ dist: number; scale: number; midX: number; midY: number } | null>(null);
 
@@ -92,7 +115,9 @@ export function HexCropEditor({
     if (!img) return;
     const { w, h } = containerSize;
     if (w === 0 || h === 0) return;
-    const next = fitImageToHex(img, w, h, hexR);
+    const next = rectMode
+      ? fitImageToRect(img, previewRect(w, h, aspect))
+      : fitImageToHex(img, w, h, hexR);
     setScale(next.scale);
     setOffset(next.offset);
   };
@@ -101,7 +126,7 @@ export function HexCropEditor({
   useEffect(() => {
     if (!img || containerSize.w === 0 || containerSize.h === 0) return;
     fitImage();
-  }, [img, containerSize]);
+  }, [img, containerSize, rectMode, aspect]);
 
   // 初始图（编辑已有贴图）
   useEffect(() => {
@@ -124,7 +149,7 @@ export function HexCropEditor({
     };
   }, [initialSrc]);
 
-  // 预览：棋盘底 + 图片 + 六边形遮罩/边框/顶点
+  // 预览：棋盘底 + 图片 + 六边形/矩形遮罩与边框
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -145,28 +170,50 @@ export function HexCropEditor({
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, offset.x, offset.y, img.naturalWidth * scale, img.naturalHeight * scale);
     }
-    const cx = w / 2;
-    const cy = h / 2;
-    previewGeomRef.current = { w, h, hexR };
+    const rect = rectMode ? previewRect(w, h, aspect) : null;
+    previewGeomRef.current = { w, h, hexR, rect };
     ctx.beginPath();
     ctx.rect(0, 0, w, h);
-    hexPath(ctx, cx, cy, hexR);
+    if (rect) {
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    } else {
+      hexPath(ctx, w / 2, h / 2, hexR);
+    }
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fill('evenodd');
     ctx.beginPath();
-    hexPath(ctx, cx, cy, hexR);
+    if (rect) {
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    } else {
+      hexPath(ctx, w / 2, h / 2, hexR);
+    }
     ctx.strokeStyle = '#4a9eff';
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = '#4a9eff';
-    for (let i = 0; i < 6; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI) / 3;
-      ctx.beginPath();
-      ctx.arc(cx + hexR * Math.cos(a), cy + hexR * Math.sin(a), 3.5, 0, Math.PI * 2);
-      ctx.fill();
+    if (rect) {
+      ctx.strokeStyle = 'rgba(74, 158, 255, 0.25)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(rect.x + (rect.w * i) / 3, rect.y);
+        ctx.lineTo(rect.x + (rect.w * i) / 3, rect.y + rect.h);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(rect.x, rect.y + (rect.h * i) / 3);
+        ctx.lineTo(rect.x + rect.w, rect.y + (rect.h * i) / 3);
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = '#4a9eff';
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.arc(w / 2 + hexR * Math.cos(a), h / 2 + hexR * Math.sin(a), 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     setZoomText(Math.round(scale * 100) + '%');
-  }, [img, scale, offset, containerSize, hexR]);
+  }, [img, scale, offset, containerSize, hexR, rectMode, aspect]);
 
   const applyZoom = (factor: number, mx?: number, my?: number) => {
     if (!img) return;
@@ -267,18 +314,33 @@ export function HexCropEditor({
 
   const confirm = () => {
     if (!img) return;
-    const { w, h, hexR: previewR } = previewGeomRef.current;
+    const { w, h, hexR: previewR, rect } = previewGeomRef.current;
     const canvas = document.createElement('canvas');
-    canvas.width = outputWidth;
-    canvas.height = outputHeight;
+    canvas.width = resolvedOutputWidth;
+    canvas.height = resolvedOutputHeight;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    renderHexCrop(
-      ctx,
-      img,
-      { scale, offset, viewW: w, viewH: h, hexR: previewR },
-      { width: outputWidth, height: outputHeight, hexRadius: outputHexRadius, innerStroke },
-    );
+    if (rectMode) {
+      if (!rect) return;
+      renderRectCrop(
+        ctx,
+        img,
+        { scale, offset, rect },
+        { width: resolvedOutputWidth, height: resolvedOutputHeight },
+      );
+    } else {
+      renderHexCrop(
+        ctx,
+        img,
+        { scale, offset, viewW: w, viewH: h, hexR: previewR },
+        {
+          width: resolvedOutputWidth,
+          height: resolvedOutputHeight,
+          hexRadius: outputHexRadius,
+          innerStroke,
+        },
+      );
+    }
     onConfirm(canvas.toDataURL('image/png'));
   };
 

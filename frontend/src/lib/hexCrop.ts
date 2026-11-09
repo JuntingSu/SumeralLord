@@ -5,12 +5,58 @@ export const HEX_OUTPUT_WIDTH = 192;
 export const HEX_OUTPUT_HEIGHT = 216;
 export const HEX_OUTPUT_RADIUS = 100;
 
+/** 组合附图：4:3 矩形裁切输出 */
+export const RECT_OUTPUT_WIDTH = 480;
+export const RECT_OUTPUT_HEIGHT = 360;
+export const RECT_OUTPUT_ASPECT = 4 / 3;
+
+export interface CropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface CropView {
   scale: number;
   offset: { x: number; y: number };
   viewW: number;
   viewH: number;
   hexR: number;
+  rect?: CropRect | null;
+}
+
+/** 预览容器内最大的 4:3（或指定比例）矩形，居中并留边距 */
+export function previewRect(
+  containerW: number,
+  containerH: number,
+  aspect = RECT_OUTPUT_ASPECT,
+): CropRect {
+  const margin = 24;
+  const maxW = Math.max(1, containerW - margin * 2);
+  const maxH = Math.max(1, containerH - margin * 2);
+  let w = maxW;
+  let h = w / aspect;
+  if (h > maxH) {
+    h = maxH;
+    w = h * aspect;
+  }
+  return { x: (containerW - w) / 2, y: (containerH - h) / 2, w, h };
+}
+
+/** cover 铺满矩形裁切框（矩形模式的新图/容器尺寸重置） */
+export function fitImageToRect(
+  img: HTMLImageElement,
+  rect: CropRect,
+): { scale: number; offset: { x: number; y: number } } {
+  const s = Math.max(rect.w / img.naturalWidth, rect.h / img.naturalHeight);
+  return {
+    scale: s,
+    offset: {
+      x: rect.x + rect.w / 2 - (img.naturalWidth * s) / 2,
+      y: rect.y + rect.h / 2 - (img.naturalHeight * s) / 2,
+    },
+  };
 }
 
 /** 预览容器内的六边形半径（与皮肤工坊一致） */
@@ -92,4 +138,24 @@ export function renderHexCrop(
     ctx.stroke();
   }
   ctx.restore();
+}
+
+/** 把当前取景重投影到 480×360（4:3）矩形输出画布 */
+export function renderRectCrop(
+  ctx: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  view: { scale: number; offset: { x: number; y: number }; rect: CropRect },
+  opts: { width?: number; height?: number } = {},
+): void {
+  const width = opts.width ?? RECT_OUTPUT_WIDTH;
+  const height = opts.height ?? RECT_OUTPUT_HEIGHT;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const sx = (view.rect.x - view.offset.x) / view.scale;
+  const sy = (view.rect.y - view.offset.y) / view.scale;
+  const sw = view.rect.w / view.scale;
+  const sh = view.rect.h / view.scale;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
 }

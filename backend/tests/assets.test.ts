@@ -973,6 +973,53 @@ describe('触发器组合素材', () => {
     expect(badLogic.statusCode).toBe(400);
   });
 
+  it('组合附图：4:3 PNG、新版本继承/替换、错误尺寸拒绝', async () => {
+    const alice = await registerAndLogin('alice');
+    const preview = pngDataUrl(fakePng(480, 360));
+    const created = await createCombo(alice.token, comboPayload({ preview }));
+    expect(created.iconUrl).toBe('/static/combo-default.svg');
+    expect(created.previewUrl).toBe(`/static/assets/${created.id as string}/v1_preview.png`);
+    const file = await app.inject({ method: 'GET', url: String(created.previewUrl) });
+    expect(file.statusCode).toBe(200);
+    expect(file.rawPayload.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+
+    // 省略 preview → 沿用上一版附图
+    const v2 = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${created.id as string}/versions`,
+      headers: auth(alice.token),
+      payload: comboPayload({ name: '组合 v2' }),
+    });
+    expect(v2.statusCode).toBe(200);
+    expect(v2.json().data.previewUrl).toBe(
+      `/static/assets/${created.id as string}/v2_preview.png`,
+    );
+
+    // 上传新附图
+    const v3 = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${created.id as string}/versions`,
+      headers: auth(alice.token),
+      payload: comboPayload({ name: '组合 v3', preview }),
+    });
+    expect(v3.statusCode).toBe(200);
+    expect(v3.json().data.previewUrl).toBe(
+      `/static/assets/${created.id as string}/v3_preview.png`,
+    );
+
+    // 尺寸不是 480×360 时拒绝
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: auth(alice.token),
+      payload: comboPayload({ preview: pngDataUrl(fakePng(192, 216)) }),
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().message).toContain('480×360');
+  });
+
   it('非本人不能创建新版本/发布', async () => {
     const alice = await registerAndLogin('alice');
     const bob = await registerAndLogin('bob');

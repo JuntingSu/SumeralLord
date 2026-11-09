@@ -47,6 +47,8 @@ import { decodePngDataUrlSized } from '../skin.js';
 const ASSET_ID_RE = /^[a-z]_[a-z0-9]{8}$/;
 const ASSET_PNG_WIDTH = 192;
 const ASSET_PNG_HEIGHT = 216;
+const COMBO_PREVIEW_WIDTH = 480;
+const COMBO_PREVIEW_HEIGHT = 360;
 const COMBO_DEFAULT_ICON_URL = '/static/combo-default.svg';
 const MAX_PAGE_SIZE = 60;
 const DEFAULT_PAGE_SIZE = 12;
@@ -95,6 +97,7 @@ interface ParsedComboInput {
   name: string;
   tags: string[];
   logic: TriggerComboLogic;
+  preview?: string | null;
 }
 
 interface MetaRow {
@@ -195,12 +198,20 @@ function parseComboInput(raw: unknown): ParsedComboInput {
   const error = validateTriggerComboDraft(raw);
   if (error) throw new AssetError(400, 'INVALID_PARAMS', error);
   const input = raw as TriggerComboAssetInput;
+  if (
+    input.preview !== undefined &&
+    input.preview !== null &&
+    typeof input.preview !== 'string'
+  ) {
+    throw new AssetError(400, 'INVALID_PARAMS', 'preview 必须是 base64 data URL、null 或省略');
+  }
   const normalized = normalizeTriggerComboLogic(input.logic);
   if (!normalized) throw new AssetError(400, 'INVALID_PARAMS', '触发器组合逻辑数据损坏');
   return {
     name: input.name.trim(),
     tags: (input.tags ?? []).map((t) => t.trim()),
     logic: normalized,
+    preview: input.preview,
   };
 }
 
@@ -301,24 +312,31 @@ export class AssetStore {
     const input = parseComboInput(raw);
     const id = this.newId('c');
     const now = Date.now();
-    this.db.transaction((tx) => {
-      tx.insert(assets)
-        .values({ id, ownerId: userId, kind: 'trigger_combo', author: username, createdAt: now })
-        .run();
-      tx.insert(assetVersions)
-        .values({
-          assetId: id,
-          version: 1,
-          name: input.name,
-          tags: JSON.stringify(input.tags),
-          logic: JSON.stringify(input.logic),
-          textureFile: null,
-          previewFile: null,
-          published: 0,
-          updatedAt: now,
-        })
-        .run();
-    });
+    let previewFile: string | null = null;
+    try {
+      previewFile = input.preview ? this.writeComboPreview(id, 1, input.preview) : null;
+      this.db.transaction((tx) => {
+        tx.insert(assets)
+          .values({ id, ownerId: userId, kind: 'trigger_combo', author: username, createdAt: now })
+          .run();
+        tx.insert(assetVersions)
+          .values({
+            assetId: id,
+            version: 1,
+            name: input.name,
+            tags: JSON.stringify(input.tags),
+            logic: JSON.stringify(input.logic),
+            textureFile: null,
+            previewFile,
+            published: 0,
+            updatedAt: now,
+          })
+          .run();
+      });
+    } catch (err) {
+      this.removeAssetDir(id);
+      throw err;
+    }
     return this.detail(id, userId)!;
   }
 
@@ -330,20 +348,38 @@ export class AssetStore {
     const current = this.currentVersionRow(id);
     if (!current) throw new AssetError(404, 'ASSET_NOT_FOUND', '素材不存在');
     const input = parseComboInput(raw);
-    this.db
-      .insert(assetVersions)
-      .values({
-        assetId: id,
-        version: current.version + 1,
-        name: input.name,
-        tags: JSON.stringify(input.tags),
-        logic: JSON.stringify(input.logic),
-        textureFile: null,
-        previewFile: null,
-        published: 0,
-        updatedAt: Date.now(),
-      })
-      .run();
+    const version = current.version + 1;
+    const createdFiles: Array<string | null> = [];
+    let previewFile: string | null;
+    try {
+      if (input.preview === undefined) {
+        previewFile = current.previewFile
+          ? this.copyPng(id, current.previewFile, version, true)
+          : null;
+      } else if (input.preview === null) {
+        previewFile = null;
+      } else {
+        previewFile = this.writeComboPreview(id, version, input.preview);
+      }
+      createdFiles.push(previewFile);
+      this.db
+        .insert(assetVersions)
+        .values({
+          assetId: id,
+          version,
+          name: input.name,
+          tags: JSON.stringify(input.tags),
+          logic: JSON.stringify(input.logic),
+          textureFile: null,
+          previewFile,
+          published: 0,
+          updatedAt: Date.now(),
+        })
+        .run();
+    } catch (err) {
+      this.removeFiles(id, createdFiles);
+      throw err;
+    }
     return this.detail(id, userId)!;
   }
 
@@ -1096,6 +1132,26 @@ export class AssetStore {
 
   private fileName(version: number, preview: boolean): string {
     return `v${version}${preview ? '_preview' : ''}.png`;
+  }
+
+  /** 组合附图：固定 480×360（4:3）PNG */
+  private writeComboPreview(assetId: string, version: number, dataUrl: string): string {
+    const decoded = decodePngDataUrlSized(
+      dataUrl,
+      COMBO_PREVIEW_WIDTH,
+      COMBO_PREVIEW_HEIGHT,
+    );
+    if (!decoded) {
+      throw new AssetError(
+        400,
+        'INVALID_PARAMS',
+        `组合附图必须为 ${COMBO_PREVIEW_WIDTH}×${COMBO_PREVIEW_HEIGHT} 的 PNG（≤2MB）`,
+      );
+    }
+    const file = this.fileName(version, true);
+    mkdirSync(this.assetDir(assetId), { recursive: true });
+    writeFileSync(this.filePath(assetId, file), decoded.buf);
+    return file;
   }
 
   private writePng(assetId: string, version: number, preview: boolean, dataUrl: string): string {

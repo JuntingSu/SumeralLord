@@ -185,6 +185,8 @@ export interface TriggerComboAssetInput {
   name: string;
   tags?: string[];
   logic: TriggerComboLogic;
+  /** 4:3 附图（480×360 PNG data URL）；省略 = 沿用上一版，null = 无附图 */
+  preview?: string | null;
 }
 
 /** 素材库列表项 */
