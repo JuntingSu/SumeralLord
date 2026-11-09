@@ -83,8 +83,9 @@ export default function App() {
           </RequireAuth>
         }
       />
+      {/* 地图编辑器：统一挂在 /mapeditor（原独立编辑器已下线） */}
       <Route
-        path="/newmapeditor"
+        path="/mapeditor"
         element={
           <RequireAuth>
             <Suspense fallback={null}>
@@ -93,6 +94,8 @@ export default function App() {
           </RequireAuth>
         }
       />
+      {/* 旧地址兼容：/newmapeditor 永久重定向到 /mapeditor */}
+      <Route path="/newmapeditor" element={<Navigate to="/mapeditor" replace />} />
       <Route
         path="/room/:roomId"
         element={

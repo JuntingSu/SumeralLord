@@ -52,7 +52,7 @@ async function main() {
   }, [token, user]);
 
   try {
-    await page.goto(`${BASE}/newmapeditor`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.goto(`${BASE}/mapeditor`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(1200);
     await page.locator('.tabs button[data-tab="triggers"]').click();
 

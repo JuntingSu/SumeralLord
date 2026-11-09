@@ -26,7 +26,7 @@ export function writePveHandoff(
   if (test) {
     sessionStorage.setItem(PVE_TEST_MODE_KEY, '1');
     sessionStorage.setItem(PVE_TEST_ORIGIN_KEY, id);
-    sessionStorage.setItem(PVE_TEST_ROUTE_KEY, '/newmapeditor');
+    sessionStorage.setItem(PVE_TEST_ROUTE_KEY, '/mapeditor');
     if (workId) sessionStorage.setItem(PVE_WORK_KEY, workId);
     else sessionStorage.removeItem(PVE_WORK_KEY);
   } else {

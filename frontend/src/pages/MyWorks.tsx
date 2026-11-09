@@ -74,7 +74,7 @@ export default function MyWorks() {
                 type="button"
                 className="rounded bg-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-600"
                 onClick={() => {
-                  window.location.href = `/newmapeditor?work=${encodeURIComponent(meta.id)}`;
+                  window.location.href = `/mapeditor?work=${encodeURIComponent(meta.id)}`;
                 }}
               >
                 编辑

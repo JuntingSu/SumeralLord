@@ -1,4 +1,4 @@
-// /newmapeditor：React 版地图编辑器页面。
+// /mapeditor：React 版地图编辑器页面（原独立编辑器已下线，路径保持不变）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { MapFileData, MapMeta } from '@dl/shared';

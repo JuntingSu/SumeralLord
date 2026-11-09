@@ -111,13 +111,13 @@ export default function ModeSelect() {
             </span>
           </div>
 
-          <a href="/mapeditor/?embed=1" className={`${CARD} hover:border-emerald-500 hover:bg-slate-700`}>
+          <Link to="/mapeditor" className={`${CARD} hover:border-emerald-500 hover:bg-slate-700`}>
             <span className="text-3xl" aria-hidden="true">🧱</span>
             <span>
               <span className="block text-lg font-semibold">地图编辑器</span>
               <span className="mt-1 block text-sm text-slate-400">编辑地图，可直接带入 PVE 游玩</span>
             </span>
-          </a>
+          </Link>
         </div>
       </main>
     </div>
