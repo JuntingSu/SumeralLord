@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../stores/auth';
 import { avatarUrl } from '../lib/flags';
@@ -8,6 +9,7 @@ export default function ModeSelect() {
   const navigate = useNavigate();
   const user = useAuth((s) => s.user);
   const logout = useAuth((s) => s.logout);
+  const [assetChooserOpen, setAssetChooserOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -88,16 +90,17 @@ export default function ModeSelect() {
             </span>
           </Link>
 
-          <Link
-            to="/profile/assets/new?from=modes"
+          <button
+            type="button"
+            onClick={() => setAssetChooserOpen(true)}
             className={`${CARD} hover:border-emerald-500 hover:bg-slate-700`}
           >
-            <span className="text-3xl" aria-hidden="true">🏔️</span>
+            <span className="text-3xl" aria-hidden="true">🧩</span>
             <span>
-              <span className="block text-lg font-semibold">地形编辑器</span>
-              <span className="mt-1 block text-sm text-slate-400">新建地形素材，配置邻居与触发器规则</span>
+              <span className="block text-lg font-semibold">素材编辑器</span>
+              <span className="mt-1 block text-sm text-slate-400">编辑地形或触发器组合素材</span>
             </span>
-          </Link>
+          </button>
 
           <div
             className={`${CARD} cursor-not-allowed border-slate-700/60 bg-slate-800/40 opacity-60`}
@@ -120,6 +123,59 @@ export default function ModeSelect() {
           </Link>
         </div>
       </main>
+
+      {assetChooserOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setAssetChooserOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="asset-chooser-title"
+            className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-800 p-5 text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="asset-chooser-title" className="text-lg font-semibold">
+              素材编辑器
+            </h2>
+            <p className="mt-1 text-sm text-slate-400">选择要编辑的素材类型</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => navigate('/profile/assets/new?from=modes')}
+                className="rounded-xl border border-slate-600 bg-slate-900 p-4 text-left transition-colors hover:border-emerald-500 hover:bg-slate-700"
+              >
+                <span className="text-2xl" aria-hidden="true">🏔️</span>
+                <span className="mt-2 block font-semibold">编辑地形</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-400">
+                  新建或编辑地形素材，配置邻居、属性与触发器规则
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/profile/assets/combo/new?from=modes')}
+                className="rounded-xl border border-slate-600 bg-slate-900 p-4 text-left transition-colors hover:border-emerald-500 hover:bg-slate-700"
+              >
+                <span className="text-2xl" aria-hidden="true">🧩</span>
+                <span className="mt-2 block font-semibold">编辑触发器组合</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-400">
+                  新建或编辑可复用的触发器组合素材
+                </span>
+              </button>
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setAssetChooserOpen(false)}
+                className="rounded bg-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-600"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

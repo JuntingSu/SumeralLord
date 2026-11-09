@@ -22,6 +22,7 @@ import MyWorks from './pages/MyWorks';
 import MyAssets from './pages/MyAssets';
 import CommunityAssets from './pages/CommunityAssets';
 import TerrainEditor from './pages/TerrainEditor';
+import TriggerComboEditor from './pages/TriggerComboEditor';
 import Workshop from './pages/Workshop';
 
 const NewMapEditorPage = lazy(() => import('./editor/NewMapEditorPage'));
@@ -202,6 +203,22 @@ export default function App() {
         element={
           <RequireAuth>
             <CommunityAssets />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profile/assets/combo/new"
+        element={
+          <RequireAuth>
+            <TriggerComboEditor />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profile/assets/combo/:id/edit"
+        element={
+          <RequireAuth>
+            <TriggerComboEditor />
           </RequireAuth>
         }
       />

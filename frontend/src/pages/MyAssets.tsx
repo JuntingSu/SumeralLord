@@ -69,9 +69,8 @@ export default function MyAssets() {
           </button>
           <button
             type="button"
-            disabled
-            title="触发器组合编辑器开发中"
-            className="cursor-not-allowed rounded bg-slate-700 px-3 py-1.5 text-sm text-slate-500"
+            onClick={() => navigate('/profile/assets/combo/new')}
+            className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
           >
             ＋ 新建触发器组合
           </button>
@@ -93,7 +92,7 @@ export default function MyAssets() {
           defaultSort="recent"
           emptyText={
             scope === 'mine'
-              ? '还没有素材。点击「新建地形」开始创作。'
+              ? '还没有素材。点击「新建地形」或「新建触发器组合」开始创作。'
               : '还没有订阅素材。去社区素材库看看。'
           }
           headerLeft={
@@ -163,11 +162,14 @@ export default function MyAssets() {
               <>
                 <button
                   type="button"
-                  disabled={busy || asset.kind !== 'terrain'}
-                  title={asset.kind === 'terrain' ? undefined : '触发器组合编辑器开发中'}
+                  disabled={busy}
                   onClick={() => {
                     close();
-                    navigate(`/profile/assets/${asset.id}/edit`);
+                    navigate(
+                      asset.kind === 'terrain'
+                        ? `/profile/assets/${asset.id}/edit`
+                        : `/profile/assets/combo/${asset.id}/edit`,
+                    );
                   }}
                   className="rounded bg-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
