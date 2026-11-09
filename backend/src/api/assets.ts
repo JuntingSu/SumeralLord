@@ -185,13 +185,17 @@ export const assetRoutes: FastifyPluginAsync = async (app) => {
     return ok(reply, result satisfies CommunityWorkListResult);
   });
 
-  // 创建地形素材（首版 v1，未发布）
+  // 创建素材（首版 v1，未发布）：body.kind 区分地形 / 触发器组合
   app.post(
     '/api/assets',
     { preHandler: authPreHandler, bodyLimit: ASSET_BODY_LIMIT },
     async (request, reply) => {
       const user = request.user!;
+      const body = (request.body ?? {}) as { kind?: unknown };
       try {
+        if (body.kind === 'trigger_combo') {
+          return ok(reply, app.assets.createCombo(user.userId, user.username, request.body));
+        }
         return ok(reply, app.assets.createTerrain(user.userId, user.username, request.body));
       } catch (err) {
         return sendError(reply, err);

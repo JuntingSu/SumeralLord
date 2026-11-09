@@ -104,6 +104,89 @@ export interface TerrainAssetInput {
   preview?: string | null;
 }
 
+// ---------- 触发器组合 ----------
+
+export const TRIGGER_COMBO_SCHEMA_VERSION = 1 as const;
+
+/** 组合类型：条件组合 / 效果组合 / 值 */
+export const COMBO_KINDS = ['condition', 'effect', 'value'] as const;
+export type ComboKind = (typeof COMBO_KINDS)[number];
+
+/** 可作为对外暴露参数的类型（有明确值语义） */
+export const COMBO_PARAM_TYPES = [
+  'int',
+  'text',
+  'bool',
+  'seat',
+  'owner',
+  'team',
+  'force',
+  'tile',
+  'terrain',
+  'phase',
+  'difficulty',
+  'compare',
+  'trigger',
+  'textId',
+  'varId',
+] as const;
+export type ComboParamType = (typeof COMBO_PARAM_TYPES)[number];
+
+export const COMBO_COMPONENT_NAME_MAX = 32;
+export const COMBO_DESCRIPTION_MAX = 500;
+export const COMBO_PARAM_MAX = 64;
+export const COMBO_PARAM_NAME_MAX = 32;
+export const COMBO_MAPPING_MAX = 64;
+export const COMBO_INPUT_TEXT_MAX = 4000;
+export const COMBO_INPUT_SEGMENT_MAX = 2048;
+export const COMBO_FRAGMENT_OBJECT_MAX = 1024;
+
+/** int/bool 参数的文本映射：展示标签 → 实际值 */
+export interface ComboParamMappingEntry {
+  label: string;
+  value: number | boolean;
+}
+
+/** 对外暴露的参数；value 不在这里存，未暴露槽的字面值留在 fragment 里 */
+export interface ComboParam {
+  id: string;
+  name: string;
+  type: ComboParamType;
+  /** 仅 int/bool 允许；存在时第二区渲染为下拉栏 */
+  mapping?: ComboParamMappingEntry[];
+}
+
+/** 第二区输入界面：文本 + 参数组件 */
+export type ComboInputSegment =
+  | { type: 'text'; text: string }
+  | { type: 'param'; paramId: string };
+
+/** 第一区草稿树；condition/effect 用 nodes，value 用 value */
+export interface TriggerComboFragment {
+  kind: ComboKind;
+  nodes?: unknown[];
+  value?: unknown;
+}
+
+export interface TriggerComboLogic {
+  schema_version: typeof TRIGGER_COMBO_SCHEMA_VERSION;
+  combo_kind: ComboKind;
+  /** 地图编辑器里使用的组件名 */
+  component_name: string;
+  description: string;
+  params: ComboParam[];
+  fragment: TriggerComboFragment;
+  input: ComboInputSegment[];
+}
+
+/** 触发器组合素材的创建/新版本请求体 */
+export interface TriggerComboAssetInput {
+  kind: 'trigger_combo';
+  name: string;
+  tags?: string[];
+  logic: TriggerComboLogic;
+}
+
 /** 素材库列表项 */
 export interface AssetMeta {
   id: string;
@@ -146,8 +229,8 @@ export interface AssetVersionMeta {
 }
 
 export interface AssetDetail extends AssetMeta {
-  /** 当前展示版本的逻辑；触发器组合本期为 null */
-  logic: TerrainLogic | null;
+  /** 当前展示版本的逻辑；按 kind 区分地形 / 触发器组合 */
+  logic: TerrainLogic | TriggerComboLogic | null;
   versions: AssetVersionMeta[];
 }
 
@@ -383,6 +466,249 @@ export function validateTerrainDraft(raw: unknown): string | null {
   const tagsError = validateAssetTags(raw.tags);
   if (tagsError) return tagsError;
   return validateTerrainLogic(raw.logic);
+}
+
+// ---------- 触发器组合校验 ----------
+
+const COMBO_PARAM_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function validateComboName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return '组合名必须是字符串';
+  const trimmed = raw.trim();
+  if (trimmed.length < 1 || trimmed.length > ASSET_NAME_MAX) return `组合名需为 1..${ASSET_NAME_MAX} 个字符`;
+  if (/[\r\n\t]/.test(trimmed)) return '组合名不能包含换行或制表符';
+  return null;
+}
+
+export function validateComboComponentName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return '组件名必须是字符串';
+  const trimmed = raw.trim();
+  if (trimmed.length < 1 || trimmed.length > COMBO_COMPONENT_NAME_MAX) {
+    return `组件名需为 1..${COMBO_COMPONENT_NAME_MAX} 个字符`;
+  }
+  if (/[\r\n\t]/.test(trimmed)) return '组件名不能包含换行或制表符';
+  return null;
+}
+
+export function validateComboDescription(raw: unknown): string | null {
+  if (typeof raw !== 'string') return '简介必须是字符串';
+  if (raw.length > COMBO_DESCRIPTION_MAX) return `简介不能超过 ${COMBO_DESCRIPTION_MAX} 个字符`;
+  return null;
+}
+
+function validateComboMapping(raw: unknown, type: ComboParamType): string | null {
+  if (raw === undefined) return null;
+  if (type !== 'int' && type !== 'bool') return '只有 int/bool 参数可以配置文本映射';
+  if (!Array.isArray(raw)) return '文本映射必须是数组';
+  if (raw.length < 1 || raw.length > COMBO_MAPPING_MAX) return `文本映射需为 1..${COMBO_MAPPING_MAX} 项`;
+  const labels = new Set<string>();
+  const values = new Set<string>();
+  for (const entry of raw) {
+    if (!isRecord(entry)) return '文本映射项必须是对象';
+    if (typeof entry.label !== 'string') return '文本映射标签必须是字符串';
+    const label = entry.label.trim();
+    if (!label || label.length > COMBO_PARAM_NAME_MAX) {
+      return `文本映射标签需为 1..${COMBO_PARAM_NAME_MAX} 个字符`;
+    }
+    if (labels.has(label)) return `文本映射标签不能重复：${label}`;
+    labels.add(label);
+    if (type === 'int') {
+      if (!isInteger(entry.value)) return 'int 参数的映射值必须是整数';
+    } else if (typeof entry.value !== 'boolean') {
+      return 'bool 参数的映射值必须是 true/false';
+    }
+    const key = String(entry.value);
+    if (values.has(key)) return `文本映射值不能重复：${key}`;
+    values.add(key);
+  }
+  return null;
+}
+
+export function validateComboParams(raw: unknown): string | null {
+  if (!Array.isArray(raw)) return '参数列表必须是数组';
+  if (raw.length > COMBO_PARAM_MAX) return `参数最多 ${COMBO_PARAM_MAX} 个`;
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  for (const entry of raw) {
+    if (!isRecord(entry)) return '参数必须是对象';
+    if (typeof entry.id !== 'string' || !COMBO_PARAM_ID_RE.test(entry.id)) return '参数 id 非法';
+    if (ids.has(entry.id)) return `参数 id 不能重复：${entry.id}`;
+    ids.add(entry.id);
+    if (typeof entry.name !== 'string') return '参数名必须是字符串';
+    const name = entry.name.trim();
+    if (!name || name.length > COMBO_PARAM_NAME_MAX) {
+      return `参数名需为 1..${COMBO_PARAM_NAME_MAX} 个字符`;
+    }
+    if (names.has(name)) return `参数名不能重复：${name}`;
+    names.add(name);
+    if (!(COMBO_PARAM_TYPES as readonly string[]).includes(entry.type as string)) {
+      return `参数「${name}」类型非法`;
+    }
+    const mappingError = validateComboMapping(entry.mapping, entry.type as ComboParamType);
+    if (mappingError) return `参数「${name}」：${mappingError}`;
+  }
+  return null;
+}
+
+function validateComboFragment(raw: unknown, kind: ComboKind): string | null {
+  if (!isRecord(raw)) return '组合内容必须是对象';
+  if (raw.kind !== kind) return '组合内容类型与组合类型不一致';
+  if (kind === 'value') {
+    // 草稿允许暂时没有组合值；发布时由 triggerComboPublishError 拦截
+    if (raw.value === undefined || raw.value === null) return null;
+    if (!isRecord(raw.value)) return '值组合缺少组合值';
+    if (typeof raw.value.mode !== 'string') return '组合值必须是值组件';
+    return null;
+  }
+  if (!Array.isArray(raw.nodes)) return '组合内容缺少组件列表';
+  if (raw.nodes.length > COMBO_FRAGMENT_OBJECT_MAX) return '组合组件过多';
+  return null;
+}
+
+/** 递归收集 fragment 里实际出现的 param 引用 */
+export function collectComboParamRefs(value: unknown, out: Set<string>, counter = { n: 0 }): void {
+  if (counter.n > COMBO_FRAGMENT_OBJECT_MAX) return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectComboParamRefs(item, out, counter);
+    return;
+  }
+  if (!isRecord(value)) return;
+  counter.n += 1;
+  if (value.mode === 'param' && typeof value.paramId === 'string') out.add(value.paramId);
+  for (const v of Object.values(value)) collectComboParamRefs(v, out, counter);
+}
+
+export function validateComboInput(raw: unknown, params: ComboParam[]): string | null {
+  if (!Array.isArray(raw)) return '第二区输入必须是数组';
+  if (raw.length > COMBO_INPUT_SEGMENT_MAX) return '第二区输入片段过多';
+  const ids = new Set(params.map((p) => p.id));
+  let textLength = 0;
+  for (const segment of raw) {
+    if (!isRecord(segment)) return '第二区输入片段非法';
+    if (segment.type === 'text') {
+      if (typeof segment.text !== 'string') return '第二区文本片段非法';
+      textLength += segment.text.length;
+      if (textLength > COMBO_INPUT_TEXT_MAX) return `第二区文本不能超过 ${COMBO_INPUT_TEXT_MAX} 个字符`;
+    } else if (segment.type === 'param') {
+      if (typeof segment.paramId !== 'string' || !ids.has(segment.paramId)) {
+        return '第二区引用了不存在的参数';
+      }
+    } else {
+      return '第二区输入片段类型非法';
+    }
+  }
+  return null;
+}
+
+/** 校验触发器组合逻辑；合法返回 null */
+export function validateTriggerComboLogic(raw: unknown): string | null {
+  if (!isRecord(raw)) return '触发器组合逻辑必须是对象';
+  if (raw.schema_version !== TRIGGER_COMBO_SCHEMA_VERSION) {
+    return `触发器组合 schema_version 必须为 ${TRIGGER_COMBO_SCHEMA_VERSION}`;
+  }
+  if (!(COMBO_KINDS as readonly string[]).includes(raw.combo_kind as string)) return '组合类型非法';
+  const kind = raw.combo_kind as ComboKind;
+  const componentError = validateComboComponentName(raw.component_name);
+  if (componentError) return componentError;
+  const descriptionError = validateComboDescription(raw.description);
+  if (descriptionError) return descriptionError;
+  const paramsError = validateComboParams(raw.params);
+  if (paramsError) return paramsError;
+  const params = raw.params as ComboParam[];
+  const fragmentError = validateComboFragment(raw.fragment, kind);
+  if (fragmentError) return fragmentError;
+  const inputError = validateComboInput(raw.input, params);
+  if (inputError) return inputError;
+  const used = new Set<string>();
+  collectComboParamRefs(raw.fragment, used);
+  const ids = new Set(params.map((p) => p.id));
+  for (const id of used) {
+    if (!ids.has(id)) return `组合内容引用了不存在的参数：${id}`;
+  }
+  return null;
+}
+
+/** 校验组合素材的创建/新版本请求体 */
+export function validateTriggerComboDraft(raw: unknown): string | null {
+  if (!isRecord(raw)) return '素材内容必须是对象';
+  const nameError = validateComboName(raw.name);
+  if (nameError) return nameError;
+  const tagsError = validateAssetTags(raw.tags ?? []);
+  if (tagsError) return tagsError;
+  return validateTriggerComboLogic(raw.logic);
+}
+
+function cleanComboNode(node: unknown): void {
+  if (!isRecord(node)) return;
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) cleanComboNode(child);
+  }
+  const refs = isRecord(node.refs) ? node.refs : null;
+  const params = isRecord(node.params) ? node.params : null;
+  if (refs && params) {
+    for (const [key, ref] of Object.entries(refs)) {
+      if (isRecord(ref) && ref.mode === 'param') delete params[key];
+    }
+    for (const key of ['init', 'param']) {
+      const ref = refs[key];
+      if (isRecord(ref) && ref.mode === 'param') delete params[key];
+    }
+  }
+  const special = isRecord(node.specialValues) ? node.specialValues.value : undefined;
+  if (params && isRecord(special) && special.mode === 'param') {
+    delete params.value;
+    delete params.value_ref;
+  }
+}
+
+/** 保存前规范化：暴露参数的槽只保留 param 引用，不保留原字面值 */
+export function normalizeTriggerComboLogic(raw: unknown): TriggerComboLogic | null {
+  if (!isRecord(raw)) return null;
+  let logic: TriggerComboLogic;
+  try {
+    logic = JSON.parse(JSON.stringify(raw)) as TriggerComboLogic;
+  } catch {
+    return null;
+  }
+  if (Array.isArray(logic.params)) {
+    for (const param of logic.params) {
+      if (isRecord(param)) delete (param as unknown as Record<string, unknown>).value;
+    }
+  }
+  const fragment = isRecord(logic.fragment) ? logic.fragment : null;
+  if (fragment && Array.isArray(fragment.nodes)) {
+    for (const node of fragment.nodes) cleanComboNode(node);
+  }
+  return logic;
+}
+
+/** 发布前的完整性校验：未使用的暴露参数、未放入第二区的暴露参数都要拦截 */
+export function triggerComboPublishError(raw: unknown): string | null {
+  const error = validateTriggerComboLogic(raw);
+  if (error) return error;
+  const logic = raw as TriggerComboLogic;
+  if (logic.combo_kind === 'value') {
+    if (!isRecord(logic.fragment.value)) return '值组合缺少组合值';
+  } else if (!Array.isArray(logic.fragment.nodes) || logic.fragment.nodes.length === 0) {
+    return logic.combo_kind === 'condition' ? '请至少添加一个条件组件' : '请至少添加一个效果组件';
+  }
+  const used = new Set<string>();
+  collectComboParamRefs(logic.fragment, used);
+  for (const param of logic.params) {
+    if (!used.has(param.id)) return `参数「${param.name}」尚未在第一区使用`;
+  }
+  const inputParams = new Set<string>();
+  let hasText = false;
+  for (const segment of logic.input) {
+    if (segment.type === 'param') inputParams.add(segment.paramId);
+    else if (segment.text.trim()) hasText = true;
+  }
+  for (const id of used) {
+    const param = logic.params.find((p) => p.id === id);
+    if (param && !inputParams.has(id)) return `参数「${param.name}」还没有放入第二区`;
+  }
+  if (used.size > 0 && !hasText && inputParams.size === 0) return '第二区输入界面不能为空';
+  return null;
 }
 
 // ---------- 旧数据兼容 ----------

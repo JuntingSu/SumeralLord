@@ -3,6 +3,31 @@ import type { CatalogNode, CatalogParam } from '../legacy/catalog';
 import StatePaths from '../legacy/statepaths';
 import * as ValueModel from '../legacy/trigger-value-model';
 
+/** 无地图模式：所有座位/地块/触发器/文本/变量 id 都视为合法 */
+const ALWAYS_HAS = { has: () => true } as unknown as ReadonlySet<never>;
+
+export function relaxedStateCtx() {
+  return {
+    total: Number.MAX_SAFE_INTEGER,
+    seats: ALWAYS_HAS as unknown as ReadonlySet<number>,
+    ids: ALWAYS_HAS as unknown as ReadonlySet<string>,
+    texts: ALWAYS_HAS as unknown as ReadonlySet<string>,
+    vars: ALWAYS_HAS as unknown as ReadonlySet<string>,
+  };
+}
+
+export function relaxedBuildCtx() {
+  return {
+    total: Number.MAX_SAFE_INTEGER,
+    seats: ALWAYS_HAS as unknown as ReadonlySet<number>,
+    teams: ALWAYS_HAS as unknown as ReadonlySet<number>,
+    seatCount: Number.MAX_SAFE_INTEGER,
+    ids: ALWAYS_HAS as unknown as ReadonlySet<string>,
+    texts: ALWAYS_HAS as unknown as ReadonlySet<string>,
+    vars: ALWAYS_HAS as unknown as ReadonlySet<string>,
+  };
+}
+
 export function patchParamsOf(def: CatalogNode | null | undefined): CatalogParam[] {
   return (def?.params || []).filter((p) => p.patch);
 }

@@ -7,6 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   ASSET_SCHEMA_VERSION,
   TERRAIN_RULE_SCHEMA_VERSION,
+  TRIGGER_COMBO_SCHEMA_VERSION,
   standardReachOffsets,
 } from '@dl/shared';
 import { buildApp } from '../src/app.js';
@@ -815,5 +816,180 @@ describe('地形引用：版本详情、批量、解析、地图同步与发布�
       headers: auth(alice.token),
     });
     expect(unpublish.statusCode).toBe(409);
+  });
+});
+
+// ---------- 触发器组合 ----------
+
+function comboLogic(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schema_version: TRIGGER_COMBO_SCHEMA_VERSION,
+    combo_kind: 'condition',
+    component_name: '地块地形断言',
+    description: '地形 x 为平原',
+    params: [{ id: 'p1', name: 'x', type: 'tile' }],
+    fragment: {
+      kind: 'condition',
+      nodes: [
+        {
+          uid: 1,
+          cid: 'c1',
+          kind: 'condition',
+          op: 'state_assert',
+          children: [],
+          params: {
+            path: 'gamestate.tiles.{tile}.terrain',
+            cmp: '=',
+            value: '0',
+            value_mode: 'literal',
+            tile: '3',
+          },
+          refs: { tile: { mode: 'param', paramId: 'p1' } },
+        },
+      ],
+    },
+    input: [
+      { type: 'text', text: '地形 ' },
+      { type: 'param', paramId: 'p1' },
+      { type: 'text', text: ' 为平原' },
+    ],
+    ...overrides,
+  };
+}
+
+function comboPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    kind: 'trigger_combo',
+    name: '地形断言组合',
+    tags: ['组合'],
+    logic: comboLogic(),
+    ...overrides,
+  };
+}
+
+async function createCombo(
+  token: string,
+  payload = comboPayload(),
+): Promise<Record<string, unknown>> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/assets',
+    headers: auth(token),
+    payload,
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json().data as Record<string, unknown>;
+}
+
+describe('触发器组合素材', () => {
+  it('创建组合：v1 未发布、逻辑回读、默认图标、暴露槽清除字面值', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createCombo(alice.token);
+    expect(data.kind).toBe('trigger_combo');
+    expect(data.ownerId).toBe(alice.userId);
+    expect(data.author).toBe('alice');
+    expect(data.version).toBe(1);
+    expect(data.published).toBe(false);
+    expect(data.iconUrl).toBe('/static/combo-default.svg');
+    expect(data.previewUrl).toBe('/static/combo-default.svg');
+
+    const logic = data.logic as Record<string, unknown>;
+    expect(logic.combo_kind).toBe('condition');
+    const node = (logic.fragment as Record<string, unknown>).nodes as Array<Record<string, unknown>>;
+    const params = node[0].params as Record<string, unknown>;
+    expect(params.tile).toBeUndefined();
+    expect(node[0].refs).toEqual({ tile: { mode: 'param', paramId: 'p1' } });
+  });
+
+  it('新版本 + 发布 + 社区列表 + kind 过滤', async () => {
+    const alice = await registerAndLogin('alice');
+    const created = await createCombo(alice.token);
+    const id = created.id as string;
+
+    const versionRes = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/versions`,
+      headers: auth(alice.token),
+      payload: comboPayload({ name: '地形断言组合 v2' }),
+    });
+    expect(versionRes.statusCode).toBe(200);
+    expect(versionRes.json().data.version).toBe(2);
+    expect(versionRes.json().data.published).toBe(false);
+
+    const publishRes = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(publishRes.statusCode).toBe(200);
+    expect(publishRes.json().data.published).toBe(true);
+
+    const mine = await listAssets('?scope=mine&kind=trigger_combo', alice.token);
+    expect(mine.total).toBe(1);
+    const terrain = await listAssets('?scope=mine&kind=terrain', alice.token);
+    expect(terrain.total).toBe(0);
+    const community = await listAssets('?scope=community&kind=trigger_combo');
+    expect(community.total).toBe(1);
+    expect((community.assetList as Array<Record<string, unknown>>)[0].kind).toBe('trigger_combo');
+
+    const detail = await app.inject({ method: 'GET', url: `/api/assets/${id}` });
+    expect(detail.statusCode).toBe(200);
+    expect((detail.json().data.logic as Record<string, unknown>).combo_kind).toBe('condition');
+  });
+
+  it('未使用的暴露参数阻止发布', async () => {
+    const alice = await registerAndLogin('alice');
+    const logic = comboLogic();
+    (logic.params as Array<Record<string, unknown>>).push({
+      id: 'p2',
+      name: 'y',
+      type: 'force',
+    });
+    const created = await createCombo(alice.token, comboPayload({ logic }));
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${created.id as string}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('尚未在第一区使用');
+  });
+
+  it('非法组合 payload 返回 400', async () => {
+    const alice = await registerAndLogin('alice');
+    const badName = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: auth(alice.token),
+      payload: comboPayload({ name: '' }),
+    });
+    expect(badName.statusCode).toBe(400);
+    const badLogic = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: auth(alice.token),
+      payload: comboPayload({ logic: { ...comboLogic(), schema_version: 99 } }),
+    });
+    expect(badLogic.statusCode).toBe(400);
+  });
+
+  it('非本人不能创建新版本/发布', async () => {
+    const alice = await registerAndLogin('alice');
+    const bob = await registerAndLogin('bob');
+    const created = await createCombo(alice.token);
+    const id = created.id as string;
+    const versionRes = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/versions`,
+      headers: auth(bob.token),
+      payload: comboPayload(),
+    });
+    expect(versionRes.statusCode).toBe(403);
+    const publishRes = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(bob.token),
+    });
+    expect(publishRes.statusCode).toBe(403);
   });
 });

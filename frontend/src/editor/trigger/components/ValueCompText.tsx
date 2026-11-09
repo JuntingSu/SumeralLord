@@ -2,9 +2,8 @@
 // 参数框走普通参数逻辑（输入 + 棋盘/列表拾取），也可以再被值组件填充；点它不会展开值组件弹窗。
 import * as ValueModel from '../../legacy/trigger-value-model';
 import StatePaths from '../../legacy/statepaths';
-import { useEditorStore } from '../../store/editorStore';
 import { defaultPathArg, mapStateCtx } from '../helpers';
-import { triggerRuntime } from '../workspace-store';
+import { useWorkspaceMap, useWorkspaceRuntime } from '../workspace-context';
 import { valueSummary } from './valueEditorBridge';
 import { PathArgLiteral } from './StatePathPicker';
 import { ValueSlot } from './ValueSlot';
@@ -34,11 +33,6 @@ function splitLabel(label: string, params: readonly string[]): Segment[] {
   return out;
 }
 
-function mapCtx() {
-  const model = triggerRuntime.model;
-  return mapStateCtx(useEditorStore.getState().map as never, model.collectTextIds, model.collectVarIds);
-}
-
 export interface ValueCompTextProps {
   comp: Record<string, unknown>;
   /** 参数被改动时回调；不传则参数框只读 */
@@ -46,6 +40,8 @@ export interface ValueCompTextProps {
 }
 
 export function ValueCompText({ comp, onArgChange }: ValueCompTextProps) {
+  const map = useWorkspaceMap();
+  const runtime = useWorkspaceRuntime();
   const mode = ValueModel.modeOf(comp) || 'state';
   if (mode !== 'state' && mode !== 'before') return <>{valueSummary(comp)}</>;
 
@@ -54,7 +50,7 @@ export function ValueCompText({ comp, onArgChange }: ValueCompTextProps) {
     StatePaths.DEFS.find((d) => d.template === path) || StatePaths.parse(path)?.def || null;
   const segments = splitLabel(def?.label || path, def?.params || []);
   const args = (comp.args || {}) as Record<string, unknown>;
-  const ctx = mapCtx();
+  const ctx = mapStateCtx(map as never, runtime.model.collectTextIds, runtime.model.collectVarIds);
   const inline = segments.some((seg) => 'arg' in seg);
 
   return (

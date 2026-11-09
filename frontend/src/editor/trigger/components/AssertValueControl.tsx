@@ -1,27 +1,27 @@
-// 主断言的预期值：字面量状态值 + 老版受限值组件槽（当前值/变量）+ 内嵌拾取。
-import { useEditorStore } from '../../store/editorStore';
+// 主断言的预期值：字面量状态值 + 老版受限值组件槽（当前值/变量/参数）+ 内嵌拾取。
 import { defaultPathArg, mapStateCtx, specialComponentPath } from '../helpers';
-import { useTriggerWorkspace, triggerRuntime } from '../workspace-store';
+import { useWorkspace, useWorkspaceMap, useWorkspaceRuntime, useWorkspaceStore } from '../workspace-context';
 import { resolvePickKind } from '../pick-rules';
 import { StateValueControl } from './StateValueControl';
 import { ValueSlot } from './ValueSlot';
 import { assertPathNullable, assertPathKind } from './StatePathPicker';
 
-function currentCtx() {
-  const map = useEditorStore.getState().map;
-  const model = triggerRuntime.model;
-  return mapStateCtx(map as never, model.collectTextIds, model.collectVarIds);
-}
-
 export function AssertValueControl({ node }: { node: import('../../legacy/trigger-model').TriggerDraftNode }) {
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
-  const armPick = useTriggerWorkspace((s) => s.armPick);
+  const map = useWorkspaceMap();
+  const runtime = useWorkspaceRuntime();
+  const store = useWorkspaceStore();
+  const updateNode = useWorkspace((s) => s.updateNode);
+  const armPick = useWorkspace((s) => s.armPick);
   const kind = assertPathKind(node) || 'int';
   const nullable = assertPathNullable(node);
   const special = node.specialValues?.value as Record<string, unknown> | undefined;
   const path = String(node.params.path || '');
   const pickKind = resolvePickKind({ role: 'expected', stateKind: kind, path });
-  const ctx = currentCtx();
+  const ctx = mapStateCtx(
+    map as never,
+    runtime.model.collectTextIds,
+    runtime.model.collectVarIds,
+  );
 
   const setLiteral = (value: unknown): void => {
     updateNode(node.uid, (n) => {
@@ -29,14 +29,14 @@ export function AssertValueControl({ node }: { node: import('../../legacy/trigge
       n.params.value_mode = 'literal';
       delete n.specialValues?.value;
     });
-    useTriggerWorkspace.getState().cancelPick();
+    store.getState().cancelPick();
   };
 
   const armExpected = (): void => {
     if (special || pickKind === 'none') return;
     armPick(pickKind, '预期值', (v) => {
       setLiteral(v);
-      useTriggerWorkspace.getState().cancelPick();
+      store.getState().cancelPick();
     });
   };
 
@@ -61,7 +61,7 @@ export function AssertValueControl({ node }: { node: import('../../legacy/trigge
     <ValueSlot
       value={special}
       kind={kind}
-      allowed={['state', 'variable']}
+      allowed={['state', 'variable', 'param']}
       literalArgs
       literal={literal}
       onChange={(comp) =>

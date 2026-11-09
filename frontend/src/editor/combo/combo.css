@@ -1,0 +1,646 @@
+/* 触发器组合编辑器：三区布局 + 第二区输入编辑器。触发器卡片样式复用 trigger.css 的 tws-*。 */
+.combo-editor {
+  height: 100vh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0f1117;
+  color: #e6e8ee;
+}
+.combo-editor .combo-header {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #2c3340;
+  background: #141821;
+}
+.combo-editor .combo-header-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.combo-editor .combo-header h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #dbe4f0;
+}
+.combo-editor .combo-back {
+  padding: 3px 9px;
+  font-size: 12px;
+  color: #cbd5e1;
+  background: #2a303c;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  text-decoration: none;
+}
+.combo-editor .combo-back:hover {
+  background: #343b49;
+}
+.combo-editor .combo-status {
+  font-size: 12px;
+  color: #9aa3b2;
+}
+.combo-editor .combo-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.combo-editor .combo-save-btn {
+  min-height: 28px;
+  padding: 3px 16px;
+  font-size: 12px;
+}
+.combo-editor .combo-dirty-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  background: #f59e0b;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.combo-editor .combo-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 2fr 4fr 4fr;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+}
+.combo-editor .combo-area {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #151922;
+  border: 1px solid #2c3340;
+  border-radius: 8px;
+}
+.combo-editor .combo-area-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8cc8ff;
+  border-bottom: 1px solid #2c3340;
+  background: #1a1f29;
+}
+.combo-editor .combo-area-head span {
+  font-weight: 400;
+  color: #7f8898;
+}
+.combo-editor .combo-area-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+/* 三列纵向并列：第三区 · 第一区 · 第二区，宽度 2:4:4 */
+.combo-editor .combo-area-meta {
+  grid-column: 1;
+  grid-row: 1;
+}
+.combo-editor .combo-area-script {
+  grid-column: 2;
+  grid-row: 1;
+}
+.combo-editor .combo-area-input {
+  grid-column: 3;
+  grid-row: 1;
+}
+.combo-editor .combo-area-meta .combo-area-body {
+  padding: 10px;
+}
+
+.combo-editor .combo-script {
+  height: 100%;
+}
+.combo-editor .combo-script .tws-scroll {
+  max-height: none;
+}
+.combo-editor .combo-root-card .tws-value-slot {
+  margin-top: 4px;
+}
+.combo-editor .combo-param-chip {
+  color: #b7a7ff;
+  border-color: #6d5bb5;
+  background: #241d3a;
+}
+.combo-editor .combo-param-chip:hover {
+  border-color: #b7a7ff;
+}
+
+/* ---------- 第二区 ---------- */
+.combo-editor .combo-input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.combo-editor .combo-param-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #2c3340;
+}
+.combo-editor .combo-param-settings h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d8deea;
+}
+.combo-editor .combo-input-palette,
+.combo-editor .combo-input-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.combo-editor .combo-palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #e6e8ee;
+  background: #232936;
+  border: 1px solid #3a4050;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.combo-editor .combo-palette-chip:hover:not(:disabled) {
+  border-color: #8cc8ff;
+}
+.combo-editor .combo-palette-chip:disabled,
+.combo-editor .combo-palette-chip.disabled {
+  color: #6f7787;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.combo-editor .combo-palette-chip.inserted {
+  border-color: #3f7d5a;
+}
+.combo-editor .combo-palette-type {
+  padding: 0 4px;
+  font-size: 10px;
+  color: #9aa3b2;
+  background: #1a1f29;
+  border-radius: 3px;
+}
+.combo-editor .combo-palette-ok {
+  font-size: 10px;
+  color: #7dd3a0;
+}
+.combo-editor .combo-palette-warn {
+  font-size: 10px;
+  color: #fbbf24;
+}
+.combo-editor .combo-input-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.combo-editor .combo-candidate-toggle {
+  align-self: flex-start;
+  padding: 1px 0;
+  font-size: 12px;
+  color: #9aa3b2;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.combo-editor .combo-candidate-toggle:hover {
+  color: #d8deea;
+}
+.combo-editor .combo-candidate-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 108px;
+  overflow: auto;
+  padding: 4px;
+  background: #12161e;
+  border: 1px dashed #3a4050;
+  border-radius: 5px;
+}
+.combo-editor .combo-candidate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  font-size: 12px;
+  color: #d8deea;
+  background: #202633;
+  border: 1px solid #3a4050;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.combo-editor .combo-candidate-chip:hover {
+  border-color: #8cc8ff;
+  background: #252d3c;
+}
+.combo-editor .combo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.combo-editor .combo-input-editor {
+  flex: 0 0 auto;
+  min-height: 84px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #e6e8ee;
+  white-space: pre-wrap;
+  background: #10141c;
+  border: 1px solid #3a4050;
+  border-radius: 6px;
+  outline: none;
+}
+.combo-editor .combo-input-editor:focus {
+  border-color: #4da3ff;
+}
+.combo-editor .combo-input-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #6f7787;
+  pointer-events: none;
+}
+.combo-editor .combo-input-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 2px;
+  padding: 0 3px 0 6px;
+  font-size: 12px;
+  color: #d8ccff;
+  background: #2a2242;
+  border: 1px solid #6d5bb5;
+  border-radius: 4px;
+  cursor: default;
+  user-select: all;
+}
+.combo-editor .combo-input-token-label {
+  user-select: all;
+}
+.combo-editor .combo-input-token-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 1px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: #fca5a5;
+  background: transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+.combo-editor .combo-input-token-x:hover {
+  color: #fecaca;
+  background: rgba(248, 113, 113, 0.18);
+}
+.combo-editor .combo-input-preview {
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 2;
+  color: #cbd5e1;
+  white-space: pre-wrap;
+  background: #171c25;
+  border: 1px dashed #3a4050;
+  border-radius: 6px;
+}
+.combo-editor .combo-preview-control {
+  height: 24px;
+  margin: 0 3px;
+  padding: 1px 6px;
+  font-size: 12px;
+  color: #e6e8ee;
+  background: #232936;
+  border: 1px solid #4a5568;
+  border-radius: 4px;
+  opacity: 1;
+}
+.combo-editor .combo-preview-unknown {
+  color: #f87171;
+}
+.combo-editor .combo-warn {
+  margin: 0;
+  font-size: 12px;
+  color: #fbbf24;
+}
+.combo-editor .combo-muted {
+  margin: 0;
+  font-size: 12px;
+  color: #7f8898;
+}
+.combo-editor .combo-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #fca5a5;
+}
+.combo-editor .combo-notice {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #86efac;
+}
+
+/* ---------- 第三区 ---------- */
+.combo-editor .combo-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.combo-editor .combo-meta-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #2c3340;
+}
+.combo-editor .combo-meta-section:last-child {
+  border-bottom: none;
+}
+.combo-editor .combo-meta-section h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d8deea;
+}
+.combo-editor .combo-meta-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.combo-editor .combo-meta-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.combo-editor .combo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: #9aa3b2;
+}
+.combo-editor .combo-field .tws-input {
+  width: 100%;
+  flex: none;
+}
+.combo-editor .combo-textarea {
+  height: auto;
+  min-height: 68px;
+  padding: 5px 6px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.combo-editor .combo-param-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.combo-editor .combo-param-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #1a1f29;
+  border: 1px solid #2c3340;
+  border-radius: 6px;
+}
+.combo-editor .combo-param-row.selected {
+  border-color: #8cc8ff;
+  box-shadow: 0 0 0 1px rgba(140, 200, 255, 0.35);
+}
+.combo-editor .combo-param-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.combo-editor .combo-param-main .tws-input:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.combo-editor .combo-param-main .tws-input:nth-child(2) {
+  flex: 0 0 92px;
+}
+.combo-editor .combo-param-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.combo-editor .combo-badge {
+  flex: none;
+  padding: 1px 5px;
+  font-size: 10px;
+  color: #9aa3b2;
+  background: #232936;
+  border: 1px solid #3a4050;
+  border-radius: 3px;
+}
+.combo-editor .combo-badge.active {
+  color: #86efac;
+  border-color: #3f7d5a;
+}
+.combo-editor .combo-new-param,
+.combo-editor .combo-expose-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  background: #171c25;
+  border: 1px solid #3a4050;
+  border-radius: 6px;
+}
+.combo-editor .combo-new-param .tws-input:first-child,
+.combo-editor .combo-expose-form .tws-input:first-child {
+  flex: 1 1 120px;
+}
+.combo-editor .combo-mapping {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.combo-editor .combo-mapping-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  background: #10141c;
+  border: 1px dashed #3a4050;
+  border-radius: 5px;
+}
+.combo-editor .combo-mapping-editor .tws-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* ---------- 弹窗 / 类型选择 ---------- */
+.combo-editor .combo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.65);
+}
+.combo-editor .combo-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 100%);
+  max-height: 82vh;
+  overflow: hidden;
+  background: #1a1f29;
+  border: 1px solid #3a4050;
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.combo-editor .combo-dialog-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid #2c3340;
+}
+.combo-editor .combo-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+.combo-editor .combo-slot-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.combo-editor .combo-slot-group-head {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8cc8ff;
+}
+.combo-editor .combo-slot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  font-size: 12px;
+  color: #d8deea;
+  text-align: left;
+  background: #151922;
+  border: 1px solid #2c3340;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.combo-editor .combo-slot-row:hover:not(:disabled) {
+  border-color: #8cc8ff;
+}
+.combo-editor .combo-slot-row.selected {
+  border-color: #8cc8ff;
+  background: #1d2633;
+}
+.combo-editor .combo-slot-row:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.combo-editor .combo-kind-picker {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+}
+.combo-editor .combo-kind-picker h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.combo-editor .combo-kind-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: min(760px, 100%);
+}
+.combo-editor .combo-kind-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  text-align: left;
+  color: #e6e8ee;
+  background: #1a1f29;
+  border: 1px solid #3a4050;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.combo-editor .combo-kind-card:hover {
+  border-color: #8cc8ff;
+  background: #1d2633;
+}
+.combo-editor .combo-kind-card strong {
+  font-size: 15px;
+}
+.combo-editor .combo-kind-card span {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9aa3b2;
+}
+
+@media (max-width: 1280px) {
+  .combo-editor .combo-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    overflow: auto;
+  }
+  .combo-editor .combo-area-input,
+  .combo-editor .combo-area-script,
+  .combo-editor .combo-area-meta {
+    grid-column: 1;
+    grid-row: auto;
+    min-height: 320px;
+  }
+  .combo-editor .combo-area-script {
+    min-height: 520px;
+  }
+  .combo-editor .combo-area-input {
+    min-height: 560px;
+  }
+  .combo-editor .combo-kind-grid {
+    grid-template-columns: 1fr;
+  }
+}

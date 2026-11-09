@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="216" viewBox="0 0 192 216" role="img" aria-label="触发器组合">
+  <defs>
+    <linearGradient id="combo-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#241542"/>
+      <stop offset="0.52" stop-color="#4b2a8c"/>
+      <stop offset="1" stop-color="#7a4be0"/>
+    </linearGradient>
+    <linearGradient id="combo-bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="1" stop-color="#ffb340"/>
+    </linearGradient>
+    <radialGradient id="combo-glow" cx="0.5" cy="0.42" r="0.62">
+      <stop offset="0" stop-color="#b79bff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#b79bff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="192" height="216" rx="30" fill="url(#combo-bg)"/>
+  <rect x="10" y="10" width="172" height="196" rx="24" fill="none" stroke="#c9b8ff" stroke-opacity="0.18"/>
+
+  <g stroke="#c9b8ff" stroke-opacity="0.14" stroke-width="2" fill="none">
+    <path d="M28 56 L60 38 L92 56 L92 92 L60 110 L28 92 Z"/>
+    <path d="M100 56 L132 38 L164 56 L164 92 L132 110 L100 92 Z"/>
+    <path d="M64 148 L96 130 L128 148 L128 184 L96 202 L64 184 Z"/>
+  </g>
+
+  <circle cx="96" cy="100" r="66" fill="url(#combo-glow)"/>
+
+  <g transform="translate(96 100)">
+    <path d="M0 -60 L52 -30 L52 30 L0 60 L-52 30 L-52 -30 Z"
+          fill="#1b1033" fill-opacity="0.55" stroke="#d9ccff" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M8 -38 L-22 6 L-2 6 L-10 38 L24 -8 L2 -8 Z"
+          fill="url(#combo-bolt)" stroke="#7a4be0" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="-40" cy="-23" r="5" fill="#b79bff"/>
+    <circle cx="40" cy="-23" r="5" fill="#b79bff"/>
+    <circle cx="0" cy="50" r="5" fill="#b79bff"/>
+  </g>
+
+  <text x="96" y="192" text-anchor="middle" font-family="system-ui, sans-serif"
+        font-size="15" font-weight="700" letter-spacing="3" fill="#e8ddff" fill-opacity="0.85">TRIGGER</text>
+</svg>

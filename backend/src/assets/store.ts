@@ -1,13 +1,20 @@
 // 素材库存储：素材主体 + 版本 + 订阅 + 地图引用计数。
 //
-// 本期只创建/管理地形素材（kind='terrain'）；触发器组合只保留数据模型。
+// 素材库存储：地形素材 + 触发器组合素材；共用版本/订阅/地图引用模型。
 // 文件布局：<dir>/<assetId>/v<version>.png、v<version>_preview.png；
 // @fastify/static 已把 /static/** 映射到 staticRoot，因此 URL 为 /static/assets/<assetId>/<file>。
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
-import { validateTerrainDraft, normalizeTerrainLogic } from '@dl/shared';
+import {
+  validateTerrainDraft,
+  normalizeTerrainLogic,
+  validateTriggerComboDraft,
+  validateTriggerComboLogic,
+  normalizeTriggerComboLogic,
+  triggerComboPublishError,
+} from '@dl/shared';
 import type {
   AssetBatchResult,
   AssetDetail,
@@ -24,6 +31,8 @@ import type {
   TerrainAssetInput,
   TerrainLogic,
   TerrainRef,
+  TriggerComboAssetInput,
+  TriggerComboLogic,
   TerrainResolveMissing,
   TerrainResolveResult,
   TerrainRuntimeDef,
@@ -38,6 +47,7 @@ import { decodePngDataUrlSized } from '../skin.js';
 const ASSET_ID_RE = /^[a-z]_[a-z0-9]{8}$/;
 const ASSET_PNG_WIDTH = 192;
 const ASSET_PNG_HEIGHT = 216;
+const COMBO_DEFAULT_ICON_URL = '/static/combo-default.svg';
 const MAX_PAGE_SIZE = 60;
 const DEFAULT_PAGE_SIZE = 12;
 
@@ -79,6 +89,12 @@ interface ParsedInput {
   logic: TerrainLogic;
   texture?: string | null;
   preview?: string | null;
+}
+
+interface ParsedComboInput {
+  name: string;
+  tags: string[];
+  logic: TriggerComboLogic;
 }
 
 interface MetaRow {
@@ -175,6 +191,34 @@ function parseInput(raw: unknown): ParsedInput {
   };
 }
 
+function parseComboInput(raw: unknown): ParsedComboInput {
+  const error = validateTriggerComboDraft(raw);
+  if (error) throw new AssetError(400, 'INVALID_PARAMS', error);
+  const input = raw as TriggerComboAssetInput;
+  const normalized = normalizeTriggerComboLogic(input.logic);
+  if (!normalized) throw new AssetError(400, 'INVALID_PARAMS', '触发器组合逻辑数据损坏');
+  return {
+    name: input.name.trim(),
+    tags: (input.tags ?? []).map((t) => t.trim()),
+    logic: normalized,
+  };
+}
+
+/** 按素材 kind 解析版本逻辑，避免 combo JSON 被地形规范化误读 */
+function parseAssetLogic(
+  kind: string,
+  raw: string,
+): TerrainLogic | TriggerComboLogic | null {
+  if (kind !== 'trigger_combo') return parseLogic(raw);
+  try {
+    const normalized = normalizeTriggerComboLogic(JSON.parse(raw));
+    if (!normalized || validateTriggerComboLogic(normalized)) return null;
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+
 function orderFor(sort: AssetSort | undefined): SQL {
   switch (sort) {
     case 'oldest':
@@ -253,8 +297,59 @@ export class AssetStore {
     return this.detail(id, userId)!;
   }
 
+  createCombo(userId: number, username: string, raw: unknown): AssetDetail {
+    const input = parseComboInput(raw);
+    const id = this.newId('c');
+    const now = Date.now();
+    this.db.transaction((tx) => {
+      tx.insert(assets)
+        .values({ id, ownerId: userId, kind: 'trigger_combo', author: username, createdAt: now })
+        .run();
+      tx.insert(assetVersions)
+        .values({
+          assetId: id,
+          version: 1,
+          name: input.name,
+          tags: JSON.stringify(input.tags),
+          logic: JSON.stringify(input.logic),
+          textureFile: null,
+          previewFile: null,
+          published: 0,
+          updatedAt: now,
+        })
+        .run();
+    });
+    return this.detail(id, userId)!;
+  }
+
+  createComboVersion(userId: number, id: string, raw: unknown): AssetDetail {
+    const asset = this.requireOwned(userId, id);
+    if (asset.kind !== 'trigger_combo') {
+      throw new AssetError(400, 'INVALID_PARAMS', '该素材不是触发器组合');
+    }
+    const current = this.currentVersionRow(id);
+    if (!current) throw new AssetError(404, 'ASSET_NOT_FOUND', '素材不存在');
+    const input = parseComboInput(raw);
+    this.db
+      .insert(assetVersions)
+      .values({
+        assetId: id,
+        version: current.version + 1,
+        name: input.name,
+        tags: JSON.stringify(input.tags),
+        logic: JSON.stringify(input.logic),
+        textureFile: null,
+        previewFile: null,
+        published: 0,
+        updatedAt: Date.now(),
+      })
+      .run();
+    return this.detail(id, userId)!;
+  }
+
   createVersion(userId: number, id: string, raw: unknown): AssetDetail {
     const asset = this.requireOwned(userId, id);
+    if (asset.kind === 'trigger_combo') return this.createComboVersion(userId, id, raw);
     const current = this.currentVersionRow(id);
     if (!current) throw new AssetError(404, 'ASSET_NOT_FOUND', '素材不存在');
     const input = parseInput(raw);
@@ -314,7 +409,13 @@ export class AssetStore {
     const asset = this.requireOwned(userId, id);
     const current = this.currentVersionRow(id);
     if (!current) throw new AssetError(404, 'ASSET_NOT_FOUND', '素材不存在');
-    if (asset.kind === 'terrain' && !current.textureFile) {
+    if (asset.kind === 'trigger_combo') {
+      const logic = parseAssetLogic('trigger_combo', current.logic);
+      const error = logic
+        ? triggerComboPublishError(logic)
+        : '触发器组合逻辑数据损坏';
+      if (error) throw new AssetError(400, 'INVALID_PARAMS', error);
+    } else if (!current.textureFile) {
       throw new AssetError(400, 'INVALID_PARAMS', '发布前请先上传地形贴图');
     }
     this.db
@@ -666,8 +767,8 @@ export class AssetStore {
     );
     return {
       ...meta,
-      logic: parseLogic(display.logic),
-      versions: visibleVersions.map((v) => this.versionMeta(id, v)),
+      logic: parseAssetLogic(asset.kind, display.logic),
+      versions: visibleVersions.map((v) => this.versionMeta(id, v, asset.kind)),
     };
   }
 
@@ -697,8 +798,8 @@ export class AssetStore {
     );
     return {
       ...meta,
-      logic: parseLogic(display.logic),
-      versions: visibleVersions.map((v) => this.versionMeta(id, v)),
+      logic: parseAssetLogic(asset.kind, display.logic),
+      versions: visibleVersions.map((v) => this.versionMeta(id, v, asset.kind)),
     };
   }
 
@@ -826,9 +927,9 @@ export class AssetStore {
 
   // ---------- 内部 ----------
 
-  private newId(): string {
+  private newId(prefix = 't'): string {
     for (let i = 0; i < 20; i++) {
-      const id = `t_${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+      const id = `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 8)}`;
       if (!this.assetRow(id)) return id;
     }
     throw new Error('素材 id 生成失败');
@@ -923,8 +1024,10 @@ export class AssetStore {
         !!subscription &&
         latestPublished !== null &&
         latestPublished > subscription.version,
-      iconUrl: this.fileUrl(asset.id, version.textureFile),
-      previewUrl: this.fileUrl(asset.id, version.previewFile),
+      iconUrl:
+        this.fileUrl(asset.id, version.textureFile) ?? this.defaultIconUrl(asset.kind),
+      previewUrl:
+        this.fileUrl(asset.id, version.previewFile) ?? this.defaultIconUrl(asset.kind),
       updatedAt: version.updatedAt,
     };
   }
@@ -950,26 +1053,34 @@ export class AssetStore {
         row.latest_published !== null &&
         subscribedVersion !== null &&
         row.latest_published > subscribedVersion,
-      iconUrl: this.fileUrl(row.id, row.texture_file),
-      previewUrl: this.fileUrl(row.id, row.preview_file),
+      iconUrl: this.fileUrl(row.id, row.texture_file) ?? this.defaultIconUrl(row.kind),
+      previewUrl: this.fileUrl(row.id, row.preview_file) ?? this.defaultIconUrl(row.kind),
       updatedAt: row.updated_at,
     };
   }
 
-  private versionMeta(assetId: string, row: AssetVersionRow): AssetVersionMeta {
+  private versionMeta(
+    assetId: string,
+    row: AssetVersionRow,
+    kind: string,
+  ): AssetVersionMeta {
     return {
       version: row.version,
       name: row.name,
       tags: parseTags(row.tags),
       published: !!row.published,
       updatedAt: row.updatedAt,
-      iconUrl: this.fileUrl(assetId, row.textureFile),
-      previewUrl: this.fileUrl(assetId, row.previewFile),
+      iconUrl: this.fileUrl(assetId, row.textureFile) ?? this.defaultIconUrl(kind),
+      previewUrl: this.fileUrl(assetId, row.previewFile) ?? this.defaultIconUrl(kind),
     };
   }
 
   private fileUrl(assetId: string, file: string | null): string | null {
     return file ? `/static/assets/${assetId}/${file}` : null;
+  }
+
+  private defaultIconUrl(kind: string): string | null {
+    return kind === 'trigger_combo' ? COMBO_DEFAULT_ICON_URL : null;
   }
 
   private assetDir(assetId: string): string {

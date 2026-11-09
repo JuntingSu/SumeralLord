@@ -1,11 +1,18 @@
 // 老版状态路径/断言路径控件：对象→属性→参数（+ 值组件槽），以及普通 statePath 的分组选择。
 import { useEffect } from 'react';
+import type { MapFileData } from '@dl/shared';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import StatePaths, { type LegacyStatePathDef } from '../../legacy/statepaths';
 import * as ValueModel from '../../legacy/trigger-value-model';
-import { useEditorStore } from '../../store/editorStore';
 import { defaultPathArg, mapStateCtx } from '../helpers';
-import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
+import {
+  useRelaxedWorkspace,
+  useWorkspace,
+  useWorkspaceMap,
+  useWorkspaceRuntime,
+  useWorkspaceStore,
+  type TriggerWorkspaceRuntime,
+} from '../workspace-context';
 import type { PickKind } from '../pick-rules';
 import { ValueSlot } from './ValueSlot';
 import {
@@ -31,10 +38,8 @@ const PICK_OF_ARG: Record<string, PickKind> = {
   var: 'list.var',
 };
 
-function currentMapCtx() {
-  const map = useEditorStore.getState().map;
-  const model = triggerRuntime.model;
-  return mapStateCtx(map as never, model.collectTextIds, model.collectVarIds);
+function ctxOf(map: MapFileData | null, runtime: TriggerWorkspaceRuntime) {
+  return mapStateCtx(map as never, runtime.model.collectTextIds, runtime.model.collectVarIds);
 }
 
 export function assertPathDef(node: TriggerDraftNode): LegacyStatePathDef | null {
@@ -79,17 +84,33 @@ interface PathArgLiteralProps {
 }
 
 export function PathArgLiteral({ kind, value, onChange, autoPick = true }: PathArgLiteralProps) {
-  const map = useEditorStore((s) => s.map);
-  const armPick = useTriggerWorkspace((s) => s.armPick);
-  const ctx = currentMapCtx();
+  const map = useWorkspaceMap();
+  const runtime = useWorkspaceRuntime();
+  const relaxed = useRelaxedWorkspace();
+  const armPick = useWorkspace((s) => s.armPick);
+  const ctx = ctxOf(map, runtime);
   const raw = value === undefined || value === null ? defaultPathArg(kind, ctx as never) : String(value);
   const pick = PICK_OF_ARG[kind];
   const arm = (): void => {
-    if (!autoPick || !pick) return;
+    if (relaxed || !autoPick || !pick) return;
     armPick(pick, PATH_ARG_LABELS[kind] || kind, (v) => onChange(String(v)));
   };
 
+  const textInput = (placeholder: string, type: 'text' | 'number' = 'text') => (
+    <input
+      className="tws-input tws-arg"
+      type={type}
+      value={raw}
+      placeholder={placeholder}
+      data-param-type="pathArg"
+      onFocus={arm}
+      onClick={arm}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+
   if (kind === 'seat') {
+    if (relaxed) return textInput('座次，如 1 或 player');
     const seats = [...(map?.player_list || [])].sort((a, b) => a.seat - b.seat);
     return (
       <select className="tws-input tws-arg" value={raw} onFocus={arm} onClick={arm} onChange={(e) => onChange(e.target.value)}>
@@ -102,21 +123,9 @@ export function PathArgLiteral({ kind, value, onChange, autoPick = true }: PathA
       </select>
     );
   }
-  if (kind === 'tile') {
-    return (
-      <input
-        className="tws-input tws-arg"
-        type="number"
-        min={0}
-        value={raw}
-        data-param-type="pathArg"
-        onFocus={arm}
-        onClick={arm}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    );
-  }
+  if (kind === 'tile') return textInput('地块序号', 'number');
   if (kind === 'trigger') {
+    if (relaxed) return textInput('触发器 id');
     return (
       <select className="tws-input tws-arg" value={raw} onFocus={arm} onClick={arm} onChange={(e) => onChange(e.target.value)}>
         <option value="">—</option>
@@ -129,10 +138,11 @@ export function PathArgLiteral({ kind, value, onChange, autoPick = true }: PathA
     );
   }
   if (kind === 'text' || kind === 'var') {
+    if (relaxed) return textInput(kind === 'text' ? '文本 id' : '数字变量 id');
     const ids =
       kind === 'text'
-        ? [...triggerRuntime.model.collectTextIds()]
-        : [...triggerRuntime.model.collectVarIds()];
+        ? [...runtime.model.collectTextIds()]
+        : [...runtime.model.collectVarIds()];
     return (
       <select className="tws-input tws-arg" value={raw} onFocus={arm} onClick={arm} onChange={(e) => onChange(e.target.value)}>
         <option value="">—</option>
@@ -144,29 +154,27 @@ export function PathArgLiteral({ kind, value, onChange, autoPick = true }: PathA
       </select>
     );
   }
-  return (
-    <input
-      className="tws-input tws-arg"
-      value={raw}
-      data-param-type="pathArg"
-      onFocus={arm}
-      onClick={arm}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  );
+  return textInput('参数');
 }
 
-function argValue(raw: unknown, kind: string): unknown {
+function argValue(
+  raw: unknown,
+  kind: string,
+  ctx: ReturnType<typeof ctxOf>,
+): unknown {
   if (raw && typeof raw === 'object' && (raw as Record<string, unknown>).mode === 'literal') {
     return (raw as Record<string, unknown>).value;
   }
-  if (raw === undefined) return defaultPathArg(kind, currentMapCtx() as never);
+  if (raw === undefined) return defaultPathArg(kind, ctx as never);
   return raw;
 }
 
 /** 主断言的路径控件：对象 → 参数（值槽） → 属性。 */
 export function AssertPathPicker({ node }: { node: TriggerDraftNode }) {
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
+  const map = useWorkspaceMap();
+  const runtime = useWorkspaceRuntime();
+  const store = useWorkspaceStore();
+  const updateNode = useWorkspace((s) => s.updateNode);
   const defs = StatePaths.DEFS;
   const raw = String(node.params.path || '');
   const parsed = StatePaths.parse(raw);
@@ -180,7 +188,7 @@ export function AssertPathPicker({ node }: { node: TriggerDraftNode }) {
     pathCategoriesOf(currentDef).find((key) => categories.some((c) => c.key === key)) ||
     categories[0].key;
   const cat = categories.find((c) => c.key === currentCategory) || categories[0];
-  const ctx = currentMapCtx();
+  const ctx = ctxOf(map, runtime);
 
   useEffect(() => {
     if (!raw) {
@@ -218,7 +226,7 @@ export function AssertPathPicker({ node }: { node: TriggerDraftNode }) {
     });
     // 内嵌的值组件转到游离值区，而不是随路径切换被删掉
     if (parked.comp) {
-      useTriggerWorkspace.getState().addFreeValue(JSON.parse(JSON.stringify(parked.comp)));
+      store.getState().addFreeValue(JSON.parse(JSON.stringify(parked.comp)));
     }
   };
 
@@ -251,7 +259,7 @@ export function AssertPathPicker({ node }: { node: TriggerDraftNode }) {
       {currentDef.params.map((p) => {
         const flow = node.filterArgs?.[p];
         const isComp = ValueModel.isComponent(flow);
-        const literalValue = argValue(flow, p);
+        const literalValue = argValue(flow, p, ctx);
         return (
           <span key={p} className="tws-path-arg">
             <span className="tws-path-arg-label" title={PATH_ARG_LABELS[p] || p}>
@@ -305,7 +313,10 @@ export function StatePathControl({
   value: string;
   set: (value: string) => void;
 }) {
-  const ctx = currentMapCtx();
+  const map = useWorkspaceMap();
+  const runtime = useWorkspaceRuntime();
+  const relaxed = useRelaxedWorkspace();
+  const ctx = ctxOf(map, runtime);
   const parsed = StatePaths.parse(value);
   const templateDef = StatePaths.DEFS.find((d) => d.template === value);
   const def = parsed?.def || templateDef || StatePaths.DEFS[0];
@@ -314,7 +325,7 @@ export function StatePathControl({
   for (const p of def.params) {
     resolvedArgs[p] = args[p] !== undefined ? args[p] : defaultPathArg(p, ctx as never);
   }
-  const armPick = useTriggerWorkspace((s) => s.armPick);
+  const armPick = useWorkspace((s) => s.armPick);
 
   useEffect(() => {
     if (value) return;
@@ -373,7 +384,7 @@ export function StatePathControl({
               autoPick={false}
               onChange={(v) => apply({ [p]: v })}
             />
-            {pick && p !== 'text' && p !== 'var' ? (
+            {!relaxed && pick && p !== 'text' && p !== 'var' ? (
               <button
                 type="button"
                 className="tws-pick"
@@ -392,7 +403,8 @@ export function StatePathControl({
 
 /** 断言比较符：整数类支持大小比较，其他只支持 = / != / 改变。 */
 export function AssertCmp({ node }: { node: TriggerDraftNode }) {
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
+  const updateNode = useWorkspace((s) => s.updateNode);
+  const setNodeRef = useWorkspace((s) => s.setNodeRef);
   const kind = assertPathKind(node);
   const intLike = ['int', 'terrain', 'difficulty', 'seat', 'owner'].includes(String(kind));
   const options = intLike
@@ -414,21 +426,29 @@ export function AssertCmp({ node }: { node: TriggerDraftNode }) {
     ? String(node.params.cmp)
     : '=';
   return (
-    <select
-      className="tws-input"
-      title="比较"
-      value={current}
-      onChange={(e) =>
-        updateNode(node.uid, (n) => {
-          n.params.cmp = e.target.value;
-        })
+    <ValueSlot
+      value={node.refs?.cmp as Record<string, unknown> | undefined}
+      kind="compare"
+      allowed={['param']}
+      literal={
+        <select
+          className="tws-input"
+          title="比较"
+          value={current}
+          onChange={(e) =>
+            updateNode(node.uid, (n) => {
+              n.params.cmp = e.target.value;
+            })
+          }
+        >
+          {options.map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
       }
-    >
-      {options.map(([v, label]) => (
-        <option key={v} value={v}>
-          {label}
-        </option>
-      ))}
-    </select>
+      onChange={(comp) => setNodeRef(node.uid, 'cmp', comp)}
+    />
   );
 }

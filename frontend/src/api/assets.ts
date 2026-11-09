@@ -9,6 +9,7 @@ import type {
   TerrainAssetInput,
   TerrainRef,
   TerrainResolveResult,
+  TriggerComboAssetInput,
 } from '@dl/shared';
 import { api } from './client';
 
@@ -72,6 +73,23 @@ export function createTerrainAsset(input: TerrainAssetInput): Promise<AssetDetai
 }
 
 export function createTerrainVersion(id: string, input: TerrainAssetInput): Promise<AssetDetail> {
+  return api<AssetDetail>(`/api/assets/${encodeURIComponent(id)}/versions`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function createComboAsset(input: TriggerComboAssetInput): Promise<AssetDetail> {
+  return api<AssetDetail>('/api/assets', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function createComboVersion(
+  id: string,
+  input: TriggerComboAssetInput,
+): Promise<AssetDetail> {
   return api<AssetDetail>(`/api/assets/${encodeURIComponent(id)}/versions`, {
     method: 'POST',
     body: JSON.stringify(input),

@@ -1,6 +1,6 @@
 // 值组件纯模型：DSL ↔ 编辑器组件树、类型门禁、默认值。
 // DOM 渲染/配置浮层保留在 valueeditor.js。
-const MODES = new Set(['state', 'before', 'variable', 'condition', 'ref', 'list', 'any', 'assert']);
+const MODES = new Set(['state', 'before', 'variable', 'condition', 'ref', 'list', 'any', 'assert', 'param']);
 
 export const MAX_DEPTH = 5;
 
@@ -27,10 +27,14 @@ export function mapValues(obj, fn) {
 export function assertToDsl(v) {
     const out = { path: v.path, cmp: v.cmp || '=' };
     if (isComponent(v.valueComp)) {
-      // 预期值用值组件：压平成具体 gamestate 路径（value_ref 只接受字符串路径）
-      const ref = concreteStatePath(v.valueComp);
-      if (!ref) throw new Error('预期值组件的参数需填具体值（不能是任意/列表）');
-      out.value_ref = ref;
+      if (modeOf(v.valueComp) === 'param') {
+        out.value_param = v.valueComp.paramId;
+      } else {
+        // 预期值用值组件：压平成具体 gamestate 路径（value_ref 只接受字符串路径）
+        const ref = concreteStatePath(v.valueComp);
+        if (!ref) throw new Error('预期值组件的参数需填具体值（不能是任意/列表）');
+        out.value_ref = ref;
+      }
     } else if (typeof v.valueRef === 'string' && v.valueRef) out.value_ref = v.valueRef;
     else out.value = v.value;
     out.args = mapValues(v.args || {}, argToDsl);
@@ -62,6 +66,7 @@ export function argToDsl(v) {
     if (!isComponent(v)) return v;
     const mode = modeOf(v);
     if (mode === 'any') return { any: true };
+    if (mode === 'param') return { param: v.paramId };
     if (mode === 'condition') return { ref: v.cid };
     if (mode === 'assert') return assertToDsl(v);
     if (mode === 'list') return { list: (v.items || []).map(exprToDsl) };
@@ -83,6 +88,7 @@ export function exprToDsl(v) {
 export function refToDsl(v) {
     if (!isComponent(v)) throw new Error('值组件非法');
     const mode = modeOf(v);
+    if (mode === 'param') return { param: v.paramId };
     if (mode === 'condition') return { ref: v.cid };
     if (mode === 'assert') return assertToDsl(v);
     if (mode === 'list') return { list: (v.items || []).map(exprToDsl) };
@@ -113,6 +119,7 @@ export function dslAssertToComponent(a) {
 export function dslArgToComponent(v) {
     if (!v || typeof v !== 'object') return v;
     if ('any' in v && v.any === true) return { mode: 'any' };
+    if ('param' in v && typeof v.param === 'string') return { mode: 'param', paramId: v.param };
     if ('ref' in v && typeof v.ref === 'string') return { mode: 'condition', cid: v.ref };
     if ('assert' in v && v.assert && typeof v.assert === 'object') {
       return dslAssertToComponent(v.assert);
@@ -135,6 +142,7 @@ export function dslArgToComponent(v) {
 
 export function dslRefToComponent(v) {
     if (!v || typeof v !== 'object') return v;
+    if ('param' in v && typeof v.param === 'string') return { mode: 'param', paramId: v.param };
     if ('ref' in v && typeof v.ref === 'string') return { mode: 'condition', cid: v.ref };
     if ('assert' in v && v.assert && typeof v.assert === 'object') {
       return dslAssertToComponent(v.assert);
@@ -190,6 +198,10 @@ export function isList(v) {
 export function summary(v, data) {
     if (!isComponent(v)) return '';
     const mode = modeOf(v);
+    if (mode === 'param') {
+      const name = data && data.paramNameOf ? data.paramNameOf(v.paramId) : v.paramId;
+      return `参数 ${name || '?'}`;
+    }
     if (mode === 'condition') return `引用 ${v.cid || '?'}`;
     if (mode === 'list') return `列表(${(v.items || []).length})`;
     if (mode === 'variable') return `变量 ${v.varId || '?'}`;
@@ -343,6 +355,10 @@ export function canUse(comp, kind, opts, data) {
     if (!isComponent(comp)) return false;
     if ((opts.depth || 0) >= MAX_DEPTH) return false;
     const type = modeOf(comp);
+    // 组合参数：类型兼容即可放入，不进入普通值组件的创建菜单
+    if (type === 'param') {
+      return !!(data && data.paramTypeOk && data.paramTypeOk(comp.paramId, kind));
+    }
     if (!availableTypes(kind, opts, data).includes(type)) return false;
     const target = targetKind(kind, data);
     const listParam = !!(data.isListKind && data.isListKind(kind));

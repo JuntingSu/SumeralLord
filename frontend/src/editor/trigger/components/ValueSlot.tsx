@@ -1,7 +1,7 @@
 // React 内联值组件槽：摘要 chip + 内联删除 + 拖入游离值；配置复用老版 openConfig。
 import type { DragEvent, ReactNode } from 'react';
 import * as ValueModel from '../../legacy/trigger-value-model';
-import { useTriggerWorkspace } from '../workspace-store';
+import { useWorkspace, useWorkspaceStore } from '../workspace-context';
 import {
   openLegacyValueConfig,
   valueEditorData,
@@ -43,11 +43,13 @@ export function ValueSlot({
   literalArgs,
   onChange,
 }: ValueSlotProps) {
-  const setHint = useTriggerWorkspace((s) => s.setHint);
+  const store = useWorkspaceStore();
+  const setHint = useWorkspace((s) => s.setHint);
 
   const configure = (comp: Record<string, unknown>): void => {
-    // 「任意」无可配置内容：点击不展开弹窗
-    if (ValueModel.modeOf(comp) === 'any') return;
+    // 「任意」/「参数」无可配置内容：点击不展开弹窗
+    const mode = ValueModel.modeOf(comp);
+    if (mode === 'any' || mode === 'param') return;
     const opts: OpenLegacyValueConfigOptions = {
       value: comp,
       kind,
@@ -64,7 +66,7 @@ export function ValueSlot({
   };
 
   const takeAt = (index: number): void => {
-    const workspace = useTriggerWorkspace.getState();
+    const workspace = store.getState();
     const comp = workspace.freeValues[index] as Record<string, unknown> | undefined;
     if (!comp) return;
     const data = valueEditorData();
@@ -116,7 +118,11 @@ export function ValueSlot({
           data-value-mode={mode}
           role="button"
           tabIndex={0}
-          title="点击编辑值组件；可拖到其它参数槽或游离值区"
+          title={
+            mode === 'param'
+              ? '参数占位；名称/类型/映射在第三区维护，可拖到其它兼容参数槽'
+              : '点击编辑值组件；可拖到其它参数槽或游离值区'
+          }
           draggable
           onDragStart={(event) => {
             const origin = event.target as Element;

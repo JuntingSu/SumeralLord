@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useState, type DragEvent } from 'react';
 import { CATALOG, FREE_VALUE_OPTIONS, defOf, type CatalogParam, type CatalogNode } from '../../legacy/catalog';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
-import { useTriggerWorkspace, triggerRuntime } from '../workspace-store';
+import { useWorkspace, useWorkspaceRuntime } from '../workspace-context';
 import { TriggerParamControl } from './TriggerParamControl';
 import { AssertValueControl } from './AssertValueControl';
 import { AssertCmp, AssertPathPicker } from './StatePathPicker';
@@ -44,10 +44,10 @@ function dropIndexAt(event: DragEvent<HTMLElement>, container: HTMLElement): num
 
 function GroupCard({ node }: { node: TriggerDraftNode }) {
   const def = defOf('condition', node.op);
-  const moveNode = useTriggerWorkspace((s) => s.moveNode);
-  const removeNode = useTriggerWorkspace((s) => s.removeNode);
-  const copyNode = useTriggerWorkspace((s) => s.copyNode);
-  const errorCid = useTriggerWorkspace((s) => s.errorCid);
+  const moveNode = useWorkspace((s) => s.moveNode);
+  const removeNode = useWorkspace((s) => s.removeNode);
+  const copyNode = useWorkspace((s) => s.copyNode);
+  const errorCid = useWorkspace((s) => s.errorCid);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   return (
     <div
@@ -114,7 +114,7 @@ function GroupCard({ node }: { node: TriggerDraftNode }) {
 }
 
 function PatchControl({ node, def }: { node: TriggerDraftNode; def: CatalogNode }) {
-  const setPatchKey = useTriggerWorkspace((s) => s.setPatchKey);
+  const setPatchKey = useWorkspace((s) => s.setPatchKey);
   const patchParams = (def.params || []).filter((p) => p.patch);
   const key = node.patchKey || patchParams[0]?.key;
   const active = patchParams.find((p) => p.key === key) || patchParams[0];
@@ -140,8 +140,8 @@ function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
  * （不再提供「字面量 / gamestate」下拉）。
  */
 function VarValueControl({ node, op }: { node: TriggerDraftNode; op: 'declare' | 'change' }) {
-  const updateParam = useTriggerWorkspace((s) => s.updateParam);
-  const setNodeRef = useTriggerWorkspace((s) => s.setNodeRef);
+  const updateParam = useWorkspace((s) => s.updateParam);
+  const setNodeRef = useWorkspace((s) => s.setNodeRef);
   const valueKey = op === 'declare' ? 'init' : 'param';
   const raw = String(node.params[valueKey] ?? '');
   return (
@@ -172,9 +172,10 @@ function VarValueControl({ node, op }: { node: TriggerDraftNode; op: 'declare' |
 
 export function ComponentCard({ node }: { node: TriggerDraftNode }) {
   const def = defOf(node.kind, node.op);
-  const removeNode = useTriggerWorkspace((s) => s.removeNode);
-  const copyNode = useTriggerWorkspace((s) => s.copyNode);
-  const errorCid = useTriggerWorkspace((s) => s.errorCid);
+  const runtime = useWorkspaceRuntime();
+  const removeNode = useWorkspace((s) => s.removeNode);
+  const copyNode = useWorkspace((s) => s.copyNode);
+  const errorCid = useWorkspace((s) => s.errorCid);
   if (!def) return null;
   if (def.group) return <GroupCard node={node} />;
   const isErrorCard = !!errorCid && node.cid === errorCid;
@@ -202,9 +203,9 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
   const paramOf = (key: string): CatalogParam | undefined => params.find((p) => p.key === key);
   const reuseText =
     node.op === 'show_text'
-      ? !!triggerRuntime.model.findTextDefinition(node.params.text_id, node)
+      ? !!runtime.model.findTextDefinition(node.params.text_id, node)
       : node.op === 'show_choice_text'
-        ? !!triggerRuntime.model.findChoiceTextDefinition(node.params.text_id, node)
+        ? !!runtime.model.findChoiceTextDefinition(node.params.text_id, node)
         : false;
   const textIdIndex = reuseText ? parts.indexOf('text_id') : -1;
 
@@ -265,7 +266,7 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
   );
 }
 
-function DropRow({
+export function DropRow({
   target,
   children,
   label,
@@ -274,7 +275,7 @@ function DropRow({
   children: TriggerDraftNode[];
   label: string;
 }) {
-  const moveNode = useTriggerWorkspace((s) => s.moveNode);
+  const moveNode = useWorkspace((s) => s.moveNode);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   return (
     <div
@@ -309,25 +310,25 @@ function DropRow({
 }
 
 export function TriggerScriptPanel() {
-  const version = useTriggerWorkspace((s) => s.version);
+  const version = useWorkspace((s) => s.version);
   void version;
-  const editing = useTriggerWorkspace((s) => s.editing);
-  const cond = useTriggerWorkspace((s) => s.cond);
-  const eff = useTriggerWorkspace((s) => s.eff);
-  const free = useTriggerWorkspace((s) => s.free);
-  const hint = useTriggerWorkspace((s) => s.hint);
-  const hintError = useTriggerWorkspace((s) => s.hintError);
-  const addNode = useTriggerWorkspace((s) => s.addNode);
-  const cancelEdit = useTriggerWorkspace((s) => s.cancelEdit);
-  const submit = useTriggerWorkspace((s) => s.submit);
-  const setEditingMeta = useTriggerWorkspace((s) => s.setEditingMeta);
+  const editing = useWorkspace((s) => s.editing);
+  const cond = useWorkspace((s) => s.cond);
+  const eff = useWorkspace((s) => s.eff);
+  const free = useWorkspace((s) => s.free);
+  const hint = useWorkspace((s) => s.hint);
+  const hintError = useWorkspace((s) => s.hintError);
+  const addNode = useWorkspace((s) => s.addNode);
+  const cancelEdit = useWorkspace((s) => s.cancelEdit);
+  const submit = useWorkspace((s) => s.submit);
+  const setEditingMeta = useWorkspace((s) => s.setEditingMeta);
   const [kind, setKind] = useState<'condition' | 'effect' | 'value'>('condition');
   const [op, setOp] = useState(CATALOG.condition[0].op);
-  const freeValues = useTriggerWorkspace((s) => s.freeValues);
-  const addFreeValue = useTriggerWorkspace((s) => s.addFreeValue);
-  const removeFreeValue = useTriggerWorkspace((s) => s.removeFreeValue);
-  const updateFreeValue = useTriggerWorkspace((s) => s.updateFreeValue);
-  const duplicateFreeValue = useTriggerWorkspace((s) => s.duplicateFreeValue);
+  const freeValues = useWorkspace((s) => s.freeValues);
+  const addFreeValue = useWorkspace((s) => s.addFreeValue);
+  const removeFreeValue = useWorkspace((s) => s.removeFreeValue);
+  const updateFreeValue = useWorkspace((s) => s.updateFreeValue);
+  const duplicateFreeValue = useWorkspace((s) => s.duplicateFreeValue);
 
   useEffect(() => {
     if (!editing) return;

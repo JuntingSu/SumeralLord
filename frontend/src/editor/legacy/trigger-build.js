@@ -21,6 +21,7 @@ export function createTriggerBuild({
   encodePlacement,
   collectTextIds,
   collectVarIds,
+  paramTypeOk,
   PHASES,
   TERRAINS,
   AI_LEVELS,
@@ -120,8 +121,18 @@ export function createTriggerBuild({
     let listRefs = 0;
     for (const [key, ref] of Object.entries(node.refs || {})) {
       const param = def.params.find((p) => p.key === key);
+      if (!param) throw new Error(`参数「${key}」不支持值组件`);
+      // 组合参数可以挂在任何 catalog 参数上（包括 compare/position 这类没有 refKind 的枚举）
+      if (ref && typeof ref === 'object' && ref.mode === 'param') {
+        const paramKind = refKindOf(node, param) || param.type;
+        if (!paramTypeOk || !paramTypeOk(ref.paramId, paramKind)) {
+          throw new Error(`参数「${param.label}」与组合参数类型不匹配`);
+        }
+        out[key] = { param: ref.paramId };
+        continue;
+      }
       const kind = refKindOf(node, param);
-      if (!param || !kind) throw new Error(`参数「${key}」不支持值组件`);
+      if (!kind) throw new Error(`参数「${key}」不支持值组件`);
       if (!ValueEditor.isComponent(ref)) throw new Error(`参数「${param.label}」的值组件非法`);
       // 「任意」值组件不是运行时 ref，由 buildLeaf 翻译成参数的字面量 any
       if (ref.mode === 'any') continue;
@@ -242,11 +253,34 @@ export function createTriggerBuild({
         if (filterCount > 1) throw new Error('每个断言最多设置一个筛选参数');
       }
       const base = { op: 'state_assert', ...meta, path, ...(args ? { args } : {}) };
-      const cmp = String(node.params.cmp || '=').trim() || '=';
-      if (!['=', '!=', '>', '<', '>=', '<=', 'changed'].includes(cmp)) throw new Error('「比较」非法');
+      // 比较符也可以是组合参数：类型必须是 compare；发布时不知道具体比较符，按 '=' 做结构校验
+      const cmpRef = node.refs?.cmp;
+      const cmpIsParam = !!cmpRef && cmpRef.mode === 'param';
+      if (cmpIsParam && paramTypeOk && !paramTypeOk(cmpRef.paramId, 'compare')) {
+        throw new Error('比较参数类型不匹配');
+      }
+      const cmp = cmpIsParam ? '=' : String(node.params.cmp || '=').trim() || '=';
+      if (!cmpIsParam && !['=', '!=', '>', '<', '>=', '<=', 'changed'].includes(cmp)) {
+        throw new Error('「比较」非法');
+      }
       // “改变”比较本步骤前后值，不需要预期值
       if (cmp === 'changed') return { ...base, cmp };
       const special = node.specialValues?.value;
+      if (special && special.mode === 'param') {
+        if (paramTypeOk && !paramTypeOk(special.paramId, kind)) {
+          throw new Error('预期值参数类型不匹配');
+        }
+        return { ...base, cmp, value_param: special.paramId };
+      }
+      // 比较符是参数时，使用者可能选“改变”，此时不需要预期值
+      if (
+        cmpIsParam &&
+        !special &&
+        !String(node.params.value ?? '').trim() &&
+        !String(node.params.value_ref ?? '').trim()
+      ) {
+        return { ...base, cmp };
+      }
       const mode = special ? 'gamestate' : String(node.params.value_mode || 'literal');
       if (mode === 'gamestate') {
         const ref = special
@@ -368,6 +402,21 @@ export function createTriggerBuild({
       // 值槽里挂了值组件（当前值/变量）→ 写成 init_ref / param_ref
       const valueComp = node.refs?.[valueKey];
       if (valueComp) {
+        if (valueComp.mode === 'param') {
+          if (paramTypeOk && !paramTypeOk(valueComp.paramId, 'int')) {
+            throw new Error('「值」参数类型不匹配');
+          }
+          if (node.op === 'declare') {
+            return { op: 'declare', ...meta, ...varOut, init_param: valueComp.paramId };
+          }
+          return {
+            op: 'change',
+            ...meta,
+            ...varOut,
+            operator: changeOperator(),
+            param_param: valueComp.paramId,
+          };
+        }
         const ref = specialComponentPath(valueComp);
         if (!ref) throw new Error('「值」的 gamestate 参数需填具体值');
         if (!StatePaths.validatePath(ref, pathCtx)) throw new Error('「值」的 gamestate 变量非法');

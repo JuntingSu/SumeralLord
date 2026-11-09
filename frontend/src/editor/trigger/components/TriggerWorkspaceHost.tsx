@@ -3,7 +3,8 @@ import { useEffect } from 'react';
 import { setValueEditorRoot } from '../../legacy/valueeditor';
 import { useEditorStore } from '../../store/editorStore';
 import { pickZoneOf } from '../pick-rules';
-import { useTriggerWorkspace } from '../workspace-store';
+import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
+import { setActiveTriggerEnv } from './valueEditorBridge';
 import { TriggerDialogs } from './TriggerDialogs';
 import '../trigger.css';
 
@@ -22,9 +23,17 @@ export function TriggerWorkspaceHost() {
   useEffect(() => {
     const root = document.querySelector('.new-map-editor');
     setValueEditorRoot(root);
+    setActiveTriggerEnv({
+      store: useTriggerWorkspace,
+      runtime: triggerRuntime,
+      map: useEditorStore.getState().map,
+      terrainMeta: useEditorStore.getState().terrainMeta,
+      relaxed: false,
+    });
     return () => {
       root?.querySelectorAll('.trg-value-overlay').forEach((el) => el.remove());
       setValueEditorRoot(null);
+      setActiveTriggerEnv(null);
     };
   }, []);
 

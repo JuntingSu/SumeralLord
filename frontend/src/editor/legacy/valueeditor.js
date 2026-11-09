@@ -16,6 +16,7 @@ const ValueEditor = (() => {
     list: '列表值',
     any: '任意',
     assert: '条件列表值',
+    param: '参数',
   };
 
   const PATH_CATEGORY_LABELS = {
@@ -78,14 +79,20 @@ const ValueEditor = (() => {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'trg-value-chip';
-      chip.dataset.mode = modeOf(value);
+      const mode = modeOf(value);
+      chip.dataset.mode = mode;
       chip.textContent = summary(value, data);
-      chip.title = `${TYPE_LABEL[modeOf(value)] || '值组件'}，点击配置`;
-      chip.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openConfig(opts);
-      });
+      chip.title =
+        mode === 'param'
+          ? '参数占位，名称/类型/映射在组合编辑器第三区维护'
+          : `${TYPE_LABEL[mode] || '值组件'}，点击配置`;
+      if (mode !== 'param') {
+        chip.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openConfig(opts);
+        });
+      }
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'trg-value-remove';
@@ -176,8 +183,8 @@ const ValueEditor = (() => {
   function openConfig(opts) {
     const { value, kind, data } = opts;
     if (!isComponent(value)) return;
-    // 「任意」没有可配置项：不弹窗
-    if (modeOf(value) === 'any') return;
+    // 「任意」/「参数」没有可配置项：不弹窗
+    if (modeOf(value) === 'any' || modeOf(value) === 'param') return;
     const overlay = document.createElement('div');
     overlay.className = 'trg-value-overlay';
     const panel = document.createElement('div');

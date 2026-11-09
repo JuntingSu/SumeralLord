@@ -1,8 +1,7 @@
 // 新触发器对话框：文本、行动顺序、文本/变量选择。值组件配置复用 legacy openConfig。
 import { useRef, useState } from 'react';
 import StatePaths from '../../legacy/statepaths';
-import { useEditorStore } from '../../store/editorStore';
-import { defaultPathArg, mapStateCtx } from '../helpers';
+import { defaultPathArg, mapStateCtx, relaxedStateCtx } from '../helpers';
 import { resolvePickKind } from '../pick-rules';
 import type { LegacyStatePathDef } from '../../legacy/statepaths';
 import {
@@ -12,10 +11,12 @@ import {
   pathShortLabel,
 } from './valueEditorBridge';
 import {
-  getDraftNode,
-  triggerRuntime,
-  useTriggerWorkspace,
-} from '../workspace-store';
+  useRelaxedWorkspace,
+  useWorkspace,
+  useWorkspaceMap,
+  useWorkspaceRuntime,
+  useWorkspaceStore,
+} from '../workspace-context';
 
 const TEXT_ARG_LABELS: Record<string, string> = {
   seat: '座次',
@@ -26,11 +27,14 @@ const TEXT_ARG_LABELS: Record<string, string> = {
 };
 
 function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
-  const node = getDraftNode(uid);
-  const closeDialog = useTriggerWorkspace((s) => s.closeDialog);
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
-  const setHint = useTriggerWorkspace((s) => s.setHint);
-  const map = useEditorStore((s) => s.map);
+  const store = useWorkspaceStore();
+  const runtime = useWorkspaceRuntime();
+  const map = useWorkspaceMap();
+  const relaxed = useRelaxedWorkspace();
+  const node = runtime.model.findEntry(uid)?.node ?? null;
+  const closeDialog = useWorkspace((s) => s.closeDialog);
+  const updateNode = useWorkspace((s) => s.updateNode);
+  const setHint = useWorkspace((s) => s.setHint);
   const initial = (() => {
     const raw = String(node?.params?.[keyName] ?? '');
     const token = /\{[^{}]*gamestate[^{}]*\}/.exec(raw);
@@ -49,7 +53,11 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
   if (!node) return null;
   const isChoice = node.op === 'show_choice_text';
   const varDef = StatePaths.DEFS.find((d) => d.template === varTemplate) || null;
-  const argCtx = mapStateCtx(map as never, triggerRuntime.model.collectTextIds, triggerRuntime.model.collectVarIds);
+  const argCtx = mapStateCtx(
+    map as never,
+    runtime.model.collectTextIds,
+    runtime.model.collectVarIds,
+  );
   // 和断言控件一致的三级结构：对象（分类）→ 属性（具体路径）→ 参数
   const categories = PATH_CATEGORY_ORDER.map((key) => ({
     key,
@@ -113,7 +121,9 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
 
   const save = (): void => {
     if (text.length > 4000) return setHint('文本不能超过 4000 个字符', true);
-    const ctx = mapStateCtx(map as never, triggerRuntime.model.collectTextIds, triggerRuntime.model.collectVarIds);
+    const ctx = relaxed
+      ? relaxedStateCtx()
+      : mapStateCtx(map as never, runtime.model.collectTextIds, runtime.model.collectVarIds);
     if (!StatePaths.validateText(text, ctx as never)) {
       setHint('文本包含未知的 gamestate 变量', true);
       return;
@@ -200,15 +210,15 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
                     data-pick-kind={pickKind}
                     onChange={(e) => setVarArgs((a) => ({ ...a, [p]: e.target.value }))}
                   />
-                  {pickKind !== 'none' ? (
+                  {!relaxed && pickKind !== 'none' ? (
                     <button
                       type="button"
                       className="tws-pick"
                       data-pick-kind={pickKind}
                       onClick={() =>
-                        useTriggerWorkspace.getState().armPick(pickKind, p, (v) => {
+                        store.getState().armPick(pickKind, p, (v) => {
                           setVarArgs((a) => ({ ...a, [p]: String(v) }));
-                          useTriggerWorkspace.getState().cancelPick();
+                          store.getState().cancelPick();
                         })
                       }
                     >
@@ -253,10 +263,11 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
 }
 
 function OrderEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
-  const node = getDraftNode(uid);
-  const map = useEditorStore((s) => s.map);
-  const closeDialog = useTriggerWorkspace((s) => s.closeDialog);
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
+  const runtime = useWorkspaceRuntime();
+  const map = useWorkspaceMap();
+  const node = runtime.model.findEntry(uid)?.node ?? null;
+  const closeDialog = useWorkspace((s) => s.closeDialog);
+  const updateNode = useWorkspace((s) => s.updateNode);
   const seats = [...(map?.player_list || [])].sort((a, b) => a.seat - b.seat).map((p) => p.seat);
   const initial = String(node?.params?.[keyName] ?? '')
     .split(/[,，\s]+/)
@@ -332,8 +343,8 @@ function OrderEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
 }
 
 function PickTextDialog({ title, items }: { title: string; items: Array<{ id: string; label: string }> }) {
-  const closeDialog = useTriggerWorkspace((s) => s.closeDialog);
-  const pickText = useTriggerWorkspace((s) => s.pickText);
+  const closeDialog = useWorkspace((s) => s.closeDialog);
+  const pickText = useWorkspace((s) => s.pickText);
   return (
     <div className="tws-overlay" onClick={closeDialog}>
       <div className="tws-dialog" onClick={(e) => e.stopPropagation()}>
@@ -360,7 +371,7 @@ function PickTextDialog({ title, items }: { title: string; items: Array<{ id: st
 }
 
 export function TriggerDialogs() {
-  const dialog = useTriggerWorkspace((s) => s.dialog);
+  const dialog = useWorkspace((s) => s.dialog);
   if (!dialog) return null;
   if (dialog.type === 'text') return <TextEditorDialog uid={dialog.uid} keyName={dialog.key} />;
   if (dialog.type === 'order') return <OrderEditorDialog uid={dialog.uid} keyName={dialog.key} />;

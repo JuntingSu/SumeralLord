@@ -3,10 +3,15 @@ import { useMemo, useRef } from 'react';
 import type { CatalogParam } from '../../legacy/catalog';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import * as ValueModel from '../../legacy/trigger-value-model';
-import { useEditorStore } from '../../store/editorStore';
 import { terrainLabel, terrainOrder } from '../../core/terrain-display';
 import { resolvePickKind, type PickKind } from '../pick-rules';
-import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
+import {
+  useRelaxedWorkspace,
+  useWorkspace,
+  useWorkspaceMap,
+  useWorkspaceRuntime,
+  useWorkspaceTerrainMeta,
+} from '../workspace-context';
 import { EnumControl } from './EnumControl';
 import { StatePathControl as LegacyStatePathControl } from './StatePathPicker';
 import { ValueSlot } from './ValueSlot';
@@ -182,8 +187,10 @@ function SentinelSelect({ options, value, onChange }: { options: Array<[string, 
 }
 
 export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; param: CatalogParam }) {
-  const map = useEditorStore((s) => s.map);
-  const terrainMeta = useEditorStore((s) => s.terrainMeta);
+  const map = useWorkspaceMap();
+  const terrainMeta = useWorkspaceTerrainMeta();
+  const runtime = useWorkspaceRuntime();
+  const relaxed = useRelaxedWorkspace();
   const terrainOptions = useMemo(
     () =>
       terrainOrder(map).map(
@@ -191,23 +198,23 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
       ),
     [map, terrainMeta],
   );
-  const updateParam = useTriggerWorkspace((s) => s.updateParam);
-  const setNodeRef = useTriggerWorkspace((s) => s.setNodeRef);
-  const openTextDialog = useTriggerWorkspace((s) => s.openTextDialog);
-  const openOrderDialog = useTriggerWorkspace((s) => s.openOrderDialog);
-  const armPick = useTriggerWorkspace((s) => s.armPick);
-  const cancelPick = useTriggerWorkspace((s) => s.cancelPick);
+  const updateParam = useWorkspace((s) => s.updateParam);
+  const setNodeRef = useWorkspace((s) => s.setNodeRef);
+  const openTextDialog = useWorkspace((s) => s.openTextDialog);
+  const openOrderDialog = useWorkspace((s) => s.openOrderDialog);
+  const armPick = useWorkspace((s) => s.armPick);
+  const cancelPick = useWorkspace((s) => s.cancelPick);
   const placementLast = useRef<{ screen?: string; tile?: string }>({});
   const raw = String(node.params[param.key] ?? '');
   const set = (v: string): void => updateParam(node.uid, param.key, v);
   const { options: sentinels, isSentinel } = useSentinel(param, raw, set);
-  const refKind = triggerRuntime.paramsHelper.refKindOf(node, param);
+  const refKind = runtime.paramsHelper.refKindOf(node, param);
   const currentRef = node.refs?.[param.key] as Record<string, unknown> | undefined;
   const hasOtherList = Object.entries(node.refs || {}).some(
     ([key, ref]) => key !== param.key && ValueModel.isList(ref),
   );
   const allowList =
-    !hasOtherList && !!triggerRuntime.paramsHelper.refFilterType(refKind);
+    !hasOtherList && !!runtime.paramsHelper.refFilterType(refKind);
 
   const placement = param.type === 'placement' ? raw.split(':')[0] : undefined;
   const pickKind = resolvePickKind({
@@ -217,7 +224,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
   });
 
   const arm = (kind: PickKind = pickKind): void => {
-    if (kind === 'none') return;
+    if (relaxed || kind === 'none') return;
     armPick(kind, param.label, (v) => set(String(v)));
   };
   const tileIndex = param.type === 'tile' ? Number(raw) : NaN;
@@ -227,7 +234,22 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
       : undefined;
 
   const input = ((): JSX.Element => {
-    const enumOptions = enumOptionsOf(param, map, sentinels, terrainOptions);
+    const enumOptions = relaxed ? null : enumOptionsOf(param, map, sentinels, terrainOptions);
+    if (relaxed && ['force', 'seat', 'owner', 'team', 'trigger'].includes(param.type)) {
+      return (
+        <input
+          className="tws-input"
+          type="text"
+          value={raw}
+          disabled={isSentinel}
+          placeholder={param.placeholder || param.label}
+          data-param-key={param.key}
+          data-param-type={param.type}
+          onFocus={() => cancelPick()}
+          onChange={(e) => set(e.target.value)}
+        />
+      );
+    }
     if (enumOptions) {
       return (
         <EnumControl
@@ -518,6 +540,18 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
           </span>
         );
       case 'orderEditor':
+        if (relaxed) {
+          return (
+            <input
+              className="tws-input"
+              value={raw}
+              placeholder="逗号分隔的座次顺序"
+              data-param-key={param.key}
+              data-param-type={param.type}
+              onChange={(e) => set(e.target.value)}
+            />
+          );
+        }
         return (
           <span className="tws-row">
             <button type="button" className="tws-pick" data-param-key={param.key} onClick={() => openOrderDialog(node.uid, param.key)}>
@@ -566,7 +600,9 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
   // 拾取按钮放在值槽外面：任意 chip 顶掉字面量时仍可点「拾取」选具体值；
   // 已挂值组件时不显示（此时按钮只会改到字面量，用户看不到效果）。
   const needsPickButton =
-    !currentRef && ['force', 'trigger', 'terrain', 'textId', 'varId'].includes(param.type);
+    !relaxed &&
+    !currentRef &&
+    ['force', 'trigger', 'terrain', 'textId', 'varId'].includes(param.type);
 
   return (
     <span

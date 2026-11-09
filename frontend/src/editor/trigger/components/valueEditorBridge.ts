@@ -5,6 +5,8 @@ import * as ValueModel from '../../legacy/trigger-value-model';
 import { useEditorStore } from '../../store/editorStore';
 import { defaultPathArg, mapStateCtx } from '../helpers';
 import { useTriggerWorkspace, triggerRuntime } from '../workspace-store';
+import type { TriggerWorkspaceEnv, TriggerWorkspaceState } from '../workspace-context';
+import { comboParamTypeFitsSlot } from '../param-types';
 import type { PickKind } from '../pick-rules';
 
 type LegacyValueEditor = {
@@ -24,11 +26,34 @@ export const pathCategoriesOf = (def: LegacyStatePathDef): string[] => VE.pathCa
 export const pathShortLabel = (def: LegacyStatePathDef, category: string): string =>
   VE.pathShortLabel(def, category);
 
-const MAP = () => useEditorStore.getState().map;
-const WORKSPACE = () => useTriggerWorkspace.getState();
+let activeEnv: TriggerWorkspaceEnv | null = null;
+
+/** 由地图版 / 组合版 host 在挂载时设置；老版 DOM 值编辑器靠它取当前工作区 */
+export function setActiveTriggerEnv(env: TriggerWorkspaceEnv | null): void {
+  activeEnv = env;
+}
+
+const WORKSPACE = (): TriggerWorkspaceState =>
+  (activeEnv?.store.getState() ?? useTriggerWorkspace.getState()) as TriggerWorkspaceState;
+const RUNTIME = () => activeEnv?.runtime ?? triggerRuntime;
+const RELAXED = () => !!activeEnv?.relaxed;
+
+function MAP() {
+  if (activeEnv?.relaxed) return null;
+  return useEditorStore.getState().map;
+}
+
+function comboParams(): Array<{ id: string; name: string; type: string }> {
+  const params = WORKSPACE()?.params;
+  return Array.isArray(params) ? params : [];
+}
+
+function paramOf(paramId: string) {
+  return comboParams().find((p) => p.id === paramId) ?? null;
+}
 
 function mapCtx() {
-  const model = triggerRuntime.model;
+  const model = RUNTIME().model;
   return mapStateCtx(MAP() as never, model.collectTextIds, model.collectVarIds);
 }
 
@@ -112,6 +137,10 @@ export function literalControl(
     el.value = String(value || '+');
     el.addEventListener('change', () => onChange(el.value));
   } else if (kind === 'seat' || kind === 'force' || kind === 'owner') {
+    if (RELAXED()) {
+      textish();
+      return el!;
+    }
     el = document.createElement('select');
     el.innerHTML =
       (allowEmpty ? '<option value="">—</option>' : '') +
@@ -200,9 +229,10 @@ function takeValueDrop(raw: string): void {
 
 export function valueEditorData(excludeFreeIndex?: number): Record<string, unknown> {
   const workspace = WORKSPACE();
-  const model = triggerRuntime.model;
-  const build = triggerRuntime.build;
-  const helpers = triggerRuntime.paramsHelper;
+  const runtime = RUNTIME();
+  const model = runtime.model;
+  const build = runtime.build;
+  const helpers = runtime.paramsHelper;
   const ctx = mapCtx();
   return {
     statePathDefs: () => StatePaths.DEFS,
@@ -225,6 +255,12 @@ export function valueEditorData(excludeFreeIndex?: number): Record<string, unkno
       return node ? build.editorConditionFilterType(node) : null;
     },
     vars: () => [...model.collectVarIds()],
+    paramTypeOf: (paramId: string) => paramOf(paramId)?.type ?? null,
+    paramNameOf: (paramId: string) => paramOf(paramId)?.name ?? paramId,
+    paramTypeOk: (paramId: string, kind: string) => {
+      const param = paramOf(paramId);
+      return !!param && comboParamTypeFitsSlot(param.type, kind);
+    },
     defaultArg: (kind: string) => defaultPathArg(kind, ctx as never),
     pathLabel: (path: string) => {
       const def =
@@ -235,11 +271,15 @@ export function valueEditorData(excludeFreeIndex?: number): Record<string, unkno
     literalControl,
     showMenu: () => undefined,
     armPick: (opts: Record<string, unknown>) => {
+      if (RELAXED()) {
+        workspace.setHint('组合编辑器没有地图拾取，请直接填写');
+        return;
+      }
       const kind = pickKindOf(String(opts.type || ''));
       if (kind === 'none') return;
       workspace.armPick(kind, String(opts.label || ''), (v) => {
         (opts.onValue as ((value: unknown) => void) | undefined)?.(v);
-        useTriggerWorkspace.getState().cancelPick();
+        workspace.cancelPick();
         (opts.onSettled as (() => void) | undefined)?.();
       });
     },
@@ -251,7 +291,7 @@ export function valueEditorData(excludeFreeIndex?: number): Record<string, unkno
       WORKSPACE().addFreeValue(JSON.parse(JSON.stringify(comp)) as Record<string, unknown>),
     renderValueSources: (comp: Record<string, unknown> | undefined) =>
       renderValueSources(comp, excludeFreeIndex),
-    rerender: () => useTriggerWorkspace.getState().bump(),
+    rerender: () => WORKSPACE().bump(),
     toast: (message: string, kind?: string) => workspace.setHint(message, kind === 'error'),
   };
 }
@@ -284,11 +324,15 @@ export function freeValueKind(comp: Record<string, unknown>): string {
   if (mode === 'variable') return 'int';
   if (mode === 'list') return String(comp.listKind || 'tileList');
   if (mode === 'assert') return ValueModel.assertListType(comp, data) || 'tile';
+  if (mode === 'param') {
+    return String((data.paramTypeOf as (id: string) => string | null)(String(comp.paramId)) || 'int');
+  }
   if (mode === 'condition') {
-    const node = (triggerRuntime.build.collectEditorConditions() as Array<Record<string, unknown>>).find(
+    const build = RUNTIME().build;
+    const node = (build.collectEditorConditions() as Array<Record<string, unknown>>).find(
       (n) => n.cid === comp.cid,
     );
-    return (node && triggerRuntime.build.editorConditionFilterType(node)) || 'tile';
+    return (node && build.editorConditionFilterType(node)) || 'tile';
   }
   if (mode === 'state' || mode === 'before') {
     const def =
@@ -304,6 +348,8 @@ export function openFreeValueConfig(index: number): void {
   const comp = workspace.freeValues[index] as Record<string, unknown> | undefined;
   if (!comp) return;
   const mode = ValueModel.modeOf(comp) || 'state';
+  // 参数占位不可在值编辑器里配置；名称/类型/映射都在第三区维护
+  if (mode === 'param') return;
   openLegacyValueConfig({
     value: comp,
     excludeFreeIndex: index,

@@ -1,7 +1,52 @@
 import { useEffect, useState } from 'react';
-import type { AssetDetail, AssetMeta, TerrainConnectivity } from '@dl/shared';
+import type {
+  AssetDetail,
+  AssetMeta,
+  TerrainConnectivity,
+  TerrainLogic,
+  TriggerComboLogic,
+} from '@dl/shared';
 import { getAsset } from '../api/assets';
 import { formatEditTime } from './MapCard';
+
+const COMBO_KIND_LABEL: Record<string, string> = {
+  condition: '条件组合',
+  effect: '效果组合',
+  value: '值组合',
+};
+
+function TriggerComboDetail({ logic }: { logic: TriggerComboLogic }) {
+  return (
+    <div className="space-y-2 text-xs">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-slate-400">
+        <span>类型：{COMBO_KIND_LABEL[logic.combo_kind] ?? logic.combo_kind}</span>
+        <span>组件名：{logic.component_name}</span>
+        <span>对外参数：{logic.params.length} 个</span>
+      </div>
+      {logic.description ? (
+        <p className="whitespace-pre-wrap text-slate-200">{logic.description}</p>
+      ) : null}
+      {logic.params.length ? (
+        <ul className="space-y-1">
+          {logic.params.map((param) => (
+            <li
+              key={param.id}
+              className="flex flex-wrap items-center gap-2 rounded bg-slate-900/50 px-2 py-1"
+            >
+              <span className="font-medium text-slate-100">{param.name}</span>
+              <span className="text-slate-400">{param.type}</span>
+              {param.mapping?.length ? (
+                <span className="text-slate-500">文本映射 {param.mapping.length} 项</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-slate-500">该组合没有对外暴露参数。</p>
+      )}
+    </div>
+  );
+}
 
 interface Props {
   asset: AssetMeta;
@@ -61,26 +106,32 @@ export function AssetDetailDialog({ asset, onClose, actions, heat }: Props) {
 
   const current = detail ?? asset;
   const logic = detail?.logic ?? null;
+  const terrainLogic =
+    logic && current.kind === 'terrain' ? (logic as TerrainLogic) : null;
+  const comboLogic =
+    logic && current.kind === 'trigger_combo' ? (logic as TriggerComboLogic) : null;
   const icon = detail?.previewUrl ?? detail?.iconUrl ?? asset.previewUrl ?? asset.iconUrl;
-  const color = logic?.style.color ?? null;
-  const counterText = logic
-    ? logic.counter >= 1_000_000_000
+  const color = terrainLogic?.style.color ?? null;
+  const counterText = terrainLogic
+    ? terrainLogic.counter >= 1_000_000_000
       ? '∞'
-      : String(logic.counter)
+      : String(terrainLogic.counter)
     : '—';
-  const inactivityText = logic
+  const inactivityText = terrainLogic
     ? [
-        logic.inactivity.enter
-          ? `进入失活：${INACTIVITY_KIND_LABEL[logic.inactivity.enter] ?? logic.inactivity.enter}`
+        terrainLogic.inactivity.enter
+          ? `进入失活：${INACTIVITY_KIND_LABEL[terrainLogic.inactivity.enter] ?? terrainLogic.inactivity.enter}`
           : null,
-        logic.inactivity.contact
-          ? `接触失活：${INACTIVITY_KIND_LABEL[logic.inactivity.contact] ?? logic.inactivity.contact}`
+        terrainLogic.inactivity.contact
+          ? `接触失活：${INACTIVITY_KIND_LABEL[terrainLogic.inactivity.contact] ?? terrainLogic.inactivity.contact}`
           : null,
       ]
         .filter(Boolean)
         .join('；') || '无'
     : '—';
-  const likeText = logic?.like ? INACTIVITY_KIND_LABEL[logic.like] ?? logic.like : '无';
+  const likeText = terrainLogic?.like
+    ? INACTIVITY_KIND_LABEL[terrainLogic.like] ?? terrainLogic.like
+    : '无';
 
   return (
     <div
@@ -144,12 +195,12 @@ export function AssetDetailDialog({ asset, onClose, actions, heat }: Props) {
             </div>
 
             <div className="min-w-0 flex-1">
-              {logic ? (
+              {terrainLogic ? (
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
                   <dt className="text-slate-400">连通性</dt>
-                  <dd className="text-slate-200">{CONNECTIVITY_LABEL[logic.connectivity]}</dd>
+                  <dd className="text-slate-200">{CONNECTIVITY_LABEL[terrainLogic.connectivity]}</dd>
                   <dt className="text-slate-400">据点性</dt>
-                  <dd className="text-slate-200">{logic.is_stronghold ? '是' : '否'}</dd>
+                  <dd className="text-slate-200">{terrainLogic.is_stronghold ? '是' : '否'}</dd>
                   <dt className="text-slate-400">反击次数</dt>
                   <dd className="text-slate-200">{counterText}</dd>
                   <dt className="text-slate-400">失活性</dt>
@@ -157,20 +208,24 @@ export function AssetDetailDialog({ asset, onClose, actions, heat }: Props) {
                   <dt className="text-slate-400">失活等同</dt>
                   <dd className="text-slate-200">{likeText}</dd>
                   <dt className="text-slate-400">进入邻居</dt>
-                  <dd className="text-slate-200">{logic.reach_in.length} 个</dd>
+                  <dd className="text-slate-200">{terrainLogic.reach_in.length} 个</dd>
                   <dt className="text-slate-400">离开邻居</dt>
-                  <dd className="text-slate-200">{logic.reach_out.length} 个</dd>
+                  <dd className="text-slate-200">{terrainLogic.reach_out.length} 个</dd>
                   <dt className="text-slate-400">回退色</dt>
                   <dd className="flex items-center gap-1.5 text-slate-200">
                     <span
                       className="inline-block h-3 w-3 rounded border border-slate-600"
-                      style={{ backgroundColor: logic.style.color }}
+                      style={{ backgroundColor: terrainLogic.style.color }}
                     />
-                    {logic.style.color}
+                    {terrainLogic.style.color}
                   </dd>
                 </dl>
+              ) : comboLogic ? (
+                <TriggerComboDetail logic={comboLogic} />
               ) : (
-                <p className="text-sm text-slate-400">触发器组合的规则将在后续版本开放。</p>
+                <p className="text-sm text-slate-400">
+                  {current.kind === 'trigger_combo' ? '组合内容暂不可用。' : '素材内容暂不可用。'}
+                </p>
               )}
 
               {current.tags.length > 0 ? (
