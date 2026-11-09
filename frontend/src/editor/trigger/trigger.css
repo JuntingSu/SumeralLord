@@ -217,6 +217,15 @@
   border: 1px solid #3a4050;
   border-radius: 4px;
 }
+/* 提交失败定位：给报错组件加红色轮廓 */
+.new-map-editor .tws-comp.tws-error-card {
+  border-color: #ff6b6b !important;
+  box-shadow: 0 0 0 2px rgba(255, 107, 107, 0.45);
+}
+.new-map-editor .tws-comp.tws-error-card .tws-cid {
+  color: #ffb3b3;
+  border-color: #ff6b6b;
+}
 .new-map-editor .tws-comp-line {
   display: flex;
   flex-wrap: wrap;
@@ -290,6 +299,36 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
 .new-map-editor .tws-expected-literal select.tws-input {
   width: calc(var(--pw, 2) * 1em + 38px);
   max-width: calc(6em + 38px);
+}
+/* 文本编辑器里插入 gamestate 变量后的参数栏：按 2~6 字符动态取宽 */
+/* 文本编辑器：对象/属性/参数/插入 全部排在一行 */
+.new-map-editor .tws-dialog.tws-text-dialog {
+  width: min(94vw, 640px);
+}
+.new-map-editor .tws-text-insert {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.new-map-editor .tws-text-insert > span {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+}
+.new-map-editor .tws-text-insert .tws-row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.new-map-editor .tws-text-insert .tws-label {
+  white-space: nowrap;
+}
+.new-map-editor .tws-dialog .tws-primary,
+.new-map-editor .tws-dialog .tws-pick {
+  white-space: nowrap;
+}
+.new-map-editor .tws-arg-text {
+  flex: 0 0 auto;
+  width: calc(var(--pw, 2) * 1em + 22px);
+  max-width: calc(6em + 22px);
 }
 .new-map-editor .tws-sentinel {
   height: 26px;

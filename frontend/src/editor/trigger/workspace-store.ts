@@ -147,6 +147,8 @@ export interface WorkspaceState {
   ctxMenu: { x: number; y: number; triggerId?: string; nodeUid?: number } | null;
   hint: string;
   hintError: boolean;
+  /** 提交失败时出错的组件 cid（用于红色轮廓定位） */
+  errorCid: string | null;
   initForMap: () => void;
   bump: () => void;
   setHint: (text: string, isError?: boolean) => void;
@@ -463,6 +465,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
   ctxMenu: null,
   hint: '',
   hintError: false,
+  errorCid: null,
 
   bump: () => set((s) => ({ version: s.version + 1 })),
   setHint: (text, isError = false) => set({ hint: text, hintError: isError }),
@@ -524,6 +527,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       pick: null,
       hint: `正在编辑「${id}」`,
       hintError: false,
+      errorCid: null,
       version: s.version + 1,
     });
     syncFolders(set);
@@ -558,6 +562,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       pick: null,
       hint: `正在编辑「${id}」`,
       hintError: false,
+      errorCid: null,
       version: s.version + 1,
     });
     useEditorStore.getState().setTool('script');
@@ -565,7 +570,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
 
   cancelEdit: () => {
     const s = get();
-    set({ editing: null, cond: [], eff: [], free: [], freeValues: [], pick: null, hint: '', version: s.version + 1 });
+    set({ editing: null, cond: [], eff: [], free: [], freeValues: [], pick: null, hint: '', errorCid: null, version: s.version + 1 });
     useEditorStore.getState().setTool('paint');
   },
 
@@ -607,6 +612,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
         pick: null,
         hint: `已提交触发器「${editing.id}」`,
         hintError: false,
+        errorCid: null,
         version: s.version + 1,
       });
       syncFolders(set);
@@ -618,8 +624,9 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       useEditorStore.getState().setTool('paint');
       return true;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      set({ hint: msg, hintError: true, version: s.version + 1 });
+      const err = e as Error & { cid?: string };
+      const msg = err instanceof Error ? err.message : String(e);
+      set({ hint: msg, hintError: true, errorCid: err.cid ?? null, version: s.version + 1 });
       useEditorStore.getState().setStatus(msg, 'error');
       return false;
     }

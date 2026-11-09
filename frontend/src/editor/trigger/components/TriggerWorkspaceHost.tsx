@@ -34,7 +34,7 @@ export function TriggerWorkspaceHost() {
     const fit = (): void => {
       root
         .querySelectorAll<HTMLSelectElement | HTMLInputElement>(
-          'select.tws-input, select.tws-sentinel, .tws-comp input.tws-input, .tws-arm-head input.tws-input, .trg-value-literal',
+          'select.tws-input, select.tws-sentinel, .tws-comp input.tws-input, .tws-arm-head input.tws-input, .trg-value-literal, .tws-arg-text',
         )
         .forEach((el) => {
           if (el.id === 'trg-kind' || el.id === 'trg-op') return;

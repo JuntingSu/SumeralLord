@@ -322,11 +322,18 @@ export function createTriggerModel({
       const comp = specialPathComponent(obj.value_ref);
       if (comp) node.specialValues = { value: comp };
     } else if (obj.op === 'declare' && typeof obj.init_ref === 'string') {
+      // 变量初值/修改值统一走值组件槽（refs.init / refs.param）
       const comp = specialPathComponent(obj.init_ref);
-      if (comp) node.specialValues = { init: comp };
+      if (comp) {
+        node.refs = node.refs || {};
+        node.refs.init = comp;
+      }
     } else if (obj.op === 'change' && typeof obj.param_ref === 'string') {
       const comp = specialPathComponent(obj.param_ref);
-      if (comp) node.specialValues = { param: comp };
+      if (comp) {
+        node.refs = node.refs || {};
+        node.refs.param = comp;
+      }
     }
     return node;
   }

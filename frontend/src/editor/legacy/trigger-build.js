@@ -125,6 +125,10 @@ export function createTriggerBuild({
       if (!ValueEditor.isComponent(ref)) throw new Error(`参数「${param.label}」的值组件非法`);
       // 「任意」值组件不是运行时 ref，由 buildLeaf 翻译成参数的字面量 any
       if (ref.mode === 'any') continue;
+      // 数字变量的初值/修改值：由 buildLeaf 转成 init_ref / param_ref
+      if ((node.op === 'declare' && key === 'init') || (node.op === 'change' && key === 'param')) {
+        continue;
+      }
       if (ValueEditor.isList(ref)) {
         listRefs += 1;
         if (listRefs > 1) throw new Error('每个组件最多引用一个列表值');
@@ -161,7 +165,25 @@ export function createTriggerBuild({
     return out;
   }
 
+  /** 给组件构建错误补上「[cN]」来源，并把 cid 挂在错误对象上供 UI 定位 */
+  function withNodeCid(node, error) {
+    const err = error instanceof Error ? error : new Error(String(error));
+    if (!node || !node.cid || err.cid) return err;
+    const message = err.message.startsWith('[') ? err.message : `[${node.cid}] ${err.message}`;
+    const wrapped = new Error(message);
+    wrapped.cid = String(node.cid);
+    return wrapped;
+  }
+
   function buildLeaf(node, ctx) {
+    try {
+      return buildLeafInner(node, ctx);
+    } catch (error) {
+      throw withNodeCid(node, error);
+    }
+  }
+
+  function buildLeafInner(node, ctx) {
     const def = defOfOp(node.op);
     if (!def || def.group) throw new Error('组件不存在');
     const meta = {};
@@ -334,45 +356,32 @@ export function createTriggerBuild({
         vars: ctx.vars ?? new Set(),
       };
       const varOut = hasRef('var_id') ? {} : { var_id: varId };
-      const modeKey = node.op === 'declare' ? 'init_mode' : 'param_mode';
-      const refKey = node.op === 'declare' ? 'init_ref' : 'param_ref';
       const valueKey = node.op === 'declare' ? 'init' : 'param';
-      // 新引用机制优先：refs 已提供值时不再写具体值
-      if (hasRef(valueKey)) {
-        if (node.op === 'declare') return { op: 'declare', ...meta, ...varOut };
+      const changeOperator = () => {
         const operator = String(node.params.operator || '+');
         if (!['+', '-', '*', '/', '='].includes(operator)) throw new Error('「运算符」非法');
         if (!hasRef('var_id') && !pathCtx.vars.has(varId)) {
           throw new Error(`数字变量「${varId}」尚未设置`);
         }
-        return { op: 'change', ...meta, ...varOut, operator };
-      }
-      const specialKey = node.op === 'declare' ? 'init' : 'param';
-      const special = node.specialValues?.[specialKey];
-      const mode = special ? 'gamestate' : String(node.params[modeKey] || 'literal');
-      if (mode === 'gamestate') {
-        const ref = special
-          ? specialComponentPath(special)
-          : String(node.params[refKey] || '').trim();
-        if (!ref) throw new Error('请选择「变量」');
-        if (!StatePaths.validatePath(ref, pathCtx)) throw new Error('「变量」非法');
+        return operator;
+      };
+      // 值槽里挂了值组件（当前值/变量）→ 写成 init_ref / param_ref
+      const valueComp = node.refs?.[valueKey];
+      if (valueComp) {
+        const ref = specialComponentPath(valueComp);
+        if (!ref) throw new Error('「值」的 gamestate 参数需填具体值');
+        if (!StatePaths.validatePath(ref, pathCtx)) throw new Error('「值」的 gamestate 变量非法');
         const parsedRef = StatePaths.parse(ref);
-        if (!parsedRef || parsedRef.def.kind !== 'int') throw new Error('「变量」需为整数');
+        if (!parsedRef || parsedRef.def.kind !== 'int') throw new Error('「值」需为整数');
         if (node.op === 'declare') return { op: 'declare', ...meta, ...varOut, init_ref: ref };
-        const operator = String(node.params.operator || '+');
-        if (!['+', '-', '*', '/', '='].includes(operator)) throw new Error('「运算符」非法');
-        if (!hasRef('var_id') && !pathCtx.vars.has(varId)) throw new Error(`数字变量「${varId}」尚未设置`);
-        return { op: 'change', ...meta, ...varOut, operator, param_ref: ref };
+        return { op: 'change', ...meta, ...varOut, operator: changeOperator(), param_ref: ref };
       }
       const raw = String(node.params[valueKey] ?? '').trim();
       if (raw === '') throw new Error('请填写「值」');
       const n = Number(raw);
       if (!Number.isInteger(n)) throw new Error('「值」需为整数');
       if (node.op === 'declare') return { op: 'declare', ...meta, ...varOut, init: n };
-      const operator = String(node.params.operator || '+');
-      if (!['+', '-', '*', '/', '='].includes(operator)) throw new Error('「运算符」非法');
-      if (!hasRef('var_id') && !pathCtx.vars.has(varId)) throw new Error(`数字变量「${varId}」尚未设置`);
-      return { op: 'change', ...meta, ...varOut, operator, param: n };
+      return { op: 'change', ...meta, ...varOut, operator: changeOperator(), param: n };
     }
     if (node.op === 'show_text' || node.op === 'show_choice_text') {
       const textId = String(node.params.text_id || '').trim();
@@ -466,6 +475,14 @@ export function createTriggerBuild({
   }
 
   function buildCondition(node, ctx) {
+    try {
+      return buildConditionInner(node, ctx);
+    } catch (error) {
+      throw withNodeCid(node, error);
+    }
+  }
+
+  function buildConditionInner(node, ctx) {
     if (node.kind !== 'condition') throw new Error('条件区只能放条件组件');
     const def = defOfOp(node.op);
     if (!def) throw new Error('未知条件组件');

@@ -4,11 +4,26 @@ import StatePaths from '../../legacy/statepaths';
 import { useEditorStore } from '../../store/editorStore';
 import { defaultPathArg, mapStateCtx } from '../helpers';
 import { resolvePickKind } from '../pick-rules';
+import type { LegacyStatePathDef } from '../../legacy/statepaths';
+import {
+  PATH_CATEGORY_LABELS,
+  PATH_CATEGORY_ORDER,
+  pathCategoriesOf,
+  pathShortLabel,
+} from './valueEditorBridge';
 import {
   getDraftNode,
   triggerRuntime,
   useTriggerWorkspace,
 } from '../workspace-store';
+
+const TEXT_ARG_LABELS: Record<string, string> = {
+  seat: '座次',
+  tile: '地块',
+  trigger: '触发器',
+  text: '文本',
+  var: '数字变量',
+};
 
 function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
   const node = getDraftNode(uid);
@@ -16,10 +31,18 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
   const updateNode = useTriggerWorkspace((s) => s.updateNode);
   const setHint = useTriggerWorkspace((s) => s.setHint);
   const map = useEditorStore((s) => s.map);
+  const initial = (() => {
+    const raw = String(node?.params?.[keyName] ?? '');
+    const token = /\{[^{}]*gamestate[^{}]*\}/.exec(raw);
+    if (!token) return null;
+    const parsed = StatePaths.parse(token[0].slice(1, -1));
+    return parsed ? { template: parsed.def.template, args: parsed.args as Record<string, string> } : null;
+  })();
   const [text, setText] = useState(String(node?.params?.[keyName] ?? ''));
   const [options, setOptions] = useState<string[]>(node?.choiceOptions || ['']);
-  const [varTemplate, setVarTemplate] = useState('');
-  const [varArgs, setVarArgs] = useState<Record<string, string>>({});
+  const [varTemplate, setVarTemplate] = useState(initial?.template || '');
+  const [varArgs, setVarArgs] = useState<Record<string, string>>(initial?.args || {});
+  const [varCategory, setVarCategory] = useState('');
   const textRef = useRef<HTMLTextAreaElement>(null);
   const optionRefs = useRef<Array<HTMLInputElement | null>>([]);
   const lastTarget = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
@@ -27,6 +50,23 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
   const isChoice = node.op === 'show_choice_text';
   const varDef = StatePaths.DEFS.find((d) => d.template === varTemplate) || null;
   const argCtx = mapStateCtx(map as never, triggerRuntime.model.collectTextIds, triggerRuntime.model.collectVarIds);
+  // 和断言控件一致的三级结构：对象（分类）→ 属性（具体路径）→ 参数
+  const categories = PATH_CATEGORY_ORDER.map((key) => ({
+    key,
+    defs: StatePaths.DEFS.filter((d) => pathCategoriesOf(d).includes(key)),
+  })).filter((c) => c.defs.length);
+  const currentCategory =
+    varCategory ||
+    (varDef ? pathCategoriesOf(varDef).find((k) => categories.some((c) => c.key === k)) : undefined) ||
+    categories[0]?.key ||
+    '';
+  const cat = categories.find((c) => c.key === currentCategory) || null;
+  const pickTemplate = (def: LegacyStatePathDef): void => {
+    setVarTemplate(def.template);
+    const nextArgs: Record<string, string> = {};
+    for (const p of def.params || []) nextArgs[p] = defaultPathArg(p, argCtx as never);
+    setVarArgs(nextArgs);
+  };
 
   const rememberTarget = (el: HTMLTextAreaElement | HTMLInputElement | null): void => {
     if (el) lastTarget.current = el;
@@ -99,7 +139,7 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
 
   return (
     <div className="tws-overlay" onClick={closeDialog}>
-      <div className="tws-dialog" onClick={(e) => e.stopPropagation()}>
+      <div className="tws-dialog tws-text-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="tws-dialog-head">
           <strong>文本编辑器</strong>
           <button type="button" className="tws-mini" onClick={closeDialog}>×</button>
@@ -116,23 +156,35 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
             onSelect={() => rememberTarget(textRef.current)}
             onKeyUp={() => rememberTarget(textRef.current)}
           />
-          <div className="tws-field">
+          <div className="tws-field tws-text-insert">
             <span>插入变量</span>
             <div className="tws-row">
               <select
                 className="tws-input"
-                value={varTemplate}
+                value={currentCategory}
                 onChange={(e) => {
-                  const next = e.target.value;
-                  setVarTemplate(next);
-                  const d = StatePaths.DEFS.find((x) => x.template === next);
-                  const nextArgs: Record<string, string> = {};
-                  for (const p of d?.params || []) nextArgs[p] = defaultPathArg(p, argCtx as never);
-                  setVarArgs(nextArgs);
+                  const key = e.target.value;
+                  setVarCategory(key);
+                  const first = categories.find((c) => c.key === key)?.defs[0];
+                  if (first) pickTemplate(first);
                 }}
               >
-                <option value="">选择 gamestate 变量</option>
-                {StatePaths.DEFS.map((d) => <option key={d.template} value={d.template}>{d.label}</option>)}
+                {categories.map((c) => (
+                  <option key={c.key} value={c.key}>{PATH_CATEGORY_LABELS[c.key] || c.key}</option>
+                ))}
+              </select>
+              <select
+                className="tws-input"
+                value={varTemplate}
+                onChange={(e) => {
+                  const def = (cat?.defs || []).find((d) => d.template === e.target.value);
+                  if (def) pickTemplate(def);
+                }}
+              >
+                {!cat || !cat.defs.some((d) => d.template === varTemplate) ? <option value="">选择属性</option> : null}
+                {(cat?.defs || []).map((d) => (
+                  <option key={d.template} value={d.template}>{pathShortLabel(d, cat?.key || '')}</option>
+                ))}
               </select>
               <button type="button" className="tws-primary" onClick={insertVar}>插入</button>
             </div>
@@ -140,9 +192,9 @@ function TextEditorDialog({ uid, keyName }: { uid: number; keyName: string }) {
               const pickKind = resolvePickKind({ role: 'pathArg', key: p });
               return (
                 <div className="tws-row" key={p}>
-                  <span className="tws-label">{p}</span>
+                  <span className="tws-label">{TEXT_ARG_LABELS[p] || p}</span>
                   <input
-                    className="tws-input"
+                    className="tws-input tws-arg-text"
                     value={varArgs[p] ?? ''}
                     data-param-key={`textArg.${p}`}
                     data-pick-kind={pickKind}

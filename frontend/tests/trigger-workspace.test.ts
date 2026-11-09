@@ -222,6 +222,39 @@ describe('trigger workspace', () => {
     expect(s.freeValues[1]).not.toBe(s.freeValues[0]);
   });
 
+  it('提交失败会带上出错组件的 cid，供 UI 定位高亮', () => {
+    setMap([]);
+    useTriggerWorkspace.getState().startNewTrigger(null, 'trigger_err');
+    const store = useTriggerWorkspace.getState();
+    store.addNode('condition', 'turn_start', 'cond');
+    store.addNode('effect', 'spawn_soldier', 'eff');
+    // 不填地块/势力/兵力，直接提交
+    expect(store.submit()).toBe(false);
+    const s = useTriggerWorkspace.getState();
+    expect(s.errorCid).toBe(s.eff[0].cid);
+    expect(s.hint).toContain(`[${s.eff[0].cid}]`);
+  });
+
+  it('数字变量的值可以用值组件，提交写成 init_ref', () => {
+    setMap([]);
+    useTriggerWorkspace.getState().startNewTrigger(null, 'trigger_var');
+    const store = useTriggerWorkspace.getState();
+    store.addNode('condition', 'turn_start', 'cond');
+    store.addNode('effect', 'declare', 'eff');
+    const uid = store.eff[0].uid;
+    store.updateParam(uid, 'var_id', 'v1');
+    store.setNodeRef(uid, 'init', { mode: 'state', path: 'gamestate.turn' });
+    expect(store.submit()).toBe(true);
+
+    const map = useEditorStore.getState().map as {
+      triggers?: Array<{ id: string; effects: Array<Record<string, any>> }>;
+    };
+    const effect = map.triggers?.find((t) => t.id === 'trigger_var')?.effects[0];
+    expect(effect?.init_ref).toBe('gamestate.turn');
+    expect(effect?.init).toBeUndefined();
+    expect(effect?.refs).toBeUndefined();
+  });
+
   it('复制组件会生成新 uid/cid，并给 id 参数追加后缀、重映射 cid 引用', () => {
     setMap([
       {

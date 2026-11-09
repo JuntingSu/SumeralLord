@@ -6,6 +6,7 @@ import { useTriggerWorkspace, triggerRuntime } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
 import { AssertValueControl } from './AssertValueControl';
 import { AssertCmp, AssertPathPicker } from './StatePathPicker';
+import { ValueSlot } from './ValueSlot';
 import { openFreeValueConfig, createFreeValue } from './valueEditorBridge';
 import { ValueCompText } from './ValueCompText';
 import { VALUE_REF_MIME, consumeValueDrag, readValueDrag } from './valueDrag';
@@ -46,12 +47,14 @@ function GroupCard({ node }: { node: TriggerDraftNode }) {
   const moveNode = useTriggerWorkspace((s) => s.moveNode);
   const removeNode = useTriggerWorkspace((s) => s.removeNode);
   const copyNode = useTriggerWorkspace((s) => s.copyNode);
+  const errorCid = useTriggerWorkspace((s) => s.errorCid);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   return (
     <div
-      className="tws-comp tws-group"
+      className={`tws-comp tws-group${errorCid && node.cid === errorCid ? ' tws-error-card' : ''}`}
       data-op={node.op}
       data-node-uid={node.uid}
+      title={errorCid && node.cid === errorCid ? '提交失败的位置' : undefined}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="tws-comp-head">
@@ -132,31 +135,37 @@ function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
   return <AssertValueControl node={node} />;
 }
 
-function VarValueControls({ node, op }: { node: TriggerDraftNode; op: 'declare' | 'change' }) {
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
-  const modeKey = op === 'declare' ? 'init_mode' : 'param_mode';
-  const mode = String(node.params[modeKey] || 'literal');
-  const valueParam: CatalogParam = { key: op === 'declare' ? 'init' : 'param', type: 'int', label: '值' };
-  const refParam: CatalogParam = {
-    key: op === 'declare' ? 'init_ref' : 'param_ref',
-    type: 'statePath',
-    label: '变量',
-  };
+/**
+ * 数字变量的值：默认字面量；要读 gamestate 就把「当前值」值组件拖进来
+ * （不再提供「字面量 / gamestate」下拉）。
+ */
+function VarValueControl({ node, op }: { node: TriggerDraftNode; op: 'declare' | 'change' }) {
+  const updateParam = useTriggerWorkspace((s) => s.updateParam);
+  const setNodeRef = useTriggerWorkspace((s) => s.setNodeRef);
+  const valueKey = op === 'declare' ? 'init' : 'param';
+  const raw = String(node.params[valueKey] ?? '');
   return (
-    <span className="tws-row">
-      <Select
-        value={mode}
-        onChange={(v) => updateNode(node.uid, (n) => { n.params[modeKey] = v; })}
-        options={[
-          ['literal', '字面量'],
-          ['gamestate', 'gamestate'],
-        ]}
+    <span
+      className="tws-param"
+      data-param-key={valueKey}
+      data-param-type="int"
+      data-label="值"
+      title="值"
+    >
+      <ValueSlot
+        value={node.refs?.[valueKey] as Record<string, unknown> | undefined}
+        kind="int"
+        allowed={['state', 'variable']}
+        literal={
+          <input
+            className="tws-input"
+            type="number"
+            value={raw}
+            onChange={(e) => updateParam(node.uid, valueKey, e.target.value)}
+          />
+        }
+        onChange={(comp) => setNodeRef(node.uid, valueKey, comp)}
       />
-      {mode === 'gamestate' ? (
-        <TriggerParamControl node={node} param={refParam} />
-      ) : (
-        <TriggerParamControl node={node} param={valueParam} />
-      )}
     </span>
   );
 }
@@ -165,8 +174,10 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
   const def = defOf(node.kind, node.op);
   const removeNode = useTriggerWorkspace((s) => s.removeNode);
   const copyNode = useTriggerWorkspace((s) => s.copyNode);
+  const errorCid = useTriggerWorkspace((s) => s.errorCid);
   if (!def) return null;
   if (def.group) return <GroupCard node={node} />;
+  const isErrorCard = !!errorCid && node.cid === errorCid;
 
   const params = def.params || [];
   const specialSkip = new Set<string>();
@@ -199,9 +210,10 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
 
   return (
     <div
-      className="tws-comp"
+      className={`tws-comp${isErrorCard ? ' tws-error-card' : ''}`}
       data-op={node.op}
       data-node-uid={node.uid}
+      title={isErrorCard ? '提交失败的位置' : undefined}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="tws-comp-line">
@@ -233,7 +245,7 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
           }
           if (node.op === 'declare' || node.op === 'change') {
             if (part === 'init_mode' || part === 'param_mode') {
-              return <VarValueControls key={i} node={node} op={node.op} />;
+              return <VarValueControl key={i} node={node} op={node.op} />;
             }
             if (part === 'init' || part === 'init_ref' || part === 'param' || part === 'param_ref') return null;
           }
