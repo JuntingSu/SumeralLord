@@ -1226,8 +1226,8 @@
 .new-map-editor .trg-value-add:hover:not(:disabled) { border-color: var(--accent); }
 .new-map-editor .trg-value-remove { color: var(--dim); background: transparent; border: none; }
 .new-map-editor .trg-value-remove:hover { color: #ff8a8a; }
-.new-map-editor .trg-value-literal { width: calc(var(--pw, 2) * 1em + 24px); min-width: 58px; max-width: 150px; }
-.new-map-editor select.trg-value-literal { width: calc(var(--pw, 2) * 1em + 30px); }
+.new-map-editor .trg-value-literal { width: calc(var(--pw, 2) * 1em + 26px); min-width: 58px; max-width: 168px; }
+.new-map-editor select.trg-value-literal { width: calc(var(--pw, 2) * 1em + 38px); max-width: 174px; }
 .new-map-editor .trg-value-overlay {
   position: fixed;
   inset: 0;
@@ -1238,10 +1238,13 @@
   background: rgba(0, 0, 0, 0.55);
   padding: 16px;
 }
+/* 值组件弹窗的详细样式在 trigger.css（本文件加载更晚，只保留必须同步的布局项） */
 .new-map-editor .trg-value-panel {
-  width: min(560px, 100%);
-  max-height: 82vh;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 720px);
+  max-height: 86vh;
+  overflow: hidden;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1255,6 +1258,9 @@
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
 }
 .new-map-editor .trg-value-close {
   padding: 1px 6px;
@@ -1264,7 +1270,15 @@
   border-radius: 4px;
   color: var(--dim);
 }
-.new-map-editor .trg-value-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.new-map-editor .trg-value-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px;
+  overflow: auto;
+}
 .new-map-editor .trg-value-row {
   display: flex;
   align-items: center;
@@ -1273,7 +1287,7 @@
   color: var(--dim);
 }
 .new-map-editor .trg-value-row select, .new-map-editor .trg-value-row input { max-width: 180px; }
-.new-map-editor .trg-value-arg-label { width: 48px; flex: none; color: var(--accent); }
+.new-map-editor .trg-value-arg-label { width: auto; flex: none; color: var(--accent); white-space: nowrap; }
 .new-map-editor .trg-value-hint { margin: 0; font-size: 11px; color: var(--dim); }
 .new-map-editor .trg-value-list { display: flex; flex-direction: column; gap: 4px; }
 .new-map-editor .trg-value-list-row {

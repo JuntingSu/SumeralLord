@@ -26,8 +26,8 @@ export const CATALOG = {
         text: '地块 {tile} 归属由 {from} 变为 {to}',
         params: [
           P('tile', 'tile', '地块', { any: true }),
-          P('from', 'owner', '原归属', { def: 'any' }),
-          P('to', 'owner', '新归属'),
+          P('from', 'owner', '原归属', { def: 'any', any: true }),
+          P('to', 'owner', '新归属', { any: true }),
         ],
       },
       {

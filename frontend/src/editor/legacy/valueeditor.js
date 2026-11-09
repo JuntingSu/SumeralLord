@@ -121,7 +121,7 @@ const ValueEditor = (() => {
                 const comp = createDefault(type, kind, opts, data);
                 if (!comp) return;
                 opts.onChange(comp);
-                openConfig({ ...opts, value: comp });
+                openConfig({ ...opts, value: comp, onConfirm: undefined });
               },
             })),
           );
@@ -130,8 +130,10 @@ const ValueEditor = (() => {
       }
     }
 
+    // 槽里已经有值组件时也允许接收拖入（直接替换，不再强制先删掉）
     wrap.addEventListener('dragover', (e) => {
-      if (!isComponent(value)) {
+      const types = [...(e.dataTransfer?.types || [])];
+      if (types.includes('text/plain') || types.includes('application/x-trigger-free-value')) {
         e.preventDefault();
         wrap.classList.add('drag-over');
       }
@@ -140,7 +142,6 @@ const ValueEditor = (() => {
     wrap.addEventListener('drop', (e) => {
       e.preventDefault();
       wrap.classList.remove('drag-over');
-      if (isComponent(value)) return;
       const raw = e.dataTransfer?.getData('text/plain') || '';
       if (raw.startsWith('ve:') && data.peekValueDrop) {
         const comp = data.peekValueDrop(raw);
@@ -148,10 +149,15 @@ const ValueEditor = (() => {
           if (data.toast) data.toast('该参数不能使用这个值组件', 'error');
           return;
         }
+        // 被顶下来的值组件不丢弃，转回游离值区（自动补的「任意」不算）
+        if (isComponent(value) && modeOf(value) !== 'any' && data.parkValue) {
+          data.parkValue(value);
+        }
         data.takeValueDrop(raw);
         opts.onChange(comp);
         return;
       }
+      if (isComponent(value)) return;
       const type = raw;
       if (!availableTypes(kind, opts, data).includes(type)) {
         if (data.toast) data.toast(`该参数不能使用「${TYPE_LABEL[type] || type}」`, 'error');
@@ -160,7 +166,7 @@ const ValueEditor = (() => {
       const comp = createDefault(type, kind, opts, data);
       if (!comp) return;
       opts.onChange(comp);
-      openConfig({ ...opts, value: comp });
+      openConfig({ ...opts, value: comp, onConfirm: undefined });
     });
     return wrap;
   }
@@ -170,59 +176,111 @@ const ValueEditor = (() => {
   function openConfig(opts) {
     const { value, kind, data } = opts;
     if (!isComponent(value)) return;
+    // 「任意」没有可配置项：不弹窗
+    if (modeOf(value) === 'any') return;
     const overlay = document.createElement('div');
     overlay.className = 'trg-value-overlay';
     const panel = document.createElement('div');
     panel.className = 'trg-value-panel';
     const head = document.createElement('div');
     head.className = 'trg-value-head';
+    head.title = '拖动标题栏移动窗口';
     const title = document.createElement('strong');
     title.textContent = TYPE_LABEL[modeOf(value)] || '值组件';
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'trg-value-close';
     close.textContent = '✕';
+    close.title = '取消';
     head.appendChild(title);
     head.appendChild(close);
     const body = document.createElement('div');
     body.className = 'trg-value-body';
+    const foot = document.createElement('div');
+    foot.className = 'trg-value-foot';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'trg-value-cancel';
+    cancel.textContent = '取消';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'trg-value-ok';
+    ok.textContent = '确认';
+    foot.appendChild(cancel);
+    foot.appendChild(ok);
     panel.appendChild(head);
     panel.appendChild(body);
+    panel.appendChild(foot);
     if (data.renderValueSources) {
       const sources = data.renderValueSources(value);
-      if (sources) panel.appendChild(sources);
+      if (sources) panel.insertBefore(sources, foot);
     }
     overlay.appendChild(panel);
     (ValueEditorRoot || document.body).appendChild(overlay);
 
-    const closeAll = () => {
+    // 关闭：commit=true 时把编辑结果交回调用方（确认），否则丢弃（取消/✕/点遮罩）。
+    const closeAll = (commit) => {
       overlay.remove();
+      document.removeEventListener('keydown', onKey);
+      if (commit) opts.onConfirm?.(value);
       if (data.rerender) data.rerender();
     };
-    close.addEventListener('click', closeAll);
+    close.addEventListener('click', () => closeAll(false));
+    cancel.addEventListener('click', () => closeAll(false));
+    ok.addEventListener('click', () => closeAll(true));
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) closeAll();
+      if (e.target === overlay) closeAll(false);
     });
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        document.removeEventListener('keydown', onKey);
-        closeAll();
-      }
+      if (e.key === 'Escape') closeAll(false);
     };
     // 新版触发器弹窗按决策保持"无 Esc 关闭"；老版默认行为不变。
     if (opts.closeOnEscape !== false) document.addEventListener('keydown', onKey);
+
+    // 标题栏拖动：改为 fixed 定位后跟随指针，并把窗口限制在可视区域内。
+    head.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      const rect = panel.getBoundingClientRect();
+      const baseLeft = rect.left;
+      const baseTop = rect.top;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      panel.style.position = 'fixed';
+      panel.style.margin = '0';
+      panel.style.left = `${baseLeft}px`;
+      panel.style.top = `${baseTop}px`;
+      const onMove = (ev) => {
+        const maxLeft = Math.max(0, window.innerWidth - panel.offsetWidth);
+        const maxTop = Math.max(0, window.innerHeight - panel.offsetHeight);
+        panel.style.left = `${Math.min(maxLeft, Math.max(0, baseLeft + ev.clientX - startX))}px`;
+        panel.style.top = `${Math.min(maxTop, Math.max(0, baseTop + ev.clientY - startY))}px`;
+      };
+      const onUp = () => {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+      };
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp);
+      e.preventDefault();
+    });
+
+    /** 暂时隐藏弹窗，从编辑器（棋盘/势力列表）拾取值；选完恢复并重绘 */
+    const pickFromEditor = (type, label, onValue) => {
+      const overlays = [...document.querySelectorAll('.trg-value-overlay')];
+      overlays.forEach((el) => { el.style.display = 'none'; });
+      const restore = () => {
+        overlays.forEach((el) => { el.style.display = ''; });
+        if (data.resetHint) data.resetHint();
+        renderBody();
+      };
+      data.armPick?.({ type, label, onValue, onSettled: restore });
+    };
 
     const baseDepth = depth(value);
     const renderBody = () => {
       body.innerHTML = '';
       const mode = modeOf(value);
-      if (mode === 'any') {
-        const p = document.createElement('p');
-        p.className = 'trg-value-hint';
-        p.textContent = '任意：在筛选/路径参数中表示不限。';
-        body.appendChild(p);
-        return;
-      }
+      if (mode === 'any') return;
       if (mode === 'variable') {
         const row = document.createElement('label');
         row.className = 'trg-value-row';
@@ -239,6 +297,21 @@ const ValueEditor = (() => {
           value.varId = sel.value;
         });
         row.appendChild(sel);
+        // 从右侧「触发器」列表吸取：点某个触发器取其数字变量
+        if (data.armPick) {
+          const pick = document.createElement('button');
+          pick.type = 'button';
+          pick.className = 'trg-value-pick';
+          pick.textContent = '拾取';
+          pick.title = '暂时关闭弹窗，点击右侧触发器列表中的触发器取其数字变量';
+          pick.addEventListener('click', (e) => {
+            e.preventDefault();
+            pickFromEditor('varId', '数字变量', (id) => {
+              value.varId = String(id);
+            });
+          });
+          row.appendChild(pick);
+        }
         body.appendChild(row);
         return;
       }
@@ -404,6 +477,8 @@ const ValueEditor = (() => {
         );
         value.args = value.args || {};
         value.cmp = value.cmp || '=';
+        const line = document.createElement('div');
+        line.className = 'trg-value-line';
         let def = defs.find((d) => d.template === value.path) || null;
         const setDef = (next) => {
           value.path = next.template;
@@ -469,7 +544,7 @@ const ValueEditor = (() => {
           renderBody();
         });
         subjectRow.appendChild(subjectSel);
-        body.appendChild(subjectRow);
+        line.appendChild(subjectRow);
 
         const attrRow = document.createElement('label');
         attrRow.className = 'trg-value-row';
@@ -490,7 +565,7 @@ const ValueEditor = (() => {
           renderBody();
         });
         attrRow.appendChild(attrSel);
-        body.appendChild(attrRow);
+        line.appendChild(attrRow);
 
         // 筛选参数：只允许能产生列表的参数种类
         const eligible = (def.params || []).filter((p) => data.filterType(p));
@@ -498,7 +573,10 @@ const ValueEditor = (() => {
         if (!filterKey) {
           const existing = (def.params || []).find((p) => isListArgComponent(value.args[p]));
           filterKey = existing || eligible[0] || null;
-          if (filterKey) value.args[filterKey] = { mode: 'any' };
+          // 只在参数为空时补「任意」；用户已经放的值组件不覆盖
+          if (filterKey && !isComponent(value.args[filterKey])) {
+            value.args[filterKey] = { mode: 'any' };
+          }
         }
         // 保证只有一个列表参数：其余列表型参数回落为字面量
         for (const p of def.params || []) {
@@ -526,7 +604,7 @@ const ValueEditor = (() => {
             renderBody();
           });
           keyRow.appendChild(keySel);
-          body.appendChild(keyRow);
+          line.appendChild(keyRow);
         }
 
         for (const p of def.params || []) {
@@ -568,7 +646,7 @@ const ValueEditor = (() => {
               data,
             }),
           );
-          body.appendChild(row);
+          line.appendChild(row);
         }
 
         const cmpRow = document.createElement('label');
@@ -592,7 +670,7 @@ const ValueEditor = (() => {
           renderBody();
         });
         cmpRow.appendChild(cmpSel);
-        body.appendChild(cmpRow);
+        line.appendChild(cmpRow);
 
         const valueRow = document.createElement('div');
         valueRow.className = 'trg-value-row';
@@ -600,19 +678,53 @@ const ValueEditor = (() => {
         valueLabel.className = 'trg-value-arg-label';
         valueLabel.textContent = '预期值';
         valueRow.appendChild(valueLabel);
+        // 旧数据里的 value_ref 若能解析成模板，就转成可编辑的当前值组件
+        if (
+          !isComponent(value.valueComp) &&
+          typeof value.valueRef === 'string' &&
+          value.valueRef &&
+          data.resolveStatePath
+        ) {
+          const parsed = data.resolveStatePath(value.valueRef);
+          if (parsed && parsed.template) {
+            value.valueComp = { mode: 'state', path: parsed.template, args: { ...parsed.args } };
+            delete value.valueRef;
+          }
+        }
         if (typeof value.valueRef === 'string' && value.valueRef) {
           const hint = document.createElement('span');
           hint.className = 'trg-value-hint';
           hint.textContent = `${value.valueRef}（外部路径，暂不支持编辑）`;
           valueRow.appendChild(hint);
         } else {
+          // 预期值也可以用值组件填：类型必须与断言属性一致（allowed 限定 state/变量）
           valueRow.appendChild(
-            data.literalControl(def.kind, value.value, (v) => {
-              value.value = v;
+            renderSlot({
+              ...opts,
+              value: isComponent(value.valueComp) ? value.valueComp : undefined,
+              kind: def.kind,
+              allowAny: false,
+              allowList: false,
+              allowed: ['state', 'variable'],
+              depth: baseDepth + 1,
+              literal: data.literalControl(def.kind, value.value, (v) => {
+                value.value = v;
+              }),
+              onChange: (comp) => {
+                if (comp) {
+                  value.valueComp = comp;
+                  delete value.valueRef;
+                } else {
+                  delete value.valueComp;
+                }
+                renderBody();
+              },
+              data,
             }),
           );
         }
-        body.appendChild(valueRow);
+        line.appendChild(valueRow);
+        body.appendChild(line);
 
         const hint = document.createElement('p');
         hint.className = 'trg-value-hint';
@@ -645,7 +757,9 @@ const ValueEditor = (() => {
           const compatible = all.filter((d) => kindOk(d));
           return { key, all, compatible };
         })
-        .filter((cat) => cat.compatible.length || (currentDef && cat.all.includes(currentDef)));
+        .filter((cat) => cat.compatible.length || (currentDef && cat.all.includes(currentDef)))
+        // 「数字变量」由独立的「变量」值组件承担，当前值/前态值里不再提供
+        .filter((cat) => cat.key !== 'var' || (currentDef && cat.all.includes(currentDef)));
       let category = currentDef
         ? pathCategoriesOf(currentDef).find((key) => categories.some((c) => c.key === key))
         : null;
@@ -662,6 +776,8 @@ const ValueEditor = (() => {
         value.args = args;
       };
 
+      const line = document.createElement('div');
+      line.className = 'trg-value-line';
       if (cat) {
         const subjectRow = document.createElement('label');
         subjectRow.className = 'trg-value-row';
@@ -683,7 +799,7 @@ const ValueEditor = (() => {
           renderBody();
         });
         subjectRow.appendChild(subjectSel);
-        body.appendChild(subjectRow);
+        line.appendChild(subjectRow);
 
         const def = defs.find((d) => d.template === value.path);
         value.args = value.args || {};
@@ -691,6 +807,7 @@ const ValueEditor = (() => {
           for (const p of def.params || []) {
             const argKind = p;
             const argValue = value.args[p];
+            const canBeEmpty = argKind === 'tile' || argKind === 'seat';
             const argRow = document.createElement('div');
             argRow.className = 'trg-value-row';
             const label = document.createElement('span');
@@ -703,6 +820,7 @@ const ValueEditor = (() => {
               (v) => {
                 if (!isComponent(value.args[p])) value.args[p] = v;
               },
+              { allowEmpty: canBeEmpty },
             );
             argRow.appendChild(
               renderSlot({
@@ -721,7 +839,27 @@ const ValueEditor = (() => {
                 data,
               }),
             );
-            body.appendChild(argRow);
+            if (canBeEmpty) {
+              const pick = document.createElement('button');
+              pick.type = 'button';
+              pick.className = 'trg-value-pick';
+              pick.textContent = '拾取';
+              pick.title = argKind === 'tile'
+                ? '暂时关闭弹窗，点击棋盘地块取值'
+                : '暂时关闭弹窗，点击势力列表取值';
+              pick.addEventListener('click', (e) => {
+                e.preventDefault();
+                pickFromEditor(
+                  argKind === 'tile' ? 'tile' : 'force',
+                  argKind === 'tile' ? '地块' : '势力',
+                  (picked) => {
+                    value.args[p] = Number(picked);
+                  },
+                );
+              });
+              argRow.appendChild(pick);
+            }
+            line.appendChild(argRow);
           }
         }
 
@@ -755,8 +893,9 @@ const ValueEditor = (() => {
           renderBody();
         });
         attrRow.appendChild(attrSel);
-        body.appendChild(attrRow);
+        line.appendChild(attrRow);
       }
+      body.appendChild(line);
 
       const typeHint = document.createElement('p');
       typeHint.className = 'trg-value-hint';

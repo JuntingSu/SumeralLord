@@ -6,6 +6,7 @@ import { createTriggerBuild } from '../legacy/trigger-build';
 import { createTriggerFolders } from '../legacy/trigger-folders';
 import { createTriggerModel, type TriggerDraftNode } from '../legacy/trigger-model';
 import { createTriggerParamHelpers } from '../legacy/trigger-params';
+import * as ValueModel from '../legacy/trigger-value-model';
 import StatePaths from '../legacy/statepaths';
 import { useEditorStore } from '../store/editorStore';
 import { defaultPathArg, mapStateCtx, patchDefaultValue, patchParamsOf, specialComponentPath, specialPathComponent } from './helpers';
@@ -168,10 +169,12 @@ export interface WorkspaceState {
   moveNode: (uid: number, target: 'cond' | 'eff' | 'free' | 'group', index: number, groupUid?: number) => void;
   updateNode: (uid: number, fn: (node: TriggerDraftNode) => void) => void;
   updateParam: (uid: number, key: string, value: string) => void;
+  setPatchKey: (uid: number, key: string) => void;
   setNodeRef: (uid: number, key: string, comp: Record<string, unknown> | undefined) => void;
   setChoiceOptions: (uid: number, options: string[]) => void;
   addFreeValue: (comp: Record<string, unknown>) => void;
   updateFreeValue: (index: number, comp: Record<string, unknown>) => void;
+  duplicateFreeValue: (index: number) => void;
   removeFreeValue: (index: number) => void;
   openTextDialog: (uid: number, key: string) => void;
   openOrderDialog: (uid: number, key: string) => void;
@@ -847,6 +850,31 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     const s = get();
     set({ version: s.version + 1 });
   },
+  setPatchKey: (uid, key) => {
+    const node = findNodeByUid(uid);
+    if (!node) return;
+    const def = defOfOp(node.op);
+    const patchParams = patchParamsOf(def);
+    if (!patchParams.some((p) => p.key === key)) return;
+    // 同一时间只改一项：其余 patch 项恢复默认（通常是 unchanged）。
+    // 挂在这些项上的值组件不丢弃，连同内嵌组件一起转到游离值区（用户可再拖到别处）。
+    const parked: Array<Record<string, unknown>> = [];
+    for (const p of patchParams) {
+      if (p.key === key) continue;
+      const comp = node.refs?.[p.key];
+      if (comp && ValueModel.isComponent(comp)) {
+        parked.push(JSON.parse(JSON.stringify(comp)) as Record<string, unknown>);
+      }
+      if (node.refs) delete node.refs[p.key];
+      node.params[p.key] = patchDefaultValue(p);
+    }
+    node.patchKey = key;
+    const s = get();
+    set({
+      version: s.version + 1,
+      freeValues: parked.length ? [...s.freeValues, ...parked] : s.freeValues,
+    });
+  },
   setNodeRef: (uid, key, comp) => {
     const node = findNodeByUid(uid);
     if (!node) return;
@@ -873,6 +901,14 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     const s = get();
     s.freeValues.push(comp);
     set({ freeValues: [...s.freeValues], version: s.version + 1 });
+  },
+  duplicateFreeValue: (index) => {
+    const s = get();
+    const comp = s.freeValues[index];
+    if (!comp) return;
+    const next = [...s.freeValues];
+    next.splice(index + 1, 0, JSON.parse(JSON.stringify(comp)) as Record<string, unknown>);
+    set({ freeValues: next, version: s.version + 1 });
   },
   updateFreeValue: (index, comp) => {
     const s = get();

@@ -6,7 +6,9 @@ import { useTriggerWorkspace, triggerRuntime } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
 import { AssertValueControl } from './AssertValueControl';
 import { AssertCmp, AssertPathPicker } from './StatePathPicker';
-import { openFreeValueConfig, createFreeValue, valueSummary } from './valueEditorBridge';
+import { openFreeValueConfig, createFreeValue } from './valueEditorBridge';
+import { ValueCompText } from './ValueCompText';
+import { VALUE_REF_MIME, consumeValueDrag, readValueDrag } from './valueDrag';
 
 function Select({
   value,
@@ -109,7 +111,7 @@ function GroupCard({ node }: { node: TriggerDraftNode }) {
 }
 
 function PatchControl({ node, def }: { node: TriggerDraftNode; def: CatalogNode }) {
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
+  const setPatchKey = useTriggerWorkspace((s) => s.setPatchKey);
   const patchParams = (def.params || []).filter((p) => p.patch);
   const key = node.patchKey || patchParams[0]?.key;
   const active = patchParams.find((p) => p.key === key) || patchParams[0];
@@ -118,7 +120,7 @@ function PatchControl({ node, def }: { node: TriggerDraftNode; def: CatalogNode 
     <span className="tws-row">
       <Select
         value={active.key}
-        onChange={(v) => updateNode(node.uid, (n) => { n.patchKey = v; })}
+        onChange={(v) => setPatchKey(node.uid, v)}
         options={patchParams.map((p) => [p.key, p.label] as [string, string])}
       />
       <TriggerParamControl node={node} param={active} />
@@ -312,6 +314,8 @@ export function TriggerScriptPanel() {
   const freeValues = useTriggerWorkspace((s) => s.freeValues);
   const addFreeValue = useTriggerWorkspace((s) => s.addFreeValue);
   const removeFreeValue = useTriggerWorkspace((s) => s.removeFreeValue);
+  const updateFreeValue = useTriggerWorkspace((s) => s.updateFreeValue);
+  const duplicateFreeValue = useTriggerWorkspace((s) => s.duplicateFreeValue);
 
   useEffect(() => {
     if (!editing) return;
@@ -361,9 +365,8 @@ export function TriggerScriptPanel() {
             if (kind === 'value') {
               const comp = createFreeValue(op);
               if (!comp) return;
-              const index = useTriggerWorkspace.getState().freeValues.length;
+              // 新建后不再自动弹配置窗：游离值 chip 建好即止，点击 chip 才展开。
               addFreeValue(comp);
-              openFreeValueConfig(index);
               return;
             }
             addNode(kind, op, kind === 'condition' ? 'cond' : 'eff');
@@ -431,43 +434,88 @@ export function TriggerScriptPanel() {
           </div>
         ) : null}
 
-        {freeValues.length ? (
-          <div className="tws-free">
-            <div className="tws-arm-label">游离值组件</div>
-            <div className="tws-free-values">
-              {freeValues.map((v, index) => {
-                const label = valueSummary(v as Record<string, unknown>);
-                return (
-                  <span
-                    key={index}
-                    className="tws-free-chip"
-                    draggable
-                    data-free-index={index}
-                    onDragStart={(e) => {
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('application/x-trigger-free-value', String(index));
-                      e.dataTransfer.setData('text/plain', `ve:${index}`);
+        <div className="tws-free">
+          <div className="tws-arm-label">游离值组件</div>
+          {/* 始终留作拖放目标：参数槽里的值组件可以直接拖回这里 */}
+          <div
+            className="tws-free-values"
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes(VALUE_REF_MIME)) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              const dragged = readValueDrag(e.nativeEvent);
+              if (!dragged) return;
+              e.preventDefault();
+              consumeValueDrag(dragged.token);
+              addFreeValue(JSON.parse(JSON.stringify(dragged.comp)) as Record<string, unknown>);
+            }}
+          >
+            {freeValues.length ? null : (
+              <span className="tws-free-empty">把参数槽里的值组件拖到这里</span>
+            )}
+            {freeValues.map((v, index) => {
+              const comp = v as Record<string, unknown>;
+              return (
+                <span
+                  key={index}
+                  className="tws-free-chip"
+                  draggable
+                  data-free-index={index}
+                  onDragStart={(e) => {
+                    const origin = e.target as Element;
+                    // 从参数框的输入控件里拖：不拖动整颗 chip
+                    if (origin.closest('input, select, textarea')) {
+                      e.preventDefault();
+                      return;
+                    }
+                    // 内嵌的值组件会自己发起拖拽，别覆盖它的负载
+                    const nested = origin.closest('.tws-value-chip, .tws-free-chip');
+                    if (nested && nested !== e.currentTarget) return;
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('application/x-trigger-free-value', String(index));
+                    e.dataTransfer.setData('text/plain', `ve:${index}`);
+                  }}
+                  onClick={(e) => {
+                    if ((e.target as Element).closest('[data-arg-box]')) return;
+                    openFreeValueConfig(index);
+                  }}
+                  title="拖到参数槽使用；点击配置"
+                >
+                  <ValueCompText
+                    comp={comp}
+                    onArgChange={(arg, next) =>
+                      updateFreeValue(index, {
+                        ...comp,
+                        args: { ...((comp.args as Record<string, unknown>) || {}), [arg]: next },
+                      })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="tws-mini"
+                    title="复制值组件"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      duplicateFreeValue(index);
                     }}
-                    onClick={() => openFreeValueConfig(index)}
-                    title="拖到参数槽使用；点击配置"
                   >
-                    {label}
-                    <button
-                      type="button"
-                      className="tws-mini"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeFreeValue(index);
-                      }}
-                    >
-                      ×
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
+                    ⧉
+                  </button>
+                  <button
+                    type="button"
+                    className="tws-mini"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeFreeValue(index);
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
           </div>
-        ) : null}
+        </div>
       </div>
 
       <p className={`tws-hint${hintError ? ' tws-error' : ''}`} id="trg-hint">

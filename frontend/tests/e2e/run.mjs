@@ -87,7 +87,16 @@ async function main() {
       true,
     );
     await page.locator('.tws-trigger[data-trigger-id="trigger_01"]').click();
-    assert.equal(await page.locator('.tws-param[data-param-type="trigger"] select').first().inputValue(), 'trigger_01');
+    // trigger 参数已改为自绘枚举按钮（老版交互），取按钮上的当前值文本。
+    assert.equal(
+      (
+        await page
+          .locator('.tws-param[data-param-type="trigger"] .tws-val')
+          .first()
+          .textContent()
+      )?.trim(),
+      'trigger_01',
+    );
 
     // 3b. 文件夹拖拽
     const folderBefore = await page.locator('.tws-folder').count();
@@ -134,15 +143,38 @@ async function main() {
     await page.selectOption('#trg-kind', 'effect');
     await page.selectOption('#trg-op', 'spawn_soldier');
     await page.locator('#btn-trg-add').click();
+    // 枚举参数是老版自绘按钮（.tws-select），文字槽 + 箭头。
     const compact = await page
-      .locator('.tws-comp[data-op="spawn_soldier"] .tws-param[data-param-key="movement"] select')
+      .locator('.tws-comp[data-op="spawn_soldier"] .tws-param[data-param-key="movement"] .tws-select')
       .first()
       .evaluate((el) => ({
         pw: Number(getComputedStyle(el).getPropertyValue('--pw')),
         width: el.getBoundingClientRect().width,
       }));
     assert.ok(compact.pw >= 2 && compact.pw <= 6, `下拉栏宽度应为 2..6 字符: ${compact.pw}`);
-    assert.ok(compact.width <= 6 * 12 + 31, `下拉栏宽度上限: ${compact.width}`);
+    assert.ok(compact.width <= 6 * 12 + 35, `下拉栏宽度上限: ${compact.width}`);
+    assert.ok(compact.width >= compact.pw * 12 + 25, `下拉栏宽度必须容下当前文字: ${compact.width}`);
+    // 原生 select 的箭头+内边距固定吃 34px，宽度必须在此之上留余量，否则文字被省略号截断。
+    const nativeSelect = await page
+      .locator('.tws-arm-head select.tws-input')
+      .first()
+      .evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const text = el.selectedOptions[0]?.textContent || '';
+        return {
+          pw: Number(cs.getPropertyValue('--pw')),
+          width: el.getBoundingClientRect().width,
+          textW: ctx.measureText(text).width,
+        };
+      });
+    assert.ok(nativeSelect.pw >= 2, `原生下拉也应写入 --pw: ${nativeSelect.pw}`);
+    assert.ok(
+      nativeSelect.width >= nativeSelect.textW + 34,
+      `原生下拉宽度必须容下文字: ${nativeSelect.width} vs ${nativeSelect.textW}`,
+    );
     await page.locator('.tws-comp[data-op="spawn_soldier"] input[data-param-key="tile"]').fill('1');
     assert.ok(
       ['平原', '据点', '海洋', '山地', '虚空'].includes(

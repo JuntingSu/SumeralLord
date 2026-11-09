@@ -38,12 +38,14 @@
           "key": "from",
           "type": "owner",
           "label": "原归属",
-          "def": "any"
+          "def": "any",
+          "any": true
         },
         {
           "key": "to",
           "type": "owner",
-          "label": "新归属"
+          "label": "新归属",
+          "any": true
         }
       ]
     },

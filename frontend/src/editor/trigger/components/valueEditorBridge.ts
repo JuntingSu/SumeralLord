@@ -60,12 +60,14 @@ function fitControl(el: HTMLElement, text: string): void {
   el.style.setProperty('--pw', String(pw));
 }
 
-/** 供老版 openConfig 使用的字面量控件工厂。 */
+/** 供老版 openConfig 使用的字面量控件工厂。allowEmpty：地块/势力参数允许留空。 */
 export function literalControl(
   kind: string,
   value: unknown,
   onChange: (next: unknown) => void,
+  opts: { allowEmpty?: boolean } = {},
 ): HTMLElement {
+  const allowEmpty = !!opts.allowEmpty;
   const map = MAP();
   const seats = [...(map?.player_list || [])].sort((a, b) => a.seat - b.seat);
   let el: HTMLInputElement | HTMLSelectElement;
@@ -112,6 +114,7 @@ export function literalControl(
   } else if (kind === 'seat' || kind === 'force' || kind === 'owner') {
     el = document.createElement('select');
     el.innerHTML =
+      (allowEmpty ? '<option value="">—</option>' : '') +
       seats.map((s) => `<option value="${s.seat}">P${s.seat}</option>`).join('') +
       (kind === 'seat' || kind === 'owner' ? '<option value="player">玩家</option>' : '') +
       (kind === 'owner' ? '<option value="">无主</option>' : '');
@@ -134,8 +137,12 @@ export function literalControl(
     el.type = 'number';
     el.min = '0';
     el.step = '1';
-    (el as HTMLInputElement).value = value === undefined ? '0' : String(value);
-    el.addEventListener('input', () => onChange(Number((el as HTMLInputElement).value)));
+    (el as HTMLInputElement).value =
+      value === undefined || value === null ? (allowEmpty ? '' : '0') : String(value);
+    el.addEventListener('input', () => {
+      const raw = (el as HTMLInputElement).value;
+      onChange(raw === '' && allowEmpty ? '' : Number(raw));
+    });
   }
   el.className = 'trg-value-literal';
   fitControl(
@@ -147,12 +154,15 @@ export function literalControl(
   return el;
 }
 
-function renderValueSources(excludeComp: Record<string, unknown> | undefined): HTMLElement | null {
+function renderValueSources(
+  excludeComp: Record<string, unknown> | undefined,
+  excludeIndex?: number,
+): HTMLElement | null {
   const entries = WORKSPACE().freeValues;
   const data = valueEditorData();
   const visible = entries
     .map((comp, index) => ({ comp, index }))
-    .filter(({ comp }) => comp !== excludeComp);
+    .filter(({ comp, index }) => comp !== excludeComp && index !== excludeIndex);
   if (!visible.length) return null;
   const box = document.createElement('div');
   box.className = 'trg-value-sources';
@@ -188,7 +198,7 @@ function takeValueDrop(raw: string): void {
   WORKSPACE().removeFreeValue(index);
 }
 
-export function valueEditorData(): Record<string, unknown> {
+export function valueEditorData(excludeFreeIndex?: number): Record<string, unknown> {
   const workspace = WORKSPACE();
   const model = triggerRuntime.model;
   const build = triggerRuntime.build;
@@ -236,7 +246,11 @@ export function valueEditorData(): Record<string, unknown> {
     resetHint: () => workspace.setHint(workspace.editing ? `正在编辑「${workspace.editing.id}」` : ''),
     peekValueDrop,
     takeValueDrop,
-    renderValueSources,
+    // 槽里被替换下来的值组件转存游离值区
+    parkValue: (comp: Record<string, unknown>) =>
+      WORKSPACE().addFreeValue(JSON.parse(JSON.stringify(comp)) as Record<string, unknown>),
+    renderValueSources: (comp: Record<string, unknown> | undefined) =>
+      renderValueSources(comp, excludeFreeIndex),
     rerender: () => useTriggerWorkspace.getState().bump(),
     toast: (message: string, kind?: string) => workspace.setHint(message, kind === 'error'),
   };
@@ -252,6 +266,10 @@ export interface OpenLegacyValueConfigOptions {
   freeKindFilter?: boolean;
   listKindChoices?: Array<[string, string]>;
   literalArgs?: boolean;
+  /** 点「确认」时把编辑后的值组件写回（不传则沿用老行为：直接改传入对象） */
+  onCommit?: (comp: Record<string, unknown>) => void;
+  /** 正在编辑的游离值下标：从“游离值组件”条里排除自己 */
+  excludeFreeIndex?: number;
 }
 
 export const FREE_LIST_KINDS: Array<[string, string]> = [
@@ -288,6 +306,8 @@ export function openFreeValueConfig(index: number): void {
   const mode = ValueModel.modeOf(comp) || 'state';
   openLegacyValueConfig({
     value: comp,
+    excludeFreeIndex: index,
+    onCommit: (next) => WORKSPACE().updateFreeValue(index, next),
     kind: freeValueKind(comp),
     allowAny: true,
     allowList: true,
@@ -340,12 +360,18 @@ export function createFreeValue(mode: string): Record<string, unknown> | null {
 }
 
 export function openLegacyValueConfig(opts: OpenLegacyValueConfigOptions): void {
+  // 「任意」没有可配置内容，点击不弹窗
+  if (ValueModel.modeOf(opts.value) === 'any') return;
   const root = document.querySelector('.new-map-editor') as Element | null;
   setValueEditorRoot(root);
+  // 在副本上编辑：点「确认」才写回，取消/关闭即丢弃
+  const draft = JSON.parse(JSON.stringify(opts.value)) as Record<string, unknown>;
   VE.openConfig({
     ...opts,
-    data: valueEditorData(),
+    value: draft,
+    data: valueEditorData(opts.excludeFreeIndex),
     closeOnEscape: false,
+    onConfirm: (comp: Record<string, unknown>) => opts.onCommit?.(comp),
   });
 }
 

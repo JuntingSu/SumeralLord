@@ -25,6 +25,14 @@ export function createTriggerBuild({
   TERRAINS,
   AI_LEVELS,
 }) {
+  /** 值组件模型的轻量数据上下文：这里只需要路径定义与筛选类型 */
+  function valueEditorData() {
+    return {
+      statePathDefs: () => StatePaths.DEFS,
+      filterType: (kind) => refFilterType(kind),
+    };
+  }
+
   function ctxOf(map) {
     const ids = new Set((map.triggers || []).map((t) => t.id));
     if (getState().editing) ids.add(getState().editing.id);
@@ -115,6 +123,8 @@ export function createTriggerBuild({
       const kind = refKindOf(node, param);
       if (!param || !kind) throw new Error(`参数「${key}」不支持值组件`);
       if (!ValueEditor.isComponent(ref)) throw new Error(`参数「${param.label}」的值组件非法`);
+      // 「任意」值组件不是运行时 ref，由 buildLeaf 翻译成参数的字面量 any
+      if (ref.mode === 'any') continue;
       if (ValueEditor.isList(ref)) {
         listRefs += 1;
         if (listRefs > 1) throw new Error('每个组件最多引用一个列表值');
@@ -410,6 +420,17 @@ export function createTriggerBuild({
     let patchCount = 0;
     for (const p of def.params) {
       const raw = String(node.params[p.key] ?? '').trim();
+      // 「任意」值组件：写成参数的字面量 any（运行时只认这个）
+      if (node.refs?.[p.key]?.mode === 'any') {
+        if (!p.any) throw new Error(`参数「${p.label}」不能为“任意”`);
+        if (p.patch) {
+          patch[p.key] = 'any';
+          patchCount++;
+        } else {
+          out[p.key] = 'any';
+        }
+        continue;
+      }
       // 该参数由引用提供：不写具体值；patch 项保留 unchanged 占位
       if (hasRef(p.key)) {
         if (p.patch) patch[p.key] = 'unchanged';

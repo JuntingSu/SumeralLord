@@ -26,10 +26,36 @@ export function mapValues(obj, fn) {
 
 export function assertToDsl(v) {
     const out = { path: v.path, cmp: v.cmp || '=' };
-    if (typeof v.valueRef === 'string' && v.valueRef) out.value_ref = v.valueRef;
+    if (isComponent(v.valueComp)) {
+      // 预期值用值组件：压平成具体 gamestate 路径（value_ref 只接受字符串路径）
+      const ref = concreteStatePath(v.valueComp);
+      if (!ref) throw new Error('预期值组件的参数需填具体值（不能是任意/列表）');
+      out.value_ref = ref;
+    } else if (typeof v.valueRef === 'string' && v.valueRef) out.value_ref = v.valueRef;
     else out.value = v.value;
     out.args = mapValues(v.args || {}, argToDsl);
     return { assert: out };
+  }
+
+  /** 值组件 → 具体路径字符串；参数含组件或缺值时返回 null */
+export function concreteStatePath(comp) {
+    if (!isComponent(comp)) return null;
+    const mode = modeOf(comp);
+    if (mode === 'variable') {
+      return comp.varId ? `gamestate.vars.${comp.varId}` : null;
+    }
+    if (mode !== 'state') return null;
+    const args = comp.args || {};
+    let missing = false;
+    const path = String(comp.path || '').replace(/\{(\w+)\}/g, (_, key) => {
+      const v = args[key];
+      if (v === undefined || v === null || v === '' || typeof v === 'object') {
+        missing = true;
+        return '';
+      }
+      return String(v);
+    });
+    return missing || !path ? null : path;
   }
 
 export function argToDsl(v) {

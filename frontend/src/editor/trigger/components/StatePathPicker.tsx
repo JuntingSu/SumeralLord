@@ -55,12 +55,20 @@ export function assertPathNullable(node: TriggerDraftNode): boolean {
   return !!(def?.nullable || def?.kind === 'owner');
 }
 
-export function resetAssertExpectation(node: TriggerDraftNode): void {
+/**
+ * 断言路径变了，预期值不再适用：重置为字面量。
+ * 返回原先挂着的值组件，由调用方转入游离值区（不直接丢弃）。
+ */
+export function resetAssertExpectation(node: TriggerDraftNode): Record<string, unknown> | null {
+  const special = node.specialValues?.value;
   node.params.cmp = '=';
   node.params.value_mode = 'literal';
   node.params.value = '';
   delete node.params.value_ref;
   if (node.specialValues) delete node.specialValues.value;
+  return special && ValueModel.isComponent(special)
+    ? (special as Record<string, unknown>)
+    : null;
 }
 
 interface PathArgLiteralProps {
@@ -70,7 +78,7 @@ interface PathArgLiteralProps {
   autoPick?: boolean;
 }
 
-function PathArgLiteral({ kind, value, onChange, autoPick = true }: PathArgLiteralProps) {
+export function PathArgLiteral({ kind, value, onChange, autoPick = true }: PathArgLiteralProps) {
   const map = useEditorStore((s) => s.map);
   const armPick = useTriggerWorkspace((s) => s.armPick);
   const ctx = currentMapCtx();
@@ -195,6 +203,7 @@ export function AssertPathPicker({ node }: { node: TriggerDraftNode }) {
 
   const setDef = (def: LegacyStatePathDef, resetArgs: boolean): void => {
     const before = assertPathKind(node);
+    const parked: { comp?: Record<string, unknown> } = {};
     updateNode(node.uid, (n) => {
       n.params.path = def.template;
       const args: Record<string, unknown> = {};
@@ -203,8 +212,14 @@ export function AssertPathPicker({ node }: { node: TriggerDraftNode }) {
         args[p] = prev !== undefined ? prev : defaultPathArg(p, ctx as never);
       }
       n.filterArgs = args;
-      if (assertPathKind(n) !== before) resetAssertExpectation(n);
+      if (assertPathKind(n) !== before) {
+        parked.comp = resetAssertExpectation(n) ?? undefined;
+      }
     });
+    // 内嵌的值组件转到游离值区，而不是随路径切换被删掉
+    if (parked.comp) {
+      useTriggerWorkspace.getState().addFreeValue(JSON.parse(JSON.stringify(parked.comp)));
+    }
   };
 
   const setArg = (key: string, value: unknown): void => {

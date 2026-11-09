@@ -267,18 +267,29 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
 .new-map-editor .tws-label {
   color: #9aa3b2;
 }
-.new-map-editor .tws-param input.tws-input {
+/*
+ * 宽度 = 字符数(--pw) × 1em + 控件自身开销。
+ * 原生 select 在 Edge/Chrome 里固定占用约 34px（左右 padding 12px + 边框 2px
+ * + 右侧箭头 20px），之前只留 30px，导致任何下拉都被吃掉几像素而显示省略号。
+ * 这里统一按 38px 预留（34px 开销 + 4px 余量），1em 按元素自身字号换算。
+ * 断言预期值（.tws-expected-literal）不在 .tws-param 内，同样套用压缩规则，
+ * 否则输入框会回落到浏览器默认宽度（约 147px）。
+ */
+.new-map-editor .tws-param input.tws-input,
+.new-map-editor .tws-expected-literal input.tws-input {
   flex: 0 0 auto;
-  width: calc(var(--pw, 2) * 1em + 18px);
-  max-width: calc(6em + 24px);
+  width: calc(var(--pw, 2) * 1em + 22px);
+  max-width: calc(6em + 22px);
 }
-.new-map-editor .tws-param input.tws-input[type='number'] {
-  width: calc(var(--pw, 2) * 1em + 24px);
-  max-width: calc(6em + 30px);
+.new-map-editor .tws-param input.tws-input[type='number'],
+.new-map-editor .tws-expected-literal input.tws-input[type='number'] {
+  width: calc(var(--pw, 2) * 1em + 26px);
+  max-width: calc(6em + 26px);
 }
-.new-map-editor .tws-param select.tws-input {
-  width: calc(var(--pw, 2) * 1em + 30px);
-  max-width: calc(6em + 30px);
+.new-map-editor .tws-param select.tws-input,
+.new-map-editor .tws-expected-literal select.tws-input {
+  width: calc(var(--pw, 2) * 1em + 38px);
+  max-width: calc(6em + 38px);
 }
 .new-map-editor .tws-sentinel {
   height: 26px;
@@ -431,7 +442,20 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
   outline-offset: -2px;
 }
 
-.new-map-editor .tws-free-values { display: flex; flex-wrap: wrap; gap: 4px; }
+.new-map-editor .tws-free-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+}
+.new-map-editor .tws-free-empty {
+  padding: 2px 6px;
+  color: #7f8898;
+  font-size: 11px;
+  border: 1px dashed #465063;
+  border-radius: 4px;
+}
 .new-map-editor .tws-free-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px; color: #ffe08a; background: #2a2f3a; border: 1px dashed #8a6d2f; border-radius: 4px; cursor: grab; }
 
 .new-map-editor .tws-choice-editor { flex-direction: column; align-items: stretch; }
@@ -440,18 +464,46 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
 
 .new-map-editor .tws-value-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; color: #ffe08a; background: #2a2f3a; border: 1px solid #8a6d2f; border-radius: 4px; cursor: pointer; font-size: 11px; }
 .new-map-editor .tws-value-chip:hover { border-color: #ffe08a; }
+/* 值组件文案内嵌的路径参数框（地块/势力）：紧凑输入，点它不展开值组件弹窗 */
+.new-map-editor .tws-arg-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: default;
+}
+.new-map-editor .tws-arg-box .tws-input {
+  height: 19px;
+  padding: 0 3px;
+  font-size: 11px;
+  color: #ffe08a;
+  background: #171b22;
+  border: 1px solid #6b5522;
+  border-radius: 3px;
+}
+.new-map-editor .tws-arg-box input.tws-input {
+  width: 46px !important;
+  min-width: 30px;
+}
+.new-map-editor .tws-arg-box .tws-value-chip {
+  padding: 0 3px;
+  font-size: 10px;
+  background: #2a2f3a;
+}
+.new-map-editor .tws-value-chip[role='button'] {
+  cursor: pointer;
+}
 
 /* 下拉栏按当前选项文字取宽，2~6 字符（--pw 由 TriggerWorkspaceHost 写入）。 */
 .new-map-editor select.tws-input {
   flex: 0 0 auto;
-  width: calc(var(--pw, 2) * 1em + 30px);
-  max-width: calc(6em + 30px);
+  width: calc(var(--pw, 2) * 1em + 38px);
+  max-width: calc(6em + 38px);
   text-overflow: ellipsis;
 }
 .new-map-editor select.tws-sentinel {
   flex: 0 0 auto;
-  width: calc(var(--pw, 2) * 1em + 22px);
-  max-width: calc(6em + 22px);
+  width: calc(var(--pw, 2) * 1em + 38px);
+  max-width: calc(6em + 38px);
 }
 /* 顶栏的类别/op 选择保持原宽度，不做 2~6 字符限制。 */
 .new-map-editor .tws-toolbar select.tws-input {
@@ -462,15 +514,21 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
 /* “则”行的行为/延时控件放宽到 12 字符。 */
 .new-map-editor .tws-arm-head select.tws-input {
   flex: 0 0 auto;
-  width: calc(var(--pw, 2) * 1em + 30px);
-  max-width: calc(12em + 30px);
+  width: calc(var(--pw, 2) * 1em + 38px);
+  max-width: calc(12em + 38px);
 }
 .new-map-editor .tws-arm-head input.tws-input {
   flex: 0 0 auto;
-  width: calc(var(--pw, 2) * 1em + 20px);
-  max-width: calc(12em + 20px);
+  width: calc(var(--pw, 2) * 1em + 24px);
+  max-width: calc(12em + 24px);
 }
 
+/* 断言预期值字面量：与参数槽同样的紧凑包裹，宽度交给 --pw 规则。 */
+.new-map-editor .tws-expected-literal {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
 .new-map-editor .tws-assert-preview {
   padding: 4px 6px;
   color: #ffe08a;
@@ -544,8 +602,9 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
   align-items: center;
   justify-content: space-between;
   gap: 2px;
-  width: calc(var(--pw, 2) * 1em + 30px);
-  max-width: calc(6em + 30px);
+  /* 自绘下拉：padding 12px + 边框 2px + 箭头 9px + gap 2px，另留 9px 余量。 */
+  width: calc(var(--pw, 2) * 1em + 34px);
+  max-width: calc(6em + 34px);
   min-height: 26px;
   padding: 2px 6px;
   color: #e6e8ee;
@@ -703,12 +762,13 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
   cursor: pointer;
 }
 .new-map-editor .trg-value-literal {
-  width: calc(var(--pw, 2) * 1em + 24px);
+  width: calc(var(--pw, 2) * 1em + 26px);
   min-width: 58px;
-  max-width: 150px;
+  max-width: 168px;
 }
 .new-map-editor select.trg-value-literal {
-  width: calc(var(--pw, 2) * 1em + 30px);
+  width: calc(var(--pw, 2) * 1em + 38px);
+  max-width: 174px;
 }
 .new-map-editor .trg-value-overlay {
   position: fixed;
@@ -726,9 +786,10 @@ body.tws-picking .new-map-editor .trg-value-overlay {
 .new-map-editor .trg-value-panel {
   display: flex;
   flex-direction: column;
-  width: min(92vw, 560px);
+  /* 一行排下「对象/属性/筛选参数/比较/预期值」，窄屏再回退到 92vw */
+  width: min(94vw, 720px);
   max-height: 86vh;
-  overflow: auto;
+  overflow: hidden;
   background: #232833;
   border: 1px solid #4a5568;
   border-radius: 8px;
@@ -743,6 +804,59 @@ body.tws-picking .new-map-editor .trg-value-overlay {
   color: #e6e8ee;
   font-size: 13px;
   border-bottom: 1px solid #3a4050;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+/* 弹窗底部：取消 / 确认；游离值条固定在它上方 */
+.new-map-editor .trg-value-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid #3a4050;
+}
+.new-map-editor .trg-value-cancel,
+.new-map-editor .trg-value-ok {
+  min-height: 26px;
+  padding: 2px 12px;
+  color: #e6e8ee;
+  font-size: 12px;
+  background: #2f3440;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-ok {
+  color: #fff;
+  background: #2b6fb3;
+  border-color: #2b6fb3;
+}
+/* 当前值/前态值/条件列表值：所有控件排成一行（放不下再换行） */
+.new-map-editor .trg-value-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.new-map-editor .trg-value-line > .trg-value-row {
+  display: inline-flex;
+  flex: none;
+}
+.new-map-editor .trg-value-pick {
+  flex: none;
+  padding: 2px 8px;
+  color: #8cc8ff;
+  font-size: 11px;
+  background: transparent;
+  border: 1px dashed #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-pick:hover {
+  border-color: #4da3ff;
 }
 .new-map-editor .trg-value-close {
   padding: 1px 6px;
@@ -755,9 +869,12 @@ body.tws-picking .new-map-editor .trg-value-overlay {
 }
 .new-map-editor .trg-value-body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
   padding: 10px;
+  overflow: auto;
 }
 .new-map-editor .trg-value-row {
   display: flex;
@@ -779,8 +896,9 @@ body.tws-picking .new-map-editor .trg-value-overlay {
 }
 .new-map-editor .trg-value-arg-label {
   flex: none;
-  width: 48px;
+  width: auto;
   color: #8cc8ff;
+  white-space: nowrap;
 }
 .new-map-editor .trg-value-hint {
   margin: 0;
