@@ -1,14 +1,15 @@
 // 新触发器参数控件：按 catalog 参数类型渲染，吸附统一走 pick-rules。
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import type { CatalogParam } from '../../legacy/catalog';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
-import StatePaths from '../../legacy/statepaths';
 import * as ValueModel from '../../legacy/trigger-value-model';
 import { useEditorStore } from '../../store/editorStore';
 import { TERRAIN_LABELS } from '../../core/constants';
 import { resolvePickKind, type PickKind } from '../pick-rules';
-import { valueComponentLabel } from '../value-label';
 import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
+import { EnumControl } from './EnumControl';
+import { StatePathControl as LegacyStatePathControl } from './StatePathPicker';
+import { ValueSlot } from './ValueSlot';
 
 const PHASES = [
   ['PREPARE', '准备阶段'],
@@ -78,6 +79,76 @@ function Select({
   );
 }
 
+interface EnumMap {
+  player_list?: Array<{ seat: number; name?: string; team: number }>;
+  triggers?: Array<{ id: string }>;
+}
+
+function enumOptionsOf(
+  param: CatalogParam,
+  map: EnumMap | null,
+  sentinels: Array<[string, string]>,
+): Array<[string, string]> | null {
+  const seats = (map?.player_list || []).map(
+    (p) => [String(p.seat), `P${p.seat}${p.name ? ` ${p.name}` : ''}`] as [string, string],
+  );
+  switch (param.type) {
+    case 'force':
+      return [
+        ...seats,
+        ['player', '当前玩家'],
+        ...(param.spawn ? ([['next_after_player', '行动顺序下一势力']] as Array<[string, string]>) : []),
+        ...sentinels,
+      ];
+    case 'seat':
+      return [...seats, ...sentinels];
+    case 'owner':
+      return [...seats, ['player', '当前玩家'], ['any', '任意'], ['null', '无主/中立'], ...sentinels];
+    case 'team':
+      return [
+        ...[...new Set((map?.player_list || []).map((p) => p.team))].sort((a, b) => a - b).map(
+          (t) => [String(t), `队 ${t}`] as [string, string],
+        ),
+        ...sentinels,
+      ];
+    case 'difficulty':
+      return [
+        ...(param.values
+          ? param.values.map((v) => [String(v), String(v)] as [string, string])
+          : DIFFICULTY.map(([v, l]) => [String(v), l] as [string, string])),
+        ...sentinels,
+      ];
+    case 'trigger':
+      return [
+        ['', '—'],
+        ...(map?.triggers || []).map((t) => [t.id, t.id] as [string, string]),
+        ['any', '任意'],
+        ...sentinels,
+      ];
+    case 'bool':
+      return [['true', '是'], ['false', '否'], ...sentinels];
+    case 'phase':
+      return [...PHASES.map(([v, l]) => [v, l] as [string, string]), ['any', '任意'], ...sentinels];
+    case 'terrain':
+      return TERRAIN.map(([v, l]) => [String(v), l] as [string, string]);
+    case 'compare':
+      return COMPARE.map(([v, l]) => [v, l] as [string, string]);
+    case 'tileFogMode':
+      return FOG_MODES.map(([v, l]) => [v, l] as [string, string]);
+    case 'position':
+      return POSITIONS.map(([v, l]) => [v, l] as [string, string]);
+    case 'operator':
+      return ['+', '-', '*', '/', '='].map((v) => [v, v] as [string, string]);
+    case 'valueMode':
+    case 'varValueMode':
+      return [['literal', '字面量'], ['gamestate', 'gamestate']];
+    case 'seatList':
+      return seats;
+    default:
+      return null;
+  }
+}
+
 function useSentinel(param: CatalogParam, value: string, set: (v: string) => void) {
   const options = useMemo(() => {
     const out: Array<[string, string]> = [];
@@ -110,126 +181,25 @@ function SentinelSelect({ options, value, onChange }: { options: Array<[string, 
   );
 }
 
-function StatePathControl({
-  node,
-  param,
-  value,
-  set,
-}: {
-  node: TriggerDraftNode;
-  param: CatalogParam;
-  value: string;
-  set: (v: string) => void;
-}) {
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
-  const isAssertPath = node.op === 'state_assert' && param.key === 'path';
-  const parsed = StatePaths.parse(value);
-  const [template, setTemplate] = useState(isAssertPath ? value : parsed?.def.template ?? '');
-  const def = StatePaths.DEFS.find((d) => d.template === template) || null;
-
-  const applyConcrete = (nextTemplate: string, args: Record<string, string>): void => {
-    if (isAssertPath) {
-      updateNode(node.uid, (n) => {
-        n.params.path = nextTemplate;
-        n.filterArgs = { ...args };
-      });
-      return;
-    }
-    set(StatePaths.fill(nextTemplate, args));
-  };
-
-  return (
-    <span className="tws-path">
-      <select
-        className="tws-input"
-        value={template}
-        title={param.label}
-        onChange={(e) => {
-          const next = e.target.value;
-          setTemplate(next);
-          const nextDef = StatePaths.DEFS.find((d) => d.template === next);
-          const args: Record<string, string> = {};
-          for (const p of nextDef?.params || []) args[p] = '0';
-          applyConcrete(next, args);
-        }}
-      >
-        <option value="">选择变量</option>
-        {StatePaths.DEFS.map((d) => (
-          <option key={d.template} value={d.template}>
-            {d.label}
-          </option>
-        ))}
-      </select>
-      {(def?.params || []).map((arg) => {
-        const current =
-          (isAssertPath
-            ? (node.filterArgs?.[arg] as string | undefined)
-            : parsed?.args?.[arg]) ?? '';
-        const pickKind = resolvePickKind({ role: 'pathArg', key: arg });
-        return (
-          <Fragment key={arg}>
-          <input
-            className="tws-input tws-arg"
-            value={String(current)}
-            placeholder={arg}
-            data-param-key={`${param.key}.${arg}`}
-            data-param-type="pathArg"
-            data-pick-kind={pickKind}
-            onChange={(e) => {
-              const args = { ...(isAssertPath ? node.filterArgs || {} : parsed?.args || {}) } as Record<string, string>;
-              args[arg] = e.target.value;
-              applyConcrete(template, args);
-            }}
-            onClick={() =>
-              pickKind !== 'none' &&
-              useTriggerWorkspace.getState().armPick(pickKind, arg, (v) => {
-                const args = { ...(isAssertPath ? node.filterArgs || {} : parsed?.args || {}) } as Record<string, string>;
-                args[arg] = String(v);
-                applyConcrete(template, args);
-              })
-            }
-          />
-          {pickKind !== 'none' ? (
-            <button
-              type="button"
-              className="tws-pick"
-              data-pick-kind={pickKind}
-              title={`从地图拾取 ${arg}`}
-              onClick={() =>
-                useTriggerWorkspace.getState().armPick(pickKind, arg, (v) => {
-                  const args = { ...(isAssertPath ? node.filterArgs || {} : parsed?.args || {}) } as Record<string, string>;
-                  args[arg] = String(v);
-                  applyConcrete(template, args);
-                })
-              }
-            >
-              拾取
-            </button>
-          ) : null}
-          </Fragment>
-        );
-      })}
-    </span>
-  );
-}
-
 export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; param: CatalogParam }) {
   const map = useEditorStore((s) => s.map);
   const updateParam = useTriggerWorkspace((s) => s.updateParam);
-  const openValueDialog = useTriggerWorkspace((s) => s.openValueDialog);
+  const setNodeRef = useTriggerWorkspace((s) => s.setNodeRef);
   const openTextDialog = useTriggerWorkspace((s) => s.openTextDialog);
   const openOrderDialog = useTriggerWorkspace((s) => s.openOrderDialog);
   const armPick = useTriggerWorkspace((s) => s.armPick);
-  const takeFreeValue = useTriggerWorkspace((s) => s.takeFreeValue);
+  const cancelPick = useTriggerWorkspace((s) => s.cancelPick);
+  const placementLast = useRef<{ screen?: string; tile?: string }>({});
   const raw = String(node.params[param.key] ?? '');
   const set = (v: string): void => updateParam(node.uid, param.key, v);
   const { options: sentinels, isSentinel } = useSentinel(param, raw, set);
   const refKind = triggerRuntime.paramsHelper.refKindOf(node, param);
   const currentRef = node.refs?.[param.key] as Record<string, unknown> | undefined;
-  const displayKind =
-    currentRef && ['condition', 'list', 'assert'].includes(String(currentRef.mode))
-      ? triggerRuntime.paramsHelper.refFilterType(refKind) || refKind
-      : refKind;
+  const hasOtherList = Object.entries(node.refs || {}).some(
+    ([key, ref]) => key !== param.key && ValueModel.isList(ref),
+  );
+  const allowList =
+    !hasOtherList && !!triggerRuntime.paramsHelper.refFilterType(refKind);
 
   const placement = param.type === 'placement' ? raw.split(':')[0] : undefined;
   const pickKind = resolvePickKind({
@@ -249,6 +219,27 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
       : undefined;
 
   const input = ((): JSX.Element => {
+    const enumOptions = enumOptionsOf(param, map, sentinels);
+    if (enumOptions) {
+      return (
+        <EnumControl
+          value={raw}
+          options={enumOptions}
+          multiple={param.type === 'seatList'}
+          title={`${param.label}：点击展开所有合法值${
+            pickKind !== 'none' ? '；也可直接点棋盘/列表拾取' : ''
+          }`}
+          paramKey={param.key}
+          paramType={param.type}
+          pickKind={pickKind !== 'none' ? pickKind : undefined}
+          onSelect={(v) => {
+            set(v);
+            if (param.type !== 'seatList') cancelPick();
+          }}
+          onArmPick={pickKind !== 'none' ? () => arm(pickKind) : undefined}
+        />
+      );
+    }
     switch (param.type) {
       case 'tile':
         return (
@@ -257,6 +248,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
               className="tws-input"
               type="text"
               value={raw}
+              disabled={isSentinel}
               placeholder={param.placeholder || param.label}
               data-param-key={param.key}
               data-param-type={param.type}
@@ -264,7 +256,10 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
               title={tileTerrain !== undefined ? `地块 ${tileIndex}：${TERRAIN_LABELS[tileTerrain] || tileTerrain}` : undefined}
               onFocus={() => arm()}
               onClick={() => arm()}
-              onChange={(e) => set(e.target.value)}
+              onChange={(e) => {
+                set(e.target.value);
+                cancelPick();
+              }}
             />
             {tileTerrain !== undefined ? (
               <span className="tws-tile-terrain">{TERRAIN_LABELS[tileTerrain] || tileTerrain}</span>
@@ -280,8 +275,10 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
             min={param.min}
             max={param.max}
             value={raw}
+            disabled={isSentinel}
             data-param-key={param.key}
             data-param-type={param.type}
+            onFocus={() => cancelPick()}
             onChange={(e) => set(e.target.value)}
           />
         );
@@ -291,6 +288,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
             className="tws-input"
             type="text"
             value={raw}
+            disabled={isSentinel}
             maxLength={param.maxLen}
             placeholder={param.placeholder || param.label}
             data-param-key={param.key}
@@ -415,11 +413,17 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
         return <Select value={raw} onChange={set} options={POSITIONS.map(([v, l]) => [v, l] as [string, string])} />;
       case 'placement': {
         const [mode, rest] = raw.split(':');
+        if (mode === 'screen' && rest) placementLast.current.screen = rest;
+        if (mode === 'tile' && rest) placementLast.current.tile = rest;
+        const lastScreen = placementLast.current.screen || 'top-right';
+        const lastTile = placementLast.current.tile || '0';
         return (
           <span className="tws-row">
             <Select
               value={mode || 'screen'}
-              onChange={(v) => set(v === 'tile' ? `tile:0` : 'screen:top-right')}
+              onChange={(v) =>
+                set(v === 'tile' ? `tile:${lastTile}` : `screen:${lastScreen}`)
+              }
               options={[
                 ['screen', '屏幕方位'],
                 ['tile', '绑定地块'],
@@ -430,7 +434,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
                 className="tws-input"
                 type="number"
                 min={0}
-                value={rest || '0'}
+                value={rest || lastTile}
                 data-param-key={param.key}
                 data-param-type={param.type}
                 data-pick-kind="board.tile"
@@ -440,7 +444,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
               />
             ) : (
               <Select
-                value={rest || 'top-right'}
+                value={rest || lastScreen}
                 onChange={(v) => set(`screen:${v}`)}
                 options={POSITIONS.map(([v, l]) => [v, l] as [string, string])}
               />
@@ -449,15 +453,17 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
         );
       }
       case 'statePath':
-        return <StatePathControl node={node} param={param} value={raw} set={set} />;
+        return <LegacyStatePathControl param={param} value={raw} set={set} />;
       case 'stateValue':
         return (
           <input
             className="tws-input"
             type="text"
             value={raw}
+            disabled={isSentinel}
             data-param-key={param.key}
             data-param-type={param.type}
+            onFocus={() => cancelPick()}
             onChange={(e) => set(e.target.value)}
           />
         );
@@ -488,7 +494,10 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
               data-pick-kind="list.text"
               onFocus={() => arm('list.text')}
               onClick={() => arm('list.text')}
-              onChange={(e) => set(e.target.value)}
+              onChange={(e) => {
+                set(e.target.value);
+                cancelPick();
+              }}
             />
             <button type="button" className="tws-pick" onClick={() => arm('list.text')}>
               拾取
@@ -508,7 +517,10 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
               data-pick-kind="list.var"
               onFocus={() => arm('list.var')}
               onClick={() => arm('list.var')}
-              onChange={(e) => set(e.target.value)}
+              onChange={(e) => {
+                set(e.target.value);
+                cancelPick();
+              }}
             />
             <button type="button" className="tws-pick" onClick={() => arm('list.var')}>
               拾取
@@ -539,6 +551,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
           <input
             className="tws-input"
             value={raw}
+            disabled={isSentinel}
             placeholder="逗号分隔"
             data-param-key={param.key}
             data-param-type={param.type}
@@ -550,6 +563,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
           <input
             className="tws-input"
             value={raw}
+            disabled={isSentinel}
             placeholder={param.placeholder || param.label}
             data-param-key={param.key}
             data-param-type={param.type}
@@ -568,45 +582,32 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
       className="tws-param"
       data-param-key={param.key}
       data-param-type={param.type}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('application/x-trigger-free-value')) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        const raw = e.dataTransfer.getData('application/x-trigger-free-value');
-        if (!raw) return;
-        e.preventDefault();
-        if (!takeFreeValue(Number(raw), node.uid, param.key)) {
-          useTriggerWorkspace.getState().setHint('该值组件不能放入此参数', true);
-        }
-      }}
+      data-label={param.label}
+      title={param.label}
     >
-      <span className="tws-label">{param.label}</span>
-      {currentRef ? (
-        <button
-          type="button"
-          className="tws-value-chip"
-          data-value-mode={String(currentRef.mode)}
-          data-value-kind={displayKind || ''}
-          title="点击编辑值组件"
-          onClick={() => openValueDialog(node.uid, param.key)}
-        >
-          {valueComponentLabel(currentRef, displayKind)}
-        </button>
-      ) : (
-        <>
-          <span className={isSentinel ? 'tws-disabled' : ''}>{input}</span>
-          {needsSentinelSelect ? (
-            <SentinelSelect
-              options={sentinels}
-              value={raw}
-              onChange={(v) => {
-                if (v) set(v);
-                else set('');
-              }}
-            />
-          ) : null}
-        </>
-      )}
+      <ValueSlot
+        value={currentRef}
+        kind={refKind || param.type}
+        allowed={null}
+        allowAny={false}
+        allowList={allowList}
+        literal={
+          <>
+            <span className={isSentinel ? 'tws-disabled' : ''}>{input}</span>
+            {needsSentinelSelect ? (
+              <SentinelSelect
+                options={sentinels}
+                value={raw}
+                onChange={(v) => {
+                  set(v);
+                  if (v) cancelPick();
+                }}
+              />
+            ) : null}
+          </>
+        }
+        onChange={(comp) => setNodeRef(node.uid, param.key, comp)}
+      />
     </span>
   );
 }

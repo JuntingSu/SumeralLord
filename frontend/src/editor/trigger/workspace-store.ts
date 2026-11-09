@@ -7,7 +7,6 @@ import { createTriggerFolders } from '../legacy/trigger-folders';
 import { createTriggerModel, type TriggerDraftNode } from '../legacy/trigger-model';
 import { createTriggerParamHelpers } from '../legacy/trigger-params';
 import StatePaths from '../legacy/statepaths';
-import * as ValueModel from '../legacy/trigger-value-model';
 import { useEditorStore } from '../store/editorStore';
 import { defaultPathArg, mapStateCtx, patchDefaultValue, patchParamsOf, specialComponentPath, specialPathComponent } from './helpers';
 import { boardPickValue, ruleOf, type PickKind } from './pick-rules';
@@ -36,11 +35,9 @@ export interface PickState {
 }
 
 export type DialogState =
-  | { type: 'value'; uid: number; key: string; special?: boolean; specialKind?: string }
   | { type: 'text'; uid: number; key: string }
   | { type: 'order'; uid: number; key: string }
   | { type: 'pickText'; title: string; items: Array<{ id: string; label: string }>; onPick: (id: string) => void }
-  | { type: 'freeValue'; index: number };
 
 let uidSeq = 1;
 let cidSeq = 1;
@@ -167,20 +164,15 @@ export interface WorkspaceState {
   moveTriggerToTrigger: (triggerId: string, targetFolderId: string, targetId: string, before: boolean) => void;
   addNode: (kind: 'condition' | 'effect', op: string, target: 'cond' | 'eff' | 'free' | 'group', groupUid?: number) => void;
   removeNode: (uid: number) => void;
+  copyNode: (uid: number) => void;
   moveNode: (uid: number, target: 'cond' | 'eff' | 'free' | 'group', index: number, groupUid?: number) => void;
   updateNode: (uid: number, fn: (node: TriggerDraftNode) => void) => void;
   updateParam: (uid: number, key: string, value: string) => void;
   setNodeRef: (uid: number, key: string, comp: Record<string, unknown> | undefined) => void;
   setChoiceOptions: (uid: number, options: string[]) => void;
-  openValueDialog: (uid: number, key: string) => void;
-  openSpecialValueDialog: (uid: number, key: string, kind: string) => void;
-  setSpecialValue: (uid: number, key: string, comp: Record<string, unknown> | undefined) => void;
-  takeFreeValueSpecial: (index: number, uid: number, key: string, kind: string) => boolean;
-  openFreeValueDialog: (index: number) => void;
-  addFreeValue: (mode: string) => void;
+  addFreeValue: (comp: Record<string, unknown>) => void;
   updateFreeValue: (index: number, comp: Record<string, unknown>) => void;
   removeFreeValue: (index: number) => void;
-  takeFreeValue: (index: number, uid: number, key: string) => boolean;
   openTextDialog: (uid: number, key: string) => void;
   openOrderDialog: (uid: number, key: string) => void;
   closeDialog: () => void;
@@ -295,6 +287,162 @@ function triggerVars(triggerId: string): Array<{ id: string; label: string }> {
     }
   }
   return out;
+}
+
+function firedCountsPath(id: string): string {
+  return `gamestate.triggerRuntime.firedCounts.${id}`;
+}
+
+function replaceTriggerTextRefs(text: unknown, oldId: string, newId: string): string {
+  return String(text ?? '')
+    .split(`{${firedCountsPath(oldId)}}`)
+    .join(`{${firedCountsPath(newId)}}`);
+}
+
+function renameConditionRefs(
+  cond: Record<string, any> | null | undefined,
+  oldId: string,
+  newId: string,
+): void {
+  if (!cond || typeof cond !== 'object') return;
+  if ((cond.op === 'and' || cond.op === 'or') && Array.isArray(cond.items)) {
+    cond.items.forEach((item: Record<string, any>) => renameConditionRefs(item, oldId, newId));
+    return;
+  }
+  if (cond.op === 'not') {
+    renameConditionRefs(cond.item, oldId, newId);
+    return;
+  }
+  if (cond.op === 'trigger_fired' && cond.trigger_id === oldId) {
+    cond.trigger_id = newId;
+  } else if (cond.op === 'state_assert' && cond.path === firedCountsPath(oldId)) {
+    cond.path = firedCountsPath(newId);
+  }
+}
+
+function renameEffectRefs(
+  effect: Record<string, any> | null | undefined,
+  oldId: string,
+  newId: string,
+): void {
+  if (effect && effect.op === 'show_text' && typeof effect.text === 'string') {
+    effect.text = replaceTriggerTextRefs(effect.text, oldId, newId);
+  }
+}
+
+function renameDraftNodeRefs(node: TriggerDraftNode | null | undefined, oldId: string, newId: string): void {
+  if (!node) return;
+  for (const child of node.children || []) renameDraftNodeRefs(child, oldId, newId);
+  const p = node.params;
+  if (!p) return;
+  if (node.op === 'trigger_fired' && p.trigger_id === oldId) {
+    p.trigger_id = newId;
+  } else if (node.op === 'state_assert' && p.path === firedCountsPath(oldId)) {
+    p.path = firedCountsPath(newId);
+  } else if (node.op === 'show_text' && typeof p.text === 'string') {
+    p.text = replaceTriggerTextRefs(p.text, oldId, newId);
+  }
+}
+
+function bumpIdSuffix(value: unknown): string {
+  const v = String(value ?? '');
+  return v ? `${v}1` : v;
+}
+
+function bumpPathId(path: string): string {
+  const parsed = StatePaths.parse(path || '');
+  if (!parsed) return path;
+  const args: Record<string, string> = { ...parsed.args };
+  let changed = false;
+  for (const p of parsed.def.params) {
+    if (p === 'trigger' || p === 'text' || p === 'var') {
+      args[p] = bumpIdSuffix(args[p]);
+      changed = true;
+    }
+  }
+  return changed ? StatePaths.fill(parsed.def.template, args) : path;
+}
+
+function bumpNodeIds(node: TriggerDraftNode, recurse = true): void {
+  const p = node.params;
+  if (p) {
+    for (const key of ['trigger_id', 'text_id', 'var_id']) {
+      const v = p[key];
+      if (typeof v === 'string' && v && !(key === 'trigger_id' && v === 'any')) {
+        p[key] = bumpIdSuffix(v);
+      }
+    }
+    for (const key of ['path', 'value_ref', 'init_ref', 'param_ref']) {
+      const v = p[key];
+      if (typeof v === 'string' && v) p[key] = bumpPathId(v);
+    }
+  }
+  for (const [key, raw] of Object.entries(node.filterArgs || {})) {
+    const arg = raw as Record<string, any>;
+    if (arg?.mode === 'literal' && ['trigger', 'text', 'var'].includes(key)) {
+      arg.value = bumpIdSuffix(arg.value);
+    } else if (arg?.mode === 'state' && arg.path) {
+      arg.path = bumpPathId(String(arg.path));
+    }
+  }
+  for (const raw of Object.values(node.refs || {})) {
+    const ref = raw as Record<string, any>;
+    if (ref?.mode !== 'condition' && ref?.path) ref.path = bumpPathId(String(ref.path));
+  }
+  for (const child of node.children || []) if (recurse) bumpNodeIds(child);
+}
+
+function cloneValue<T>(value: T): T {
+  if (value === undefined) return value;
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function cloneNodeDeep(node: TriggerDraftNode, cidRemap: Map<string, string>): TriggerDraftNode {
+  const copy: TriggerDraftNode = {
+    uid: nextUid(),
+    cid: nextCid(),
+    kind: node.kind,
+    op: node.op,
+    params: { ...(node.params || {}) },
+    children: [],
+  };
+  if (node.cid) cidRemap.set(node.cid, copy.cid);
+  if (node.refs) {
+    copy.refs = Object.fromEntries(
+      Object.entries(node.refs).map(([k, v]) => [k, cloneValue(v)]),
+    );
+  }
+  if (node.filterArgs) {
+    copy.filterArgs = Object.fromEntries(
+      Object.entries(node.filterArgs).map(([k, v]) => [k, cloneValue(v)]),
+    );
+  }
+  if (node.specialValues) {
+    copy.specialValues = Object.fromEntries(
+      Object.entries(node.specialValues).map(([k, v]) => [k, cloneValue(v)]),
+    );
+  }
+  if (Array.isArray(node.choiceOptions)) copy.choiceOptions = node.choiceOptions.map(String);
+  if (node.patchKey) copy.patchKey = node.patchKey;
+  if (node.textIdOrigin) copy.textIdOrigin = node.textIdOrigin;
+  copy.children = (node.children || []).map((child) => cloneNodeDeep(child, cidRemap));
+  bumpNodeIds(copy, false);
+  if (copy.op === 'show_text' || copy.op === 'show_choice_text') {
+    copy.textIdOrigin = String(copy.params.text_id ?? '');
+  }
+  return copy;
+}
+
+function remapNodeCidRefs(node: TriggerDraftNode, cidRemap: Map<string, string>): void {
+  for (const raw of Object.values(node.refs || {})) {
+    const ref = raw as Record<string, any>;
+    if (ref?.mode === 'condition' && cidRemap.has(ref.cid)) ref.cid = cidRemap.get(ref.cid);
+  }
+  for (const raw of Object.values(node.filterArgs || {})) {
+    const arg = raw as Record<string, any>;
+    if (arg?.mode === 'condition' && cidRemap.has(arg.cid)) arg.cid = cidRemap.get(arg.cid);
+  }
+  (node.children || []).forEach((child) => remapNodeCidRefs(child, cidRemap));
 }
 
 export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
@@ -501,29 +649,40 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       get().setHint('触发器 id 不能为空、不能超过 64 字符、不能为 any', true);
       return false;
     }
+    if (id === oldId) return true;
     if ((map.triggers || []).some((t) => t.id === id)) {
       get().setHint(`触发器「${id}」已存在`, true);
+      return false;
+    }
+    const current = get();
+    if (current.editing?.isNew && current.editing.id === id) {
+      get().setHint(`「${id}」正被当前新建触发器使用`, true);
       return false;
     }
     useEditorStore.getState().commit((m) => {
       const t = (m.triggers || []).find((x) => x.id === oldId);
       if (t) t.id = id;
-      const walk = (node: Record<string, unknown>): void => {
-        if (!node) return;
-        if ((node.op === 'and' || node.op === 'or') && Array.isArray(node.items)) {
-          (node.items as Record<string, unknown>[]).forEach(walk);
-          return;
+      for (const trigger of m.triggers || []) {
+        renameConditionRefs(trigger.when as unknown as Record<string, any>, oldId, id);
+        for (const effect of trigger.effects || []) {
+          renameEffectRefs(effect as unknown as Record<string, any>, oldId, id);
         }
-        if (node.op === 'not') walk(node.item as Record<string, unknown>);
-        if (node.op === 'trigger_fired' && node.trigger_id === oldId) node.trigger_id = id;
-      };
-      for (const trigger of m.triggers || []) walk(trigger.when as unknown as Record<string, unknown>);
+      }
     });
     folders.renameTriggerInFolders(oldId, id);
     folders.syncEditorMetaToMap();
     const s = get();
+    [...s.cond, ...s.eff, ...s.free].forEach((node) => renameDraftNodeRefs(node, oldId, id));
     set({
-      ...(s.editing?.id === oldId ? { editing: { ...s.editing, id } } : {}),
+      ...(s.editing?.id === oldId
+        ? {
+            editing: {
+              ...s.editing,
+              id,
+              src: s.editing.src ? { ...s.editing.src, id } : s.editing.src,
+            },
+          }
+        : {}),
       hint: `已改名为「${id}」`,
       hintError: false,
       version: s.version + 1,
@@ -634,6 +793,16 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     const s = get();
     set({ version: s.version + 1 });
   },
+  copyNode: (uid) => {
+    const found = model.findEntry(uid) as { node: TriggerDraftNode; list: TriggerDraftNode[]; index: number } | null;
+    if (!found) return;
+    const cidRemap = new Map<string, string>();
+    const copy = cloneNodeDeep(found.node, cidRemap);
+    remapNodeCidRefs(copy, cidRemap);
+    found.list.splice(found.index + 1, 0, copy);
+    const s = get();
+    set({ version: s.version + 1, hint: '已复制组件', hintError: false });
+  },
   moveNode: (uid, target, index, groupUid) => {
     const found = model.findEntry(uid) as { node: TriggerDraftNode; list: TriggerDraftNode[]; index: number } | null;
     if (!found) return;
@@ -647,13 +816,18 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       set({ hint: check.reason || '不能放入该区域', hintError: true });
       return;
     }
+    const targetList =
+      target === 'group' && group
+        ? group.children
+        : target === 'cond'
+          ? s.cond
+          : target === 'eff'
+            ? s.eff
+            : s.free;
+    const sameList = found.list === targetList;
+    const insertIndex = sameList && found.index < index ? index - 1 : index;
     found.list.splice(found.index, 1);
-    if (target === 'group' && group) {
-      group.children.splice(Math.max(0, Math.min(index, group.children.length)), 0, found.node);
-    } else {
-      const list = target === 'cond' ? s.cond : target === 'eff' ? s.eff : s.free;
-      list.splice(Math.max(0, Math.min(index, list.length)), 0, found.node);
-    }
+    targetList.splice(Math.max(0, Math.min(insertIndex, targetList.length)), 0, found.node);
     set({ version: s.version + 1, hint: '', hintError: false });
   },
   updateNode: (uid, fn) => {
@@ -695,52 +869,10 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     set({ editing: { ...s.editing, ...partial }, version: s.version + 1 });
   },
 
-  openValueDialog: (uid, key) => set({ dialog: { type: 'value', uid, key } }),
-  openSpecialValueDialog: (uid, key, kind) => set({ dialog: { type: 'value', uid, key, special: true, specialKind: kind } }),
-  setSpecialValue: (uid, key, comp) => {
-    const node = findNodeByUid(uid);
-    if (!node) return;
-    node.specialValues = node.specialValues || {};
-    if (comp) {
-      node.specialValues[key] = comp;
-      node.params.value_mode = 'gamestate';
-    } else {
-      delete node.specialValues[key];
-      node.params.value_mode = 'literal';
-      delete node.params[`${key}_ref`];
-    }
+  addFreeValue: (comp) => {
     const s = get();
-    set({ version: s.version + 1 });
-  },
-  takeFreeValueSpecial: (index, uid, key, kind) => {
-    const s = get();
-    const comp = s.freeValues[index];
-    if (!comp) return false;
-    const node = findNodeByUid(uid);
-    if (!node) return false;
-    const map = currentMap();
-    const ctx = mapStateCtx(map as never, model.collectTextIds, model.collectVarIds);
-    const data = {
-      statePathDefs: () => StatePaths.DEFS,
-      stateKindOk: (stateKind: string, targetKind: string) => paramsHelper.refStateKindOk(stateKind, targetKind),
-      filterType: (k: string) => paramsHelper.refFilterType(k),
-      isListKind: (k: string) => paramsHelper.isListRefKind(k),
-      vars: () => [...model.collectVarIds()],
-      defaultArg: (k: string) => defaultPathArg(k, ctx as never),
-    };
-    if (!ValueModel.canUse(comp, kind, { depth: 0, allowAny: false, allowList: false, allowed: null }, data)) return false;
-    node.specialValues = node.specialValues || {};
-    node.specialValues[key] = JSON.parse(JSON.stringify(comp));
-    node.params.value_mode = 'gamestate';
-    s.freeValues.splice(index, 1);
+    s.freeValues.push(comp);
     set({ freeValues: [...s.freeValues], version: s.version + 1 });
-    return true;
-  },
-  openFreeValueDialog: (index) => set({ dialog: { type: 'freeValue', index } }),
-  addFreeValue: (mode) => {
-    const s = get();
-    s.freeValues.push({ mode });
-    set({ freeValues: [...s.freeValues], version: s.version + 1, dialog: { type: 'freeValue', index: s.freeValues.length - 1 } });
   },
   updateFreeValue: (index, comp) => {
     const s = get();
@@ -752,45 +884,6 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     const s = get();
     s.freeValues.splice(index, 1);
     set({ freeValues: [...s.freeValues], version: s.version + 1 });
-  },
-  takeFreeValue: (index, uid, key) => {
-    const s = get();
-    const comp = s.freeValues[index];
-    if (!comp) return false;
-    const node = findNodeByUid(uid);
-    if (!node) return false;
-    const def = defOfOp(node.op);
-    const param = def?.params?.find((p) => p.key === key);
-    const kind = param ? paramsHelper.refKindOf(node, param) : null;
-    if (!param || !kind) return false;
-    const map = currentMap();
-    const ctx = mapStateCtx(map as never, model.collectTextIds, model.collectVarIds);
-    const data = {
-      statePathDefs: () => StatePaths.DEFS,
-      stateKindOk: (stateKind: string, targetKind: string) => {
-        const target = paramsHelper.isListRefKind(targetKind)
-          ? paramsHelper.refFilterType(targetKind)
-          : targetKind;
-        return target ? paramsHelper.refStateKindOk(stateKind, target) : false;
-      },
-      filterType: (k: string) => paramsHelper.refFilterType(k),
-      isListKind: (k: string) => paramsHelper.isListRefKind(k),
-      conditionCandidates: (type: string) => build.conditionCandidates(type),
-      conditionTypeOf: (cid: string) => {
-        const n = build.collectEditorConditions().find((x: any) => x.cid === cid);
-        return n ? build.editorConditionFilterType(n) : null;
-      },
-      vars: () => [...model.collectVarIds()],
-      defaultArg: (k: string) => defaultPathArg(k, ctx as never),
-    };
-    if (!ValueModel.canUse(comp, kind, { depth: 0, allowAny: param.any, allowList: true, allowed: null }, data)) {
-      return false;
-    }
-    node.refs = node.refs || {};
-    node.refs[key] = JSON.parse(JSON.stringify(comp));
-    s.freeValues.splice(index, 1);
-    set({ freeValues: [...s.freeValues], version: s.version + 1 });
-    return true;
   },
   openTextDialog: (uid, key) => set({ dialog: { type: 'text', uid, key } }),
   openOrderDialog: (uid, key) => set({ dialog: { type: 'order', uid, key } }),

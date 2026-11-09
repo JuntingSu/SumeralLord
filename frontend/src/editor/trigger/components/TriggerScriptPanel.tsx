@@ -1,13 +1,12 @@
 // 新触发器脚本编辑区：E 容器 + 目录驱动的组件卡片。
-import { useState } from 'react';
+import { Fragment, useEffect, useState, type DragEvent } from 'react';
 import { CATALOG, FREE_VALUE_OPTIONS, defOf, type CatalogParam, type CatalogNode } from '../../legacy/catalog';
-import StatePaths from '../../legacy/statepaths';
-import { valueComponentLabel } from '../value-label';
-import { resolvePickKind } from '../pick-rules';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import { useTriggerWorkspace, triggerRuntime } from '../workspace-store';
 import { TriggerParamControl } from './TriggerParamControl';
-import { StateValueControl } from './StateValueControl';
+import { AssertValueControl } from './AssertValueControl';
+import { AssertCmp, AssertPathPicker } from './StatePathPicker';
+import { openFreeValueConfig, createFreeValue, valueSummary } from './valueEditorBridge';
 
 function Select({
   value,
@@ -31,13 +30,28 @@ function Select({
   );
 }
 
+function dropIndexAt(event: DragEvent<HTMLElement>, container: HTMLElement): number {
+  const items = [...container.querySelectorAll<HTMLElement>(':scope > .tws-comp')];
+  for (let i = 0; i < items.length; i += 1) {
+    const rect = items[i].getBoundingClientRect();
+    if (event.clientY < rect.top + rect.height / 2) return i;
+  }
+  return items.length;
+}
+
 function GroupCard({ node }: { node: TriggerDraftNode }) {
   const def = defOf('condition', node.op);
   const moveNode = useTriggerWorkspace((s) => s.moveNode);
   const removeNode = useTriggerWorkspace((s) => s.removeNode);
-  const setCtxMenu = useTriggerWorkspace((s) => s.setCtxMenu);
+  const copyNode = useTriggerWorkspace((s) => s.copyNode);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
   return (
-    <div className="tws-comp tws-group" data-op={node.op} data-node-uid={node.uid}>
+    <div
+      className="tws-comp tws-group"
+      data-op={node.op}
+      data-node-uid={node.uid}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <div className="tws-comp-head">
         <span
           className="tws-grip"
@@ -52,6 +66,9 @@ function GroupCard({ node }: { node: TriggerDraftNode }) {
         </span>
         <span className="tws-op">{def?.label || node.op}</span>
         <span className="tws-cid">{node.cid}</span>
+        <button type="button" className="tws-mini" title="复制组件" onClick={() => copyNode(node.uid)}>
+          ⧉
+        </button>
         <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
           ×
         </button>
@@ -60,22 +77,32 @@ function GroupCard({ node }: { node: TriggerDraftNode }) {
         className="tws-children"
         data-drop="group"
         data-group-uid={node.uid}
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOverIndex(dropIndexAt(e, e.currentTarget));
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverIndex(null);
+        }}
         onDrop={(e) => {
           e.preventDefault();
           e.stopPropagation();
           const uid = Number(e.dataTransfer.getData('text/plain'));
-          if (Number.isInteger(uid) && uid > 0) moveNode(uid, 'group', node.children.length, node.uid);
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setCtxMenu({ x: e.clientX, y: e.clientY, nodeUid: node.uid });
+          const index = overIndex ?? node.children.length;
+          setOverIndex(null);
+          if (Number.isInteger(uid) && uid > 0) moveNode(uid, 'group', index, node.uid);
         }}
       >
-        {node.children.map((child) => (
-          <ComponentCard key={child.uid} node={child} />
+        {node.children.map((child, index) => (
+          <Fragment key={child.uid}>
+            {overIndex === index ? <div className="tws-insert-line" /> : null}
+            <ComponentCard node={child} />
+          </Fragment>
         ))}
-        {node.children.length === 0 ? <span className="tws-empty">拖动条件到这里</span> : null}
+        {overIndex === node.children.length ? <div className="tws-insert-line" /> : null}
+        {node.children.length === 0 && overIndex === null ? (
+          <span className="tws-empty">拖动条件到这里</span>
+        ) : null}
       </div>
     </div>
   );
@@ -100,78 +127,7 @@ function PatchControl({ node, def }: { node: TriggerDraftNode; def: CatalogNode 
 }
 
 function AssertExpectedValue({ node }: { node: TriggerDraftNode }) {
-  const updateNode = useTriggerWorkspace((s) => s.updateNode);
-  const openSpecialValueDialog = useTriggerWorkspace((s) => s.openSpecialValueDialog);
-  const takeFreeValueSpecial = useTriggerWorkspace((s) => s.takeFreeValueSpecial);
-  const setHint = useTriggerWorkspace((s) => s.setHint);
-  const special = node.specialValues?.value as Record<string, unknown> | undefined;
-  const tpl = StatePaths.DEFS.find((d) => d.template === node.params.path);
-  const parsed = StatePaths.parse(node.params.path);
-  const kind = tpl?.kind || parsed?.def.kind || 'int';
-  const expectedPickKind = resolvePickKind({
-    role: 'expected',
-    stateKind: kind,
-    path: String(node.params.path || ''),
-  });
-  const setLiteral = (value: string): void =>
-    updateNode(node.uid, (n) => {
-      n.params.value = value;
-      n.params.value_mode = 'literal';
-      delete n.specialValues?.value;
-    });
-  return (
-    <span
-      className="tws-row"
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('application/x-trigger-free-value')) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        const raw = e.dataTransfer.getData('application/x-trigger-free-value');
-        if (!raw) return;
-        e.preventDefault();
-        if (!takeFreeValueSpecial(Number(raw), node.uid, 'value', kind)) {
-          setHint('该值组件不能作为此断言的预期值', true);
-        }
-      }}
-    >
-      {special ? (
-        <button
-          type="button"
-          className="tws-value-chip"
-          data-value-mode={String(special.mode)}
-          data-value-kind={kind}
-          title="点击编辑预期值组件"
-          onClick={() => openSpecialValueDialog(node.uid, 'value', kind)}
-        >
-          {valueComponentLabel(special, kind)}
-        </button>
-      ) : (
-        <>
-          <span data-param-key="value" data-param-type="stateValue">
-            <StateValueControl
-              kind={kind}
-              value={node.params.value}
-              nullable={!!(tpl?.nullable || parsed?.def.nullable)}
-              onChange={(v) => setLiteral(String(v))}
-            />
-          </span>
-          {expectedPickKind !== 'none' ? (
-            <button
-              type="button"
-              className="tws-pick"
-              data-pick-kind={expectedPickKind}
-              title="从地图/势力列表拾取预期值"
-              onClick={() =>
-                useTriggerWorkspace.getState().armPick(expectedPickKind, '预期值', (v) => setLiteral(String(v)))
-              }
-            >
-              拾取
-            </button>
-          ) : null}
-        </>
-      )}
-    </span>
-  );
+  return <AssertValueControl node={node} />;
 }
 
 function VarValueControls({ node, op }: { node: TriggerDraftNode; op: 'declare' | 'change' }) {
@@ -206,6 +162,7 @@ function VarValueControls({ node, op }: { node: TriggerDraftNode; op: 'declare' 
 export function ComponentCard({ node }: { node: TriggerDraftNode }) {
   const def = defOf(node.kind, node.op);
   const removeNode = useTriggerWorkspace((s) => s.removeNode);
+  const copyNode = useTriggerWorkspace((s) => s.copyNode);
   if (!def) return null;
   if (def.group) return <GroupCard node={node} />;
 
@@ -239,7 +196,12 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
   const textIdIndex = reuseText ? parts.indexOf('text_id') : -1;
 
   return (
-    <div className="tws-comp" data-op={node.op} data-node-uid={node.uid}>
+    <div
+      className="tws-comp"
+      data-op={node.op}
+      data-node-uid={node.uid}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <div className="tws-comp-line">
         <span
           className="tws-grip"
@@ -259,14 +221,12 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
             return part === 'patch_key' ? <PatchControl key={i} node={node} def={def} /> : null;
           }
           if (node.op === 'state_assert') {
-            if (part === 'cmp') {
-              return (
-                <span key={i} className="tws-param">
-                  <TriggerParamControl node={node} param={paramOf('cmp') as CatalogParam} />
-                </span>
-              );
+            if (part === 'path') return <AssertPathPicker key={i} node={node} />;
+            if (part === 'cmp') return <AssertCmp key={i} node={node} />;
+            if (part === 'value_mode') {
+              if (String(node.params.cmp) === 'changed') return null;
+              return <AssertExpectedValue key={i} node={node} />;
             }
-            if (part === 'value_mode') return <AssertExpectedValue key={i} node={node} />;
             if (part === 'value' || part === 'value_ref') return null;
           }
           if (node.op === 'declare' || node.op === 'change') {
@@ -280,6 +240,9 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
         })}
         {reuseText ? <span className="tws-summary">（引用已有文本）</span> : null}
         <span className="tws-cid">{node.cid}</span>
+        <button type="button" className="tws-mini" title="复制组件" onClick={() => copyNode(node.uid)}>
+          ⧉
+        </button>
         <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
           ×
         </button>
@@ -298,22 +261,35 @@ function DropRow({
   label: string;
 }) {
   const moveNode = useTriggerWorkspace((s) => s.moveNode);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
   return (
     <div
       className="tws-drop"
       data-drop={target}
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOverIndex(dropIndexAt(e, e.currentTarget));
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverIndex(null);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         e.stopPropagation();
         const uid = Number(e.dataTransfer.getData('text/plain'));
-        if (Number.isInteger(uid) && uid > 0) moveNode(uid, target, children.length);
+        const index = overIndex ?? children.length;
+        setOverIndex(null);
+        if (Number.isInteger(uid) && uid > 0) moveNode(uid, target, index);
       }}
     >
-      {children.map((node) => (
-        <ComponentCard key={node.uid} node={node} />
+      {children.map((node, index) => (
+        <Fragment key={node.uid}>
+          {overIndex === index ? <div className="tws-insert-line" /> : null}
+          <ComponentCard node={node} />
+        </Fragment>
       ))}
-      {children.length === 0 ? <span className="tws-empty">{label}</span> : null}
+      {overIndex === children.length ? <div className="tws-insert-line" /> : null}
+      {children.length === 0 && overIndex === null ? <span className="tws-empty">{label}</span> : null}
     </div>
   );
 }
@@ -335,8 +311,13 @@ export function TriggerScriptPanel() {
   const [op, setOp] = useState(CATALOG.condition[0].op);
   const freeValues = useTriggerWorkspace((s) => s.freeValues);
   const addFreeValue = useTriggerWorkspace((s) => s.addFreeValue);
-  const openFreeValueDialog = useTriggerWorkspace((s) => s.openFreeValueDialog);
   const removeFreeValue = useTriggerWorkspace((s) => s.removeFreeValue);
+
+  useEffect(() => {
+    if (!editing) return;
+    setKind('condition');
+    setOp(CATALOG.condition[0].op);
+  }, [editing?.id]);
 
   if (!editing) {
     return <p className="tws-hint" id="trg-empty">在右侧触发器页新建或点击「编辑」，回到这里搭建条件与效果。</p>;
@@ -376,107 +357,121 @@ export function TriggerScriptPanel() {
           type="button"
           id="btn-trg-add"
           className="tws-primary"
-          onClick={() => (kind === 'value' ? addFreeValue(op) : addNode(kind, op, kind === 'condition' ? 'cond' : 'eff'))}
+          onClick={() => {
+            if (kind === 'value') {
+              const comp = createFreeValue(op);
+              if (!comp) return;
+              const index = useTriggerWorkspace.getState().freeValues.length;
+              addFreeValue(comp);
+              openFreeValueConfig(index);
+              return;
+            }
+            addNode(kind, op, kind === 'condition' ? 'cond' : 'eff');
+          }}
         >
           ＋ 添加
         </button>
       </div>
 
-      <div className="tws-arms">
-        <div className="tws-arm">
-          <div className="tws-arm-label">当</div>
-          <DropRow target="cond" children={cond} label="拖入条件组件" />
-        </div>
-        <div className="tws-arm">
-          <div className="tws-arm-head">
-            <span className="tws-arm-label">则</span>
-            <select
-              className="tws-input"
-              value={editing.onceMode}
-              onChange={(e) => setEditingMeta({ onceMode: e.target.value as 'once' | 'repeat' })}
-            >
-              <option value="once">一次性</option>
-              <option value="repeat">可重复使用</option>
-            </select>
-            <select
-              className="tws-input"
-              value={editing.delay?.unit ?? ''}
-              onChange={(e) =>
-                setEditingMeta({
-                  delay: e.target.value
-                    ? { amount: editing.delay?.amount || 1, unit: e.target.value as 'intent' | 'turn' | 'round' }
-                    : null,
-                })
-              }
-            >
-              <option value="">无延迟</option>
-              <option value="intent">意图</option>
-              <option value="turn">回合</option>
-              <option value="round">轮次</option>
-            </select>
-            <input
-              className="tws-input tws-num"
-              type="number"
-              min={1}
-              value={editing.delay?.amount ?? 1}
-              disabled={!editing.delay}
-              onChange={(e) =>
-                setEditingMeta({
-                  delay: editing.delay ? { ...editing.delay, amount: Number(e.target.value) || 1 } : null,
-                })
-              }
-            />
+      <div className="tws-scroll">
+        <div className="tws-arms">
+          <div className="tws-arm">
+            <div className="tws-arm-label">当</div>
+            <DropRow target="cond" children={cond} label="拖入条件组件" />
           </div>
-          <DropRow target="eff" children={eff} label="拖入效果组件" />
+          <div className="tws-arm">
+            <div className="tws-arm-head">
+              <span className="tws-arm-label">则</span>
+              <select
+                className="tws-input"
+                value={editing.onceMode}
+                onChange={(e) => setEditingMeta({ onceMode: e.target.value as 'once' | 'repeat' })}
+              >
+                <option value="once">一次性</option>
+                <option value="repeat">可重复使用</option>
+              </select>
+              <span className="tws-delay-label">延迟</span>
+              <select
+                className="tws-input"
+                value={editing.delay?.unit ?? ''}
+                onChange={(e) =>
+                  setEditingMeta({
+                    delay: e.target.value
+                      ? { amount: editing.delay?.amount || 1, unit: e.target.value as 'intent' | 'turn' | 'round' }
+                      : null,
+                  })
+                }
+              >
+                <option value="">无延迟</option>
+                <option value="intent">意图</option>
+                <option value="turn">回合</option>
+                <option value="round">轮次</option>
+              </select>
+              <input
+                className="tws-input tws-num"
+                type="number"
+                min={1}
+                value={editing.delay?.amount ?? 1}
+                disabled={!editing.delay}
+                onChange={(e) =>
+                  setEditingMeta({
+                    delay: editing.delay ? { ...editing.delay, amount: Number(e.target.value) || 1 } : null,
+                  })
+                }
+              />
+            </div>
+            <DropRow target="eff" children={eff} label="拖入效果组件" />
+          </div>
         </div>
+
+        {free.length ? (
+          <div className="tws-free">
+            <div className="tws-arm-label">游离组件</div>
+            <DropRow target="free" children={free} label="拖入组件" />
+          </div>
+        ) : null}
+
+        {freeValues.length ? (
+          <div className="tws-free">
+            <div className="tws-arm-label">游离值组件</div>
+            <div className="tws-free-values">
+              {freeValues.map((v, index) => {
+                const label = valueSummary(v as Record<string, unknown>);
+                return (
+                  <span
+                    key={index}
+                    className="tws-free-chip"
+                    draggable
+                    data-free-index={index}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('application/x-trigger-free-value', String(index));
+                      e.dataTransfer.setData('text/plain', `ve:${index}`);
+                    }}
+                    onClick={() => openFreeValueConfig(index)}
+                    title="拖到参数槽使用；点击配置"
+                  >
+                    {label}
+                    <button
+                      type="button"
+                      className="tws-mini"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFreeValue(index);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
       </div>
 
-      {free.length ? (
-        <div className="tws-free">
-          <div className="tws-arm-label">游离组件</div>
-          <DropRow target="free" children={free} label="拖入组件" />
-        </div>
-      ) : null}
-
-      {freeValues.length ? (
-        <div className="tws-free">
-          <div className="tws-arm-label">游离值组件</div>
-          <div className="tws-free-values">
-            {freeValues.map((v, index) => {
-              const label = FREE_VALUE_OPTIONS.find((o) => o.mode === v.mode)?.label || String(v.mode);
-              return (
-                <span
-                  key={index}
-                  className="tws-free-chip"
-                  draggable
-                  data-free-index={index}
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('application/x-trigger-free-value', String(index));
-                  }}
-                  onClick={() => openFreeValueDialog(index)}
-                  title="拖到参数槽使用；点击配置"
-                >
-                  {label}
-                  <button
-                    type="button"
-                    className="tws-mini"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeFreeValue(index);
-                    }}
-                  >
-                    ×
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
       <p className={`tws-hint${hintError ? ' tws-error' : ''}`} id="trg-hint">
-        {hint || `拖动 ⠿ 调整位置或嵌套；右键/删除按钮移除组件。`}
+        {hint || `拖动 ⠿ 调整位置或嵌套；点击 ⧉ 复制、× 删除组件。`}
       </p>
       <div className="tws-footer">
         <button type="button" id="btn-trg-cancel" onClick={cancelEdit}>

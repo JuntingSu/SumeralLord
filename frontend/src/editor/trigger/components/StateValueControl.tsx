@@ -1,5 +1,5 @@
 // 状态值控件：按 gamestate 路径类型渲染，并把地形/归属/阶段等数字显示为名称。
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import StatePaths from '../../legacy/statepaths';
 import { AI_LABELS, AI_LEVELS, OWNER_LABELS, TERRAIN, TERRAIN_LABELS } from '../../core/constants';
 import { useEditorStore } from '../../store/editorStore';
@@ -57,7 +57,7 @@ export function StateValueControl({ kind, value, nullable, onChange }: Props) {
   const seats = [...(map?.player_list || [])].sort((a, b) => a.seat - b.seat);
   const raw = rawOf(value);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (raw) return;
     if (kind === 'bool' || kind === 'textVisible') onChange(true);
     else if (kind === 'phase') onChange('ACTION');

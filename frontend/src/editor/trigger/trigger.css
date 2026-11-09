@@ -155,7 +155,16 @@
 .new-map-editor .tws-script {
   height: 100%;
   min-height: 0;
+  overflow: hidden;
+}
+.new-map-editor .tws-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 50vh;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .new-map-editor .tws-editing {
   color: #8cc8ff;
@@ -479,4 +488,398 @@ body.tws-picking .new-map-editor .tws-overlay { display: none; }
   flex: none;
   font-size: 10px;
   color: #8fb3d9;
+}
+
+/* 批 1：内部滚动、拖放反馈、内联文件夹改名、复制按钮 */
+.new-map-editor .tws-trigger.drop-before {
+  box-shadow: inset 0 2px 0 #4da3ff;
+}
+.new-map-editor .tws-trigger.drop-after {
+  box-shadow: inset 0 -2px 0 #4da3ff;
+}
+.new-map-editor .tws-folder.drop-target {
+  border-color: #4da3ff;
+  box-shadow: 0 0 0 1px rgba(77, 163, 255, 0.35);
+}
+.new-map-editor .tws-insert-line {
+  height: 2px;
+  margin: 1px 0;
+  background: #4da3ff;
+  border-radius: 1px;
+}
+.new-map-editor .tws-folder-rename {
+  flex: 1;
+  min-width: 0;
+}
+.new-map-editor .tws-delay-label {
+  flex: none;
+  color: #9aa3b2;
+}
+
+/* 批 2：参数 hover 标签、枚举按钮/弹层、禁用态 */
+.new-map-editor .tws-param[data-label] {
+  position: relative;
+}
+.new-map-editor .tws-param[data-label]:hover::after,
+.new-map-editor .tws-param[data-label]:focus-within::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 60;
+  padding: 2px 6px;
+  color: #e6e8ee;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  background: #2a2f3a;
+  border: 1px solid #4a5568;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.new-map-editor .tws-select {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  width: calc(var(--pw, 2) * 1em + 30px);
+  max-width: calc(6em + 30px);
+  min-height: 26px;
+  padding: 2px 6px;
+  color: #e6e8ee;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: #1b1e26;
+  border: 1px dashed #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .tws-select:hover {
+  border-color: #4da3ff;
+}
+.new-map-editor .tws-select .tws-val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.new-map-editor .tws-select .tws-caret {
+  flex: none;
+  color: #9aa3b2;
+  font-size: 9px;
+}
+.new-map-editor .tws-enum-pop {
+  position: fixed;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  max-width: 280px;
+  max-height: 45vh;
+  overflow: auto;
+  padding: 6px;
+  background: #232833;
+  border: 1px solid #4a5568;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+.new-map-editor .tws-enum-title {
+  padding: 2px 4px 4px;
+  color: #9aa3b2;
+  font-size: 11px;
+}
+.new-map-editor .tws-enum-none {
+  padding: 6px;
+  color: #9aa3b2;
+  font-size: 12px;
+}
+.new-map-editor .tws-enum-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: #e6e8ee;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.new-map-editor .tws-enum-opt:hover {
+  background: #3a4150;
+}
+.new-map-editor .tws-enum-opt input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #4da3ff;
+}
+.new-map-editor .tws-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 批 4：React 内联值槽 + 老版值组件弹窗（trg- 前缀）的新主题覆盖 */
+.new-map-editor .tws-value-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.new-map-editor .tws-value-slot.drag-over {
+  outline: 2px dashed #4da3ff;
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.new-map-editor .tws-value-remove {
+  flex: none;
+  padding: 0 4px;
+  color: #9aa3b2;
+  font-size: 11px;
+  line-height: 1.6;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .tws-value-remove:hover {
+  color: #ff8a8a;
+}
+
+.new-map-editor .trg-value-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.new-map-editor .trg-value-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.new-map-editor .trg-value-chip {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 2px 7px;
+  color: #ffe08a;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: #2a2f3a;
+  border: 1px dashed #8a6d2f;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-chip:hover {
+  border-color: #ffe08a;
+}
+.new-map-editor .trg-value-remove,
+.new-map-editor .trg-value-add {
+  flex: none;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.6;
+  border-radius: 4px;
+}
+.new-map-editor .trg-value-remove {
+  color: #9aa3b2;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-remove:hover {
+  color: #ff8a8a;
+}
+.new-map-editor .trg-value-add {
+  color: #8cc8ff;
+  background: transparent;
+  border: 1px dashed #3a4050;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-literal {
+  width: calc(var(--pw, 2) * 1em + 24px);
+  min-width: 58px;
+  max-width: 150px;
+}
+.new-map-editor select.trg-value-literal {
+  width: calc(var(--pw, 2) * 1em + 30px);
+}
+.new-map-editor .trg-value-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+body.tws-picking .new-map-editor .trg-value-overlay {
+  display: none;
+}
+.new-map-editor .trg-value-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 560px);
+  max-height: 86vh;
+  overflow: auto;
+  background: #232833;
+  border: 1px solid #4a5568;
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+.new-map-editor .trg-value-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  color: #e6e8ee;
+  font-size: 13px;
+  border-bottom: 1px solid #3a4050;
+}
+.new-map-editor .trg-value-close {
+  padding: 1px 6px;
+  color: #9aa3b2;
+  font-size: 12px;
+  background: transparent;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+.new-map-editor .trg-value-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #9aa3b2;
+  font-size: 12px;
+}
+.new-map-editor .trg-value-row select,
+.new-map-editor .trg-value-row input {
+  max-width: 180px;
+  min-height: 26px;
+  padding: 2px 6px;
+  color: #e6e8ee;
+  font-size: 12px;
+  background: #1b1e26;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+}
+.new-map-editor .trg-value-arg-label {
+  flex: none;
+  width: 48px;
+  color: #8cc8ff;
+}
+.new-map-editor .trg-value-hint {
+  margin: 0;
+  color: #9aa3b2;
+  font-size: 11px;
+}
+.new-map-editor .trg-value-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.new-map-editor .trg-value-list-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  background: #22262f;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+}
+.new-map-editor .trg-value-list-del {
+  flex: none;
+  padding: 0 5px;
+  color: #9aa3b2;
+  font-size: 12px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-list-del:hover:not(:disabled) {
+  color: #ff8a8a;
+}
+.new-map-editor .trg-value-list-add {
+  align-self: flex-start;
+  padding: 2px 8px;
+  color: #8cc8ff;
+  font-size: 11px;
+  background: #2a2f3a;
+  border: 1px dashed #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .trg-value-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 10px 9px;
+  border-top: 1px solid #3a4050;
+}
+.new-map-editor .trg-value-sources-label {
+  margin-right: 2px;
+  color: #9aa3b2;
+  font-size: 11px;
+}
+.new-map-editor .trg-value-sources .trg-value-chip {
+  cursor: grab;
+}
+.new-map-editor .trg-path-arg-label {
+  margin-left: 4px;
+  color: #8cc8ff;
+  font-size: 11px;
+}
+.new-map-editor .tws-path-arg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.new-map-editor .tws-path-arg-label {
+  color: #9aa3b2;
+  font-size: 10px;
+}
+.new-map-editor .tws-arg {
+  width: 56px;
+}
+.new-map-editor .tws-statepath,
+.new-map-editor .tws-assert-path {
+  flex-wrap: wrap;
+}
+
+/* 批 5：行动顺序拖拽行 */
+.new-map-editor .tws-order-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  color: #e6e8ee;
+  background: #22262f;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: grab;
+}
+.new-map-editor .tws-order-row.dragging {
+  opacity: 0.5;
+}
+.new-map-editor .tws-order-grip {
+  color: #7f8898;
+  cursor: grab;
+}
+.new-map-editor .tws-order-name {
+  flex: 1;
 }

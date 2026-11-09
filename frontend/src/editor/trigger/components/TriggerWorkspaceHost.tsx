@@ -1,5 +1,6 @@
 // 新触发器工作区的宿主：初始化、吸附区域、全局行点击、右键菜单、对话框。
 import { useEffect } from 'react';
+import { setValueEditorRoot } from '../../legacy/valueeditor';
 import { useEditorStore } from '../../store/editorStore';
 import { pickZoneOf } from '../pick-rules';
 import { useTriggerWorkspace } from '../workspace-store';
@@ -14,10 +15,18 @@ export function TriggerWorkspaceHost() {
   const ctxMenu = useTriggerWorkspace((s) => s.ctxMenu);
   const setCtxMenu = useTriggerWorkspace((s) => s.setCtxMenu);
   const deleteTrigger = useTriggerWorkspace((s) => s.deleteTrigger);
-  const removeNode = useTriggerWorkspace((s) => s.removeNode);
   const moveTriggerToFolder = useTriggerWorkspace((s) => s.moveTriggerToFolder);
   const folders = useTriggerWorkspace((s) => s.folders);
   const version = useTriggerWorkspace((s) => s.version);
+
+  useEffect(() => {
+    const root = document.querySelector('.new-map-editor');
+    setValueEditorRoot(root);
+    return () => {
+      root?.querySelectorAll('.trg-value-overlay').forEach((el) => el.remove());
+      setValueEditorRoot(null);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.querySelector('.new-map-editor');
@@ -139,11 +148,6 @@ export function TriggerWorkspaceHost() {
       <TriggerDialogs />
       {ctxMenu ? (
         <div className="tws-ctx" style={{ left: ctxMenu.x, top: ctxMenu.y }}>
-          {ctxMenu.nodeUid !== undefined ? (
-            <>
-              <button type="button" onClick={() => { removeNode(ctxMenu.nodeUid as number); setCtxMenu(null); }}>删除组件</button>
-            </>
-          ) : null}
           {ctxMenu.triggerId ? (
             <>
               <button type="button" onClick={() => { deleteTrigger(ctxMenu.triggerId as string); setCtxMenu(null); }}>删除触发器</button>

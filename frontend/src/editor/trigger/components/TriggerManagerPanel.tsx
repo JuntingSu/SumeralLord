@@ -1,5 +1,5 @@
 // 新触发器管理面板：文件夹树、触发器列表、拖拽排序。
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../../store/editorStore';
 import { useTriggerWorkspace } from '../workspace-store';
 
@@ -31,6 +31,10 @@ export function TriggerManagerPanel() {
   const setCtxMenu = useTriggerWorkspace((s) => s.setCtxMenu);
   const setHint = useTriggerWorkspace((s) => s.setHint);
   const [newId, setNewId] = useState('');
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [folderNameDraft, setFolderNameDraft] = useState('');
+  const renamingRef = useRef<string | null>(null);
+  const [dragOver, setDragOver] = useState<{ type: 'folder' | 'trigger'; id: string; before?: boolean } | null>(null);
 
   useEffect(() => {
     if (map) initForMap();
@@ -69,6 +73,15 @@ export function TriggerManagerPanel() {
     setNewId('');
   };
 
+  const commitFolderRename = (folderId: string): void => {
+    if (renamingRef.current !== folderId) return;
+    renamingRef.current = null;
+    const name = folderNameDraft.trim();
+    setRenamingFolderId(null);
+    setFolderNameDraft('');
+    if (name) renameFolder(folderId, name);
+  };
+
   const draftId = editing?.isNew ? editing.id : null;
   const triggerById = new Map((map.triggers || []).map((t) => [t.id, t]));
 
@@ -80,19 +93,36 @@ export function TriggerManagerPanel() {
     return (
       <div
         key={id}
-        className={`tws-trigger${editing?.id === id ? ' editing' : ''}`}
+        className={`tws-trigger${editing?.id === id ? ' editing' : ''}${
+          dragOver?.type === 'trigger' && dragOver.id === id
+            ? dragOver.before
+              ? ' drop-before'
+              : ' drop-after'
+            : ''
+        }`}
         data-trigger-id={id}
         draggable
         onDragStart={(e) => {
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('application/x-trigger-id', id);
         }}
+        onDragEnd={() => setDragOver(null)}
         onDragOver={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setDragOver({
+            type: 'trigger',
+            id,
+            before: e.clientY < rect.top + rect.height / 2,
+          });
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(null);
         }}
         onDrop={(e) => {
           const dragged = e.dataTransfer.getData('application/x-trigger-id');
+          setDragOver(null);
           if (!dragged || dragged === id) return;
           e.preventDefault();
           e.stopPropagation();
@@ -157,11 +187,20 @@ export function TriggerManagerPanel() {
     return (
       <div key={folder.id} className="tws-folder-block">
         <div
-          className="tws-folder"
+          className={`tws-folder${
+            dragOver?.type === 'folder' && dragOver.id === folder.id ? ' drop-target' : ''
+          }`}
           data-folder-id={folder.id}
-          onDragOver={(e) => e.preventDefault()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver({ type: 'folder', id: folder.id });
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(null);
+          }}
           onDrop={(e) => {
             const dragged = e.dataTransfer.getData('application/x-trigger-id');
+            setDragOver(null);
             if (!dragged) return;
             e.preventDefault();
             e.stopPropagation();
@@ -175,16 +214,40 @@ export function TriggerManagerPanel() {
           <button type="button" className="tws-folder-toggle" onClick={() => toggleFolder(folder.id)}>
             {folder.collapsed ? '▸' : '▾'}
           </button>
-          <span
-            className="tws-folder-name"
-            title="点击改名"
-            onClick={() => {
-              const next = window.prompt('文件夹名称', folder.name);
-              if (next !== null) renameFolder(folder.id, next);
-            }}
-          >
-            {folder.name}
-          </span>
+          {renamingFolderId === folder.id ? (
+            <input
+              className="tws-input tws-folder-rename"
+              value={folderNameDraft}
+              autoFocus
+              maxLength={64}
+              onChange={(e) => setFolderNameDraft(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitFolderRename(folder.id);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  renamingRef.current = null;
+                  setRenamingFolderId(null);
+                  setFolderNameDraft('');
+                }
+              }}
+              onBlur={() => commitFolderRename(folder.id)}
+            />
+          ) : (
+            <span
+              className="tws-folder-name"
+              title="点击改名"
+              onClick={() => {
+                renamingRef.current = folder.id;
+                setRenamingFolderId(folder.id);
+                setFolderNameDraft(folder.name);
+              }}
+            >
+              {folder.name}
+            </span>
+          )}
           <span className="tws-folder-actions">
             <button type="button" className="tws-mini" title="新建触发器" onClick={() => create(folder.id)}>
               ＋
@@ -198,9 +261,16 @@ export function TriggerManagerPanel() {
           <div
             className="tws-folder-children"
             data-folder-id={folder.id}
-            onDragOver={(e) => e.preventDefault()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver({ type: 'folder', id: folder.id });
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(null);
+            }}
             onDrop={(e) => {
               const dragged = e.dataTransfer.getData('application/x-trigger-id');
+              setDragOver(null);
               if (!dragged) return;
               e.preventDefault();
               e.stopPropagation();
@@ -228,7 +298,7 @@ export function TriggerManagerPanel() {
           placeholder="触发器 id（≤64 字符）"
           onChange={(e) => setNewId(e.target.value)}
         />
-        <button type="button" id="btn-trg-create" className="tws-primary" onClick={() => create(roots[0]?.id ?? null)}>
+        <button type="button" id="btn-trg-create" className="tws-primary" onClick={() => create(null)}>
           ＋ 新建触发器
         </button>
         <button type="button" id="btn-trg-folder" className="tws-mini" onClick={() => addFolder(roots[0]?.id ?? null)}>

@@ -209,7 +209,8 @@ const ValueEditor = (() => {
         closeAll();
       }
     };
-    document.addEventListener('keydown', onKey);
+    // 新版触发器弹窗按决策保持"无 Esc 关闭"；老版默认行为不变。
+    if (opts.closeOnEscape !== false) document.addEventListener('keydown', onKey);
 
     const baseDepth = depth(value);
     const renderBody = () => {
