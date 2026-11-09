@@ -3,7 +3,7 @@
 // 播放控制：暂停/继续、1x/2x/4x、进度条（按意图数定位，seek 即重放到 N）、快进到结尾。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { GameStartMsg, GameState, PlayerIntent, SoldierState } from '@dl/shared';
+import type { GameStartMsg, GameState, MapFullData, PlayerIntent, SoldierState, TerrainRuntimeDef } from '@dl/shared';
 import { applyIntent, initState } from '@dl/shared';
 import { fetchGameLog } from '../api/game';
 import { EventAnimator, type EventQueueItem } from '../canvas/animator';
@@ -212,7 +212,7 @@ export default function Replay() {
         {/* absolute inset-0：高度确定（相对 padding box），BoardCanvas 的 h-full 百分比才有效
             （block 父级 flex-grow 拉伸的高度对百分比子元素无效，canvas 会塌陷为 0） */}
         <div className="absolute inset-0">
-          <BoardCanvas board={board} mySeat={null} isSpectator fogEnabled={false} fogLevels={null} phase={board.phase} selected={null} onTileClick={() => undefined} onTileHover={() => undefined} animatorRef={animatorRef} className="h-full w-full" />
+          <BoardCanvas board={board} mySeat={null} isSpectator fogEnabled={false} fogLevels={null} terrainDefs={(startInfo?.map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | undefined)?.terrain_defs ?? null} phase={board.phase} selected={null} onTileClick={() => undefined} onTileHover={() => undefined} animatorRef={animatorRef} className="h-full w-full" />
         </div>
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-4 bg-slate-900/80 px-4 py-2 text-xs text-slate-300">
           <span className="flex items-center gap-2">

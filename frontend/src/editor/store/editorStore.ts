@@ -1,7 +1,8 @@
 // 编辑器状态：可变地图文档 + 版本号，画布命令式重绘，面板按版本刷新。
 // 触发器编辑状态由 trigger/workspace-store.ts 维护，这里只保留地图文档与画笔状态。
 import { create } from 'zustand';
-import type { MapFileData, UserMapMeta } from '@dl/shared';
+import { deleteTerrainRef, TERRAIN_SLOT_MAX, TERRAIN_SLOT_MIN } from '@dl/shared';
+import type { AssetMeta, MapFileData, UserMapMeta } from '@dl/shared';
 import { DEFAULT_BRUSH, applyBrush, type BrushState } from '../core/brush';
 import {
   addPlayer as mapAddPlayer,
@@ -41,7 +42,9 @@ export interface EditorState {
   status: { text: string; kind: StatusKind; id: number };
   work: WorkState | null;
   syncingWork: boolean;
-  activeTab: 'info' | 'players' | 'triggers';
+  activeTab: 'info' | 'players' | 'triggers' | 'terrains';
+  /** 地形槽位 → 素材元数据（名称/作者/缩略图）；缺失素材为空 */
+  terrainMeta: Record<number, AssetMeta>;
   leftCollapsed: boolean;
   rightCollapsed: boolean;
   rightWidth: number;
@@ -66,6 +69,9 @@ export interface EditorState {
   addPlayer: () => void;
   removePlayer: (seat: number) => void;
   moveSeat: (seat: number, target: number) => void;
+  setTerrainMeta: (meta: Record<number, AssetMeta>) => void;
+  addTerrain: (meta: AssetMeta) => boolean;
+  removeTerrain: (slot: number) => { tiles: number; triggers: number } | null;
 
   paintStart: (index: number) => void;
   paintDrag: (index: number) => void;
@@ -96,6 +102,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   work: null,
   syncingWork: false,
   activeTab: 'info',
+  terrainMeta: {},
   leftCollapsed: false,
   rightCollapsed: false,
   rightWidth: 320,
@@ -113,6 +120,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       redoStack: [],
       hover: -1,
       lastPaintIndex: -1,
+      terrainMeta: {},
     })),
 
   setTool: (tool) => set((s) => ({ tool, mapVersion: s.mapVersion + 1 })),
@@ -191,6 +199,43 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (!s.map) return;
     movePlayerSeat(s.map, seat, target);
     set((cur) => ({ mapVersion: cur.mapVersion + 1 }));
+  },
+
+  setTerrainMeta: (terrainMeta) =>
+    set((s) => ({ terrainMeta, mapVersion: s.mapVersion + 1 })),
+
+  addTerrain: (meta) => {
+    const s = get();
+    if (!s.map) return false;
+    const refs = s.map.terrain_refs ?? [];
+    if (refs.some((ref) => ref.asset_id === meta.id)) return false;
+    const slot = refs.length > 0 ? Math.max(...refs.map((ref) => ref.slot)) + 1 : TERRAIN_SLOT_MIN;
+    if (slot > TERRAIN_SLOT_MAX) return false;
+    s.pushUndo();
+    s.map.terrain_refs = [...refs, { slot, asset_id: meta.id, version: meta.version }];
+    set((cur) => ({
+      mapVersion: cur.mapVersion + 1,
+      terrainMeta: { ...cur.terrainMeta, [slot]: meta },
+    }));
+    return true;
+  },
+
+  removeTerrain: (slot) => {
+    const s = get();
+    if (!s.map) return null;
+    s.pushUndo();
+    const usage = deleteTerrainRef(s.map, slot);
+    const nextMeta: Record<number, AssetMeta> = {};
+    for (const [key, meta] of Object.entries(s.terrainMeta)) {
+      const n = Number(key);
+      if (n === slot) continue;
+      nextMeta[n > slot ? n - 1 : n] = meta;
+    }
+    set((cur) => ({
+      mapVersion: cur.mapVersion + 1,
+      terrainMeta: nextMeta,
+    }));
+    return usage;
   },
 
   paintStart: (index) => {

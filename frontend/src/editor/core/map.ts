@@ -190,10 +190,11 @@ export function movePlayerSeat(map: MapFileData, fromSeat: number, toSeat: numbe
   }
 }
 
-/** 序列化（剔除 id 字段——地图文件内不含 id） */
+/** 序列化（剔除 id 字段——地图文件内不含 id；terrain_defs 是运行时数据） */
 export function serialize(map: MapFileData): MapFileData {
-  const copy = JSON.parse(JSON.stringify(map)) as MapFileData;
+  const copy = JSON.parse(JSON.stringify(map)) as MapFileData & { terrain_defs?: unknown };
   delete copy.id;
+  delete copy.terrain_defs;
   return copy;
 }
 

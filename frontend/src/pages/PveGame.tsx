@@ -1,14 +1,16 @@
 // PVE 对局：复用棋盘/交互/动画，但使用本地 PveTransport；无计时、无聊天、无系统通知。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { applyIntent, formatStateText, initState, reducerVersion } from '@dl/shared';
+import { applyIntent, formatStateText, hasTerrainRules, initState, reducerVersion } from '@dl/shared';
 import type {
   GameOverMsg,
   GameState,
+  MapFullData,
   PveGameConfig,
   PveSaveBody,
   PveSavePayload,
   PlayerIntent,
+  TerrainRuntimeDef,
 } from '@dl/shared';
 import { AI_LEVEL_LABEL } from '@dl/shared';
 import { useAuth } from '../stores/auth';
@@ -193,7 +195,11 @@ export default function PveGame() {
           seatAssignments: config.seatAssignments,
           seed: config.seed,
           timeSettings: config.timeSettings,
-          triggerMode: (config.map.triggers?.length ?? 0) > 0,
+          triggerMode:
+            (config.map.triggers?.length ?? 0) > 0 ||
+            hasTerrainRules(
+              (config.map as MapFullData & { terrain_defs?: TerrainRuntimeDef[] }).terrain_defs,
+            ),
           controlledSeat: config.playerSeat,
           humanPlayerId: config.humanUserId,
           fogMode: config.fogMode,
@@ -427,8 +433,10 @@ export default function PveGame() {
       fogEnabled,
       exploredMemo,
       board.fogOverrides,
+      (i) => board.tiles[i].terrain,
+      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
     ).levels;
-  }, [board, mySoldierTiles, fogEnabled, exploredMemo]);
+  }, [board, mySoldierTiles, fogEnabled, exploredMemo, map]);
   useEffect(() => {
     if (!board) return;
     const { explored } = computeFog(
@@ -439,6 +447,8 @@ export default function PveGame() {
       fogEnabled,
       exploredMemo,
       board.fogOverrides,
+      (i) => board.tiles[i].terrain,
+      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
     );
     setExploredMemo(explored);
   }, [board, mySoldierTiles, fogEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -979,6 +989,7 @@ export default function PveGame() {
             fogEnabled={fogActive}
             fogLevels={fogLevels}
             terrainView={terrainView}
+            terrainDefs={(map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null}
             phase={phase}
             selected={selected}
             onTileClick={handleTileClick}

@@ -1,10 +1,14 @@
 import type {
+  AssetBatchResult,
   AssetDetail,
   AssetKind,
   AssetListResult,
+  AssetRefKey,
   AssetScope,
   AssetSort,
   TerrainAssetInput,
+  TerrainRef,
+  TerrainResolveResult,
 } from '@dl/shared';
 import { api } from './client';
 
@@ -34,6 +38,30 @@ export function listAssets(q: AssetListQuery): Promise<AssetListResult> {
 
 export function getAsset(id: string): Promise<AssetDetail> {
   return api<AssetDetail>(`/api/assets/${encodeURIComponent(id)}`);
+}
+
+/** 按精确版本取详情（地图查看只读页使用） */
+export function getAssetVersion(id: string, version: number): Promise<AssetDetail> {
+  return api<AssetDetail>(`/api/assets/${encodeURIComponent(id)}?version=${version}`);
+}
+
+/** 批量查询素材元数据（地图编辑器地形栏使用） */
+export function batchAssetMeta(refs: AssetRefKey[]): Promise<AssetBatchResult> {
+  return api<AssetBatchResult>('/api/assets/batch', {
+    method: 'POST',
+    body: JSON.stringify({ refs }),
+  });
+}
+
+/** 解析地图地形引用为运行时可用的地形定义（本地 PVE 测试使用） */
+export function resolveTerrainRefs(
+  refs: TerrainRef[],
+  allowDrafts = false,
+): Promise<TerrainResolveResult> {
+  return api<TerrainResolveResult>('/api/assets/resolve', {
+    method: 'POST',
+    body: JSON.stringify({ refs, allowDrafts }),
+  });
 }
 
 export function createTerrainAsset(input: TerrainAssetInput): Promise<AssetDetail> {

@@ -4,7 +4,7 @@ import type { CatalogParam } from '../../legacy/catalog';
 import type { TriggerDraftNode } from '../../legacy/trigger-model';
 import * as ValueModel from '../../legacy/trigger-value-model';
 import { useEditorStore } from '../../store/editorStore';
-import { TERRAIN_LABELS } from '../../core/constants';
+import { terrainLabel, terrainOrder } from '../../core/terrain-display';
 import { resolvePickKind, type PickKind } from '../pick-rules';
 import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
 import { EnumControl } from './EnumControl';
@@ -88,6 +88,7 @@ function enumOptionsOf(
   param: CatalogParam,
   map: EnumMap | null,
   sentinels: Array<[string, string]>,
+  terrainOptions?: Array<[string, string]>,
 ): Array<[string, string]> | null {
   const seats = (map?.player_list || []).map(
     (p) => [String(p.seat), `P${p.seat}${p.name ? ` ${p.name}` : ''}`] as [string, string],
@@ -129,7 +130,7 @@ function enumOptionsOf(
     case 'phase':
       return [...PHASES.map(([v, l]) => [v, l] as [string, string]), ...sentinels];
     case 'terrain':
-      return TERRAIN.map(([v, l]) => [String(v), l] as [string, string]);
+      return terrainOptions ?? TERRAIN.map(([v, l]) => [String(v), l] as [string, string]);
     case 'compare':
       return COMPARE.map(([v, l]) => [v, l] as [string, string]);
     case 'tileFogMode':
@@ -182,6 +183,14 @@ function SentinelSelect({ options, value, onChange }: { options: Array<[string, 
 
 export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; param: CatalogParam }) {
   const map = useEditorStore((s) => s.map);
+  const terrainMeta = useEditorStore((s) => s.terrainMeta);
+  const terrainOptions = useMemo(
+    () =>
+      terrainOrder(map).map(
+        (t) => [String(t), `${terrainLabel(t, terrainMeta)}（${t}）`] as [string, string],
+      ),
+    [map, terrainMeta],
+  );
   const updateParam = useTriggerWorkspace((s) => s.updateParam);
   const setNodeRef = useTriggerWorkspace((s) => s.setNodeRef);
   const openTextDialog = useTriggerWorkspace((s) => s.openTextDialog);
@@ -218,7 +227,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
       : undefined;
 
   const input = ((): JSX.Element => {
-    const enumOptions = enumOptionsOf(param, map, sentinels);
+    const enumOptions = enumOptionsOf(param, map, sentinels, terrainOptions);
     if (enumOptions) {
       return (
         <EnumControl
@@ -252,7 +261,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
               data-param-key={param.key}
               data-param-type={param.type}
               data-pick-kind={pickKind}
-              title={tileTerrain !== undefined ? `地块 ${tileIndex}：${TERRAIN_LABELS[tileTerrain] || tileTerrain}` : undefined}
+              title={tileTerrain !== undefined ? `地块 ${tileIndex}：${terrainLabel(tileTerrain, terrainMeta)}` : undefined}
               onFocus={() => arm()}
               onClick={() => arm()}
               onChange={(e) => {
@@ -261,7 +270,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
               }}
             />
             {tileTerrain !== undefined ? (
-              <span className="tws-tile-terrain">{TERRAIN_LABELS[tileTerrain] || tileTerrain}</span>
+              <span className="tws-tile-terrain">{terrainLabel(tileTerrain, terrainMeta)}</span>
             ) : null}
           </span>
         );
@@ -385,7 +394,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
         );
       case 'terrain':
         return (
-          <Select value={raw} onChange={set} options={TERRAIN.map(([v, l]) => [String(v), l] as [string, string])} />
+          <Select value={raw} onChange={set} options={terrainOptions} />
         );
       case 'compare':
         return <Select value={raw || '='} onChange={set} options={COMPARE.map(([v, l]) => [v, l] as [string, string])} />;

@@ -8,6 +8,7 @@ import type { ErrorCode, MapFullData, MapPreview, UserMapListResult, UserMapMeta
 import type { Db } from '../db/client.js';
 import { userMapLikes, userMaps } from '../db/schema.js';
 import type { UserMapRow } from '../db/schema.js';
+import type { AssetStore } from '../assets/store.js';
 
 export const USER_MAP_MAX = 200;
 const MAX_MAP_BYTES = 16 * 1024 * 1024;
@@ -29,6 +30,8 @@ export interface UserMapStoreOptions {
   db: Db;
   dir: string;
   maxPerUser?: number;
+  /** 素材库：用于地形引用同步与发布门禁（测试可不注入） */
+  assets?: AssetStore;
 }
 
 export interface ListOptions {
@@ -109,12 +112,19 @@ export class UserMapStore {
   readonly dir: string;
   private readonly db: Db;
   private readonly maxPerUser: number;
+  private assets?: AssetStore;
 
   constructor(opts: UserMapStoreOptions) {
     this.db = opts.db;
     this.dir = opts.dir;
     this.maxPerUser = opts.maxPerUser ?? USER_MAP_MAX;
+    this.assets = opts.assets;
     mkdirSync(this.dir, { recursive: true });
+  }
+
+  /** app 启动时素材库晚于个人作品库创建，用该方法补注入 */
+  setAssets(assets: AssetStore): void {
+    this.assets = assets;
   }
 
   private fileOf(id: string): string {
@@ -162,7 +172,11 @@ export class UserMapStore {
   }
 
   private writeMap(row: UserMapRow, map: MapFullData, author: string, now: number): void {
-    const body: MapFullData = { ...map, author };
+    // terrain_defs 是运行时解析结果，地图文件只存 terrain_refs
+    const { terrain_defs: _terrainDefs, ...rest } = map as MapFullData & {
+      terrain_defs?: unknown;
+    };
+    const body: MapFullData = { ...rest, author };
     const json = JSON.stringify(body, null, 2);
     if (Buffer.byteLength(json, 'utf8') > MAX_MAP_BYTES) {
       throw new UserMapError(413, 'MAP_TOO_LARGE', '地图文件过大');
@@ -170,6 +184,7 @@ export class UserMapStore {
     mkdirSync(this.dir, { recursive: true });
     writeFileSync(this.fileOf(row.id), json, 'utf8');
     this.updateFromMap(row, body, author, now);
+    this.assets?.syncMapRefs(row.id, body.terrain_refs);
   }
 
   create(userId: number, username: string, map: unknown): UserMapMeta {
@@ -229,6 +244,21 @@ export class UserMapStore {
     const row = this.rowOf(id);
     if (!row) throw new UserMapError(404, 'MAP_NOT_FOUND', '作品不存在');
     if (row.userId !== userId) throw new UserMapError(403, 'FORBIDDEN', '无权发布该作品');
+    const map = this.get(id, { ownerId: userId });
+    if (!map) throw new UserMapError(400, 'INVALID_PARAMS', '地图数据非法');
+    if (this.assets && map.terrain_refs && map.terrain_refs.length > 0) {
+      const unpublished = this.assets.unpublishedRefs(map.terrain_refs);
+      if (unpublished.length > 0) {
+        const list = unpublished
+          .map((ref) => `槽位 ${ref.slot} (${ref.asset_id} v${ref.version})`)
+          .join('、');
+        throw new UserMapError(
+          409,
+          'ASSET_NOT_PUBLISHED',
+          `地图引用的地形版本尚未发布：${list}`,
+        );
+      }
+    }
     const now = Date.now();
     this.db
       .update(userMaps)

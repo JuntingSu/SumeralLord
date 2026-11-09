@@ -72,7 +72,11 @@ export const mapRoutes: FastifyPluginAsync = async (app) => {
 
     try {
       mkdirSync(targetDir, { recursive: true });
-      writeFileSync(path.join(targetDir, `${id}.json`), JSON.stringify(map, null, 2), 'utf8');
+      const { terrain_defs: _terrainDefs, ...mapBody } = map as Record<string, unknown> & {
+        terrain_defs?: unknown;
+      };
+      writeFileSync(path.join(targetDir, `${id}.json`), JSON.stringify(mapBody, null, 2), 'utf8');
+      app.assets.syncMapRefs(id, (map as { terrain_refs?: Array<{ slot: number; asset_id: string; version: number }> }).terrain_refs);
     } catch (err) {
       app.log.error(err, `保存地图到 ${savedTo} 失败`);
       return fail(reply, 500, ERROR_CODES.INVALID_PARAMS, '地图保存失败，请检查服务器目录权限');

@@ -1,7 +1,7 @@
 // /mapeditor：React 版地图编辑器页面（原独立编辑器已下线，路径保持不变）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { MapFileData, MapMeta } from '@dl/shared';
+import type { AssetMeta, MapFileData, MapMeta } from '@dl/shared';
 import { useAuth } from '../stores/auth';
 import { EditorCanvas } from './components/EditorCanvas';
 import { LeftPanel } from './components/LeftPanel';
@@ -14,11 +14,10 @@ import {
   OWNER_COLORS,
   OWNER_LABELS,
   OWNER_ORDER,
-  TERRAIN_LABELS,
-  TERRAIN_ORDER,
   flagColor,
 } from './core/constants';
-import { writePveHandoff } from './core/handoff';
+import { terrainLabel, terrainOrder } from './core/terrain-display';
+import { consumeEditorSnapshot, writePveHandoff } from './core/handoff';
 import {
   decodeMapCodeToMap,
   downloadMap,
@@ -32,6 +31,7 @@ import { createDefaultMap, defaultAuthor, randomId } from './core/map';
 import { blockingIssues } from './core/validate';
 import { generate } from './core/generator';
 import { createFallbackMap, useEditorStore } from './store/editorStore';
+import { batchAssetMeta } from '../api/assets';
 import './newmapeditor.css';
 
 const MOBILE_QUERY = '(max-width: 820px), ((pointer: coarse) and (max-width: 1024px))';
@@ -63,6 +63,7 @@ function MobileBrushBar({ tool }: { tool: string }) {
   const setBrush = useEditorStore((s) => s.setBrush);
   const map = useEditorStore((s) => s.map);
   const mapVersion = useEditorStore((s) => s.mapVersion);
+  const terrainMeta = useEditorStore((s) => s.terrainMeta);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [open, setOpen] = useState<'mode' | 'terrain' | 'owner' | 'strength' | null>(null);
   void mapVersion;
@@ -113,13 +114,13 @@ function MobileBrushBar({ tool }: { tool: string }) {
       </div>
       <div className="mb-box" onClick={() => setOpen(open === 'terrain' ? null : 'terrain')}>
         <span className="mb-caption">地形</span>
-        <span className="mb-current">{TERRAIN_LABELS[brush.terrain]}</span>
+        <span className="mb-current">{terrainLabel(brush.terrain, terrainMeta)}</span>
         <span className="mb-arrow">▲</span>
         <div className="mb-pop" hidden={open !== 'terrain'}>
-          {TERRAIN_ORDER.map((t) => (
+          {terrainOrder(map).map((t) => (
             <label key={t} className="chk">
               <input type="checkbox" checked={brush.terrain === t} onChange={() => setBrush({ terrain: t })} />{' '}
-              {TERRAIN_LABELS[t]}
+              {terrainLabel(t, terrainMeta)}
             </label>
           ))}
         </div>
@@ -172,6 +173,7 @@ export default function NewMapEditorPage() {
     return () => document.body.classList.remove('mobile');
   }, [mobile]);
   const mapVersion = useEditorStore((s) => s.mapVersion);
+  const map = useEditorStore((s) => s.map);
   const editorId = useEditorStore((s) => s.editorId);
   const status = useEditorStore((s) => s.status);
   const work = useEditorStore((s) => s.work);
@@ -179,6 +181,9 @@ export default function NewMapEditorPage() {
   const setMap = useEditorStore((s) => s.setMap);
   const setStatus = useEditorStore((s) => s.setStatus);
   const setTool = useEditorStore((s) => s.setTool);
+  const setActiveTab = useEditorStore((s) => s.setActiveTab);
+  const setView = useEditorStore((s) => s.setView);
+  const setTerrainMeta = useEditorStore((s) => s.setTerrainMeta);
   const unlinkWork = useEditorStore((s) => s.unlinkWork);
   const attachWork = useEditorStore((s) => s.attachWork);
   const syncWork = useEditorStore((s) => s.syncWork);
@@ -188,6 +193,32 @@ export default function NewMapEditorPage() {
   const resize = useEditorStore((s) => s.resize);
   const isWorkDirty = useEditorStore((s) => s.isWorkDirty);
   void mapVersion;
+
+  // 地形栏元数据：按当前 terrain_refs 批量拉取名称/作者/缩略图
+  useEffect(() => {
+    const refs = map?.terrain_refs;
+    if (!refs || refs.length === 0) {
+      setTerrainMeta({});
+      return;
+    }
+    let alive = true;
+    batchAssetMeta(refs.map((ref) => ({ id: ref.asset_id, version: ref.version })))
+      .then((result) => {
+        if (!alive) return;
+        const next: Record<number, AssetMeta> = {};
+        refs.forEach((ref, index) => {
+          const item = result.items[index];
+          if (item) next[ref.slot] = item;
+        });
+        setTerrainMeta(next);
+      })
+      .catch(() => {
+        if (alive) setTerrainMeta({});
+      });
+    return () => {
+      alive = false;
+    };
+  }, [map?.terrain_refs, setTerrainMeta]);
 
   const bootedRef = useRef(false);
   const pendingLeave = useRef<(() => void) | null>(null);
@@ -212,6 +243,27 @@ export default function NewMapEditorPage() {
     if (bootedRef.current) return;
     bootedRef.current = true;
     void (async () => {
+      // 从地形只读页返回：恢复未保存地图与编辑器状态
+      const snapshot = consumeEditorSnapshot();
+      if (snapshot) {
+        setMap(snapshot.map, snapshot.workId ?? randomId());
+        if (snapshot.workId) {
+          try {
+            const meta = await loadUserMapMeta(snapshot.workId);
+            attachWork(meta, null);
+            useEditorStore.setState((s) => ({
+              work: s.work ? { ...s.work, hash: snapshot.workHash } : s.work,
+            }));
+          } catch {
+            /* 作品元数据不可用时仍保留地图快照 */
+          }
+        }
+        setActiveTab(snapshot.activeTab);
+        setView(snapshot.view);
+        setStatus('已返回地图编辑器');
+        return;
+      }
+
       const workId = searchParams.get('work');
       if (workId) {
         try {

@@ -7,12 +7,21 @@
 import type { GameState, ForceState, Phase, SoldierState } from './types.js';
 import type { PlayerIntent } from '../protocol.js';
 import { TERRAIN } from '../types.js';
-import { TERRAIN_PROPS, isFullBreak, isStrongholdTerrain, isNeutralOwner } from './constants.js';
+import { isNeutralOwner } from './constants.js';
+import { TerrainCatalog } from '../terrain-catalog.js';
 import type { BoardGeometry } from './coord.js';
 import { neighborsOf, areAdjacent } from './coord.js';
 import { hexDistance } from './distance.js';
 import { fnv1a } from './hash.js';
 import { applyIntent } from './reducer.js';
+
+function terrainCatalog(state: GameState): TerrainCatalog {
+  return new TerrainCatalog(state.terrainDefs ?? []);
+}
+
+function terrainAtOf(state: GameState): (index: number) => number {
+  return (index: number) => state.tiles[index].terrain;
+}
 
 /** AI 难度（与 AI_LEVEL / 地图 player_list[].computer 对齐） */
 export type AiLevel = 1 | 2 | 3 | 255;
@@ -62,7 +71,12 @@ export interface AiBattlefieldView {
   neutralSoldiers: AiTileInfo[];
 }
 
-function tileInfo(state: GameState, index: number, soldier: SoldierState): AiTileInfo {
+function tileInfo(
+  state: GameState,
+  index: number,
+  soldier: SoldierState,
+  catalog: TerrainCatalog,
+): AiTileInfo {
   return {
     tile: index,
     terrain: state.tiles[index].terrain,
@@ -70,7 +84,7 @@ function tileInfo(state: GameState, index: number, soldier: SoldierState): AiTil
     isLinked: soldier.isLinked,
     hasMovement: soldier.hasMovement,
     counter: soldier.counter,
-    isStronghold: isStrongholdTerrain(state.tiles[index].terrain),
+    isStronghold: catalog.isStronghold(state.tiles[index].terrain),
   };
 }
 
@@ -89,6 +103,7 @@ function sameTeam(state: GameState, a: number, b: number): boolean {
 export function buildAiView(state: GameState, seat: number): AiBattlefieldView | null {
   const me = state.forces.find((f) => f.seat === seat);
   if (!me || !me.exists) return null;
+  const catalog = terrainCatalog(state);
 
   const forceInfo = (f: ForceState): AiForceInfo => {
     const soldiers: AiTileInfo[] = [];
@@ -98,10 +113,10 @@ export function buildAiView(state: GameState, seat: number): AiBattlefieldView |
     for (let i = 0; i < state.tiles.length; i++) {
       const s = state.tiles[i].soldier;
       if (!s || s.owner !== f.seat) continue;
-      soldiers.push(tileInfo(state, i, s));
+      soldiers.push(tileInfo(state, i, s, catalog));
       totalStrength += s.strength;
       if (s.isLinked) linkedCount += 1;
-      if (isStrongholdTerrain(state.tiles[i].terrain)) strongholdCount += 1;
+      if (catalog.isStronghold(state.tiles[i].terrain)) strongholdCount += 1;
     }
     return {
       seat: f.seat,
@@ -126,7 +141,7 @@ export function buildAiView(state: GameState, seat: number): AiBattlefieldView |
   const neutralSoldiers: AiTileInfo[] = [];
   for (let i = 0; i < state.tiles.length; i++) {
     const s = state.tiles[i].soldier;
-    if (s && isNeutralOwner(s.owner)) neutralSoldiers.push(tileInfo(state, i, s));
+    if (s && isNeutralOwner(s.owner)) neutralSoldiers.push(tileInfo(state, i, s, catalog));
   }
   return {
     seat,
@@ -155,14 +170,13 @@ export function listAiActions(state: GameState, seat: number): AiActionOption[] 
   const options: AiActionOption[] = [];
   if (state.finished || state.currentSeat !== seat || state.phase !== 'ACTION') return options;
   const geo: BoardGeometry = { rows: state.rows, columns: state.columns, cylindrical: state.cylindrical };
+  const catalog = terrainCatalog(state);
+  const terrainAt = terrainAtOf(state);
   for (let from = 0; from < state.tiles.length; from++) {
     const s = state.tiles[from].soldier;
     if (!s || s.owner !== seat || !s.hasMovement) continue;
     if (s.isLinked && s.strength === 1) continue;
-    for (const to of neighborsOf(from, geo)) {
-      if (isFullBreak(state.tiles[to].terrain)) continue;
-      const maxDist = TERRAIN_PROPS[state.tiles[to].terrain]?.moveDistance ?? 0;
-      if (hexDistance(from, to, geo) > maxDist) continue;
+    for (const to of catalog.reachableTiles(from, terrainAt, geo)) {
       const target = state.tiles[to].soldier;
       if (!target) options.push({ kind: 'MOVE', from, to });
       else if (!sameTeam(state, s.owner, target.owner)) options.push({ kind: 'ATTACK', from, to });
@@ -227,6 +241,8 @@ function adjacentEnemies(state: GameState, tile: number, seat: number): number[]
 /** 排序（步骤1）：分层 → 兵力降序 → 坐标升序（含坐标交换例外），生成正序 */
 function sortPool(state: GameState, seat: number, pool: number[]): number[] {
   const geo = geoOf(state);
+  const catalog = terrainCatalog(state);
+  const terrainAt = terrainAtOf(state);
   const tier = (t: number): number => {
     const s = state.tiles[t].soldier!;
     if (s.isLinked) return 0;
@@ -239,8 +255,7 @@ function sortPool(state: GameState, seat: number, pool: number[]): number[] {
       const s = state.tiles[i].soldier;
       if (!s || s.owner !== seat || !s.hasMovement || s.strength <= x) continue;
       let hasDir = false;
-      for (const n of neighborsOf(i, geo)) {
-        if (isFullBreak(state.tiles[n].terrain)) continue;
+      for (const n of catalog.reachableTiles(i, terrainAt, geo)) {
         const ns = state.tiles[n].soldier;
         if (!ns || !sameTeam(state, seat, ns.owner)) {
           hasDir = true;
@@ -319,13 +334,14 @@ function attackBeta(state: GameState, seat: number, pool: number[]): PlayerInten
 function terrainConnected(state: GameState, a: number, b: number): boolean {
   if (a === b) return true;
   const geo = geoOf(state);
+  const catalog = terrainCatalog(state);
   const visited = new Set<number>([a]);
   const queue: number[] = [a];
   while (queue.length > 0) {
     const cur = queue.shift()!;
     for (const n of neighborsOf(cur, geo)) {
       if (visited.has(n)) continue;
-      if (isFullBreak(state.tiles[n].terrain)) continue;
+      if (catalog.isFullBreak(state.tiles[n].terrain)) continue;
       if (n === b) return true;
       visited.add(n);
       queue.push(n);
@@ -337,11 +353,12 @@ function terrainConnected(state: GameState, a: number, b: number): boolean {
 /** 步骤5 目标据点：直线距离最近的敌对据点（连通图上可达；同距取坐标小者） */
 function nearestReachableStronghold(state: GameState, from: number, seat: number): number | null {
   const geo = geoOf(state);
+  const catalog = terrainCatalog(state);
   let best: number | null = null;
   let bestDist = 0;
   for (let i = 0; i < state.tiles.length; i++) {
     const s = state.tiles[i].soldier;
-    if (!s || !isStrongholdTerrain(state.tiles[i].terrain)) continue;
+    if (!s || !catalog.isStronghold(state.tiles[i].terrain)) continue;
     if (sameTeam(state, seat, s.owner)) continue;
     if (!terrainConnected(state, from, i)) continue;
     const d = hexDistance(from, i, geo);
@@ -356,8 +373,9 @@ function nearestReachableStronghold(state: GameState, from: number, seat: number
 /** 步骤5 A*：排除全断与友兵格，不排除敌兵格；返回第一步 */
 function astarFirstStep(state: GameState, from: number, to: number, seat: number): number | null {
   const geo = geoOf(state);
+  const catalog = terrainCatalog(state);
   const passable = (t: number): boolean => {
-    if (isFullBreak(state.tiles[t].terrain)) return false;
+    if (catalog.isFullBreak(state.tiles[t].terrain)) return false;
     const s = state.tiles[t].soldier;
     return !(s && sameTeam(state, seat, s.owner));
   };
@@ -417,6 +435,7 @@ function march(state: GameState, seat: number, pool: number[]): PlayerIntent | n
 // 步骤6 夹击判定（逆序）：判据1~3 + 存在友兵-敌兵对（y 进攻力 + 我进攻力 > 该对敌兵兵力）
 function flank(state: GameState, seat: number, pool: number[]): PlayerIntent | null {
   const geo = geoOf(state);
+  const catalog = terrainCatalog(state);
   for (const t of pool) {
     const s = state.tiles[t].soldier!;
     const enemies = adjacentEnemies(state, t, seat);
@@ -429,7 +448,7 @@ function flank(state: GameState, seat: number, pool: number[]): PlayerIntent | n
       if (state.tiles[e].soldier!.strength < minStr) minStr = state.tiles[e].soldier!.strength;
     }
     if (powerOf(s) >= minStr) continue;
-    if (isStrongholdTerrain(state.tiles[t].terrain)) continue;
+    if (catalog.isStronghold(state.tiles[t].terrain)) continue;
     let bestZ: number | null = null;
     let bestZStrength = -1;
     for (const z of enemies) {
@@ -464,6 +483,7 @@ function flank(state: GameState, seat: number, pool: number[]): PlayerIntent | n
 // 步骤7 敢死判定（逆序）：判据1~3 + 存在被围死的同队友兵 → 进攻周围兵力最大的敌兵（自杀牺牲）
 function desperate(state: GameState, seat: number, pool: number[]): PlayerIntent | null {
   const geo = geoOf(state);
+  const catalog = terrainCatalog(state);
   for (const t of pool) {
     const s = state.tiles[t].soldier!;
     const enemies = adjacentEnemies(state, t, seat);
@@ -476,7 +496,7 @@ function desperate(state: GameState, seat: number, pool: number[]): PlayerIntent
       if (state.tiles[e].soldier!.strength < minStr) minStr = state.tiles[e].soldier!.strength;
     }
     if (powerOf(s) >= minStr) continue;
-    if (isStrongholdTerrain(state.tiles[t].terrain)) continue;
+    if (catalog.isStronghold(state.tiles[t].terrain)) continue;
     if (!hasDesperateComrade(state, seat, enemies, geo)) continue;
     let best = enemies[0];
     for (const e of enemies) {
@@ -489,13 +509,14 @@ function desperate(state: GameState, seat: number, pool: number[]): PlayerIntent
 
 /** 步骤7 判据4：存在同队友兵被围死（6 邻全为同队兵或不可通行）、进攻力 ≥ 2、不在任一周围敌兵邻格 */
 function hasDesperateComrade(state: GameState, seat: number, enemies: number[], geo: BoardGeometry): boolean {
+  const catalog = terrainCatalog(state);
+  const terrainAt = terrainAtOf(state);
   for (let i = 0; i < state.tiles.length; i++) {
     const ys = state.tiles[i].soldier;
     if (!ys || !sameTeam(state, seat, ys.owner)) continue;
     if (powerOf(ys) < 2) continue;
     let hasDir = false;
-    for (const n of neighborsOf(i, geo)) {
-      if (isFullBreak(state.tiles[n].terrain)) continue;
+    for (const n of catalog.reachableTiles(i, terrainAt, geo)) {
       const ns = state.tiles[n].soldier;
       if (!ns || !sameTeam(state, seat, ns.owner)) {
         hasDir = true;
@@ -570,6 +591,7 @@ function planAddPoints(state: GameState, seat: number, rng: () => number): Playe
   const points = force?.points ?? 0;
   if (points <= 0) return [{ intentType: 'SWITCH_PHASE' }];
   const geo = geoOf(state);
+  const catalog = terrainCatalog(state);
   // 四分类：0 沿海据点 / 1 内陆据点 / 2 沿海平原 / 3 内陆平原
   const cats: number[][] = [[], [], [], []];
   for (let i = 0; i < state.tiles.length; i++) {
@@ -577,7 +599,7 @@ function planAddPoints(state: GameState, seat: number, rng: () => number): Playe
     if (!s || s.owner !== seat || !s.isLinked) continue;
     const terrain = state.tiles[i].terrain;
     const coastal = neighborsOf(i, geo).some((n) => state.tiles[n].terrain === TERRAIN.OCEAN);
-    if (isStrongholdTerrain(terrain)) cats[coastal ? 0 : 1].push(i);
+    if (catalog.isStronghold(terrain)) cats[coastal ? 0 : 1].push(i);
     else if (terrain === TERRAIN.PLAIN) cats[coastal ? 2 : 3].push(i);
   }
   const d = (t: number): number =>

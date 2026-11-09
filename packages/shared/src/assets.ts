@@ -16,6 +16,7 @@ import {
   validateTerrainRules,
 } from './terrain-rules.js';
 import type { TerrainRule } from './terrain-rules.js';
+import type { TerrainRuntimeDef } from './terrain-catalog.js';
 
 export const ASSET_SCHEMA_VERSION = 2 as const;
 export const REACH_RADIUS_MAX = 6;
@@ -155,6 +156,32 @@ export interface AssetListResult {
   total: number;
   page: number;
   pageSize: number;
+}
+
+/** 按 (素材 id, 版本) 查询 */
+export interface AssetRefKey {
+  id: string;
+  version: number;
+}
+
+/** 批量查询结果：items 顺序与请求一致，缺失项单独返回 */
+export interface AssetBatchResult {
+  items: Array<AssetMeta | null>;
+  missing: AssetRefKey[];
+}
+
+/** 地形解析缺失原因：素材/版本不存在、版本未发布、素材不是地形 */
+export type TerrainResolveMissingReason = 'missing' | 'unpublished' | 'not_terrain';
+
+export interface TerrainResolveMissing extends AssetRefKey {
+  slot?: number;
+  reason: TerrainResolveMissingReason;
+}
+
+/** 地图运行时地形解析结果 */
+export interface TerrainResolveResult {
+  defs: TerrainRuntimeDef[];
+  missing: TerrainResolveMissing[];
 }
 
 // ---------- 轴向偏移工具 ----------

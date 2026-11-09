@@ -15,6 +15,7 @@ import type { TransitionCursor } from './delta.js';
 import { collectTransitions } from './delta.js';
 import { evaluateTriggerCondition, hasEventCondition, hasWorldCondition } from './conditions.js';
 import { resolveStatePath } from './state.js';
+import { compileTerrainTriggers } from './terrain.js';
 
 export const MAX_TRIGGER_FIRINGS = 512;
 
@@ -112,16 +113,40 @@ function triggerOrder(state: GameState): Map<string, number> {
   return order;
 }
 
-function sortDefs(defs: TriggerDef[], order: Map<string, number>): TriggerDef[] {
-  return [...defs].sort((a, b) => {
+/** 引擎使用的全部定义：地形实例触发器在前，地图触发器在后 */
+function allDefs(state: GameState): TriggerDef[] {
+  return [...compileTerrainTriggers(state), ...state.triggers];
+}
+
+/** 地形触发器层级 0，地图触发器层级 1；同一队列地形先结算 */
+function tierOf(def: TriggerDef): number {
+  return def.terrain ? 0 : 1;
+}
+
+/** 队列排序：层级 → 地形(槽位/地块/priority/id) 或 地图(priority/定义序/id) */
+function compareDefs(a: TriggerDef, b: TriggerDef, order: Map<string, number>): number {
+  const ta = tierOf(a);
+  const tb = tierOf(b);
+  if (ta !== tb) return ta - tb;
+  if (a.terrain && b.terrain) {
+    if (a.terrain.slot !== b.terrain.slot) return a.terrain.slot - b.terrain.slot;
+    if (a.terrain.tile !== b.terrain.tile) return a.terrain.tile - b.terrain.tile;
     const pa = a.priority ?? 0;
     const pb = b.priority ?? 0;
     if (pa !== pb) return pb - pa;
-    const oa = order.get(a.id) ?? 0;
-    const ob = order.get(b.id) ?? 0;
-    if (oa !== ob) return oa - ob;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
+  }
+  const pa = a.priority ?? 0;
+  const pb = b.priority ?? 0;
+  if (pa !== pb) return pb - pa;
+  const oa = order.get(a.id) ?? 0;
+  const ob = order.get(b.id) ?? 0;
+  if (oa !== ob) return oa - ob;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function sortDefs(defs: TriggerDef[], order: Map<string, number>): TriggerDef[] {
+  return [...defs].sort((a, b) => compareDefs(a, b, order));
 }
 
 function isEligible(def: TriggerDef, state: GameState, firedThisTx: ReadonlySet<string>): boolean {
@@ -143,6 +168,7 @@ function scheduleDelay(
   if (def.once && (runtime.firedCounts[def.id] ?? 0) > 0) return;
   if (runtime.pending.some((p) => p.triggerId === def.id)) return;
   const pending: PendingTrigger = { triggerId: def.id, serial: runtime.nextSerial++ };
+  if (def.terrain) pending.terrain = { ...def.terrain };
   if (def.delay.unit === 'intent') pending.dueIntentSeq = runtime.intentSeq + def.delay.amount;
   else if (def.delay.unit === 'turn') pending.dueTurnSeq = runtime.turnSeq + def.delay.amount;
   else pending.dueRound = state.turn + def.delay.amount;
@@ -159,27 +185,22 @@ function runActionPass(
   firedThisTx: Set<string>,
   counter: { value: number },
   initialDeltas?: TriggerDelta[],
+  /** AI 事务只跑地形触发器动作条件；地图触发器保持原有只响应 HUMAN 意图的语义 */
+  terrainOnly = false,
 ): void {
   const { state, chain, executor } = input;
   const runtime = state.triggerRuntime;
   if (!runtime) return;
   const order = triggerOrder(state);
   // 纯状态触发器（无事件叶子）只在状态监听 pass 求值，避免随每个 delta 重复触发
-  const defs = sortDefs(state.triggers.filter((t) => hasEventCondition(t.when)), order);
+  const source = allDefs(state).filter((t) => !terrainOnly || t.terrain);
+  const defs = sortDefs(source.filter((t) => hasEventCondition(t.when)), order);
   const queue: Array<{ def: TriggerDef; bindings: TriggerBindings }> = [];
   const queued = new Set<string>();
   const scheduled = new Set<string>();
 
   const sortQueue = (): void => {
-    queue.sort((a, b) => {
-      const pa = a.def.priority ?? 0;
-      const pb = b.def.priority ?? 0;
-      if (pa !== pb) return pb - pa;
-      const oa = order.get(a.def.id) ?? 0;
-      const ob = order.get(b.def.id) ?? 0;
-      if (oa !== ob) return oa - ob;
-      return a.def.id < b.def.id ? -1 : a.def.id > b.def.id ? 1 : 0;
-    });
+    queue.sort((a, b) => compareDefs(a.def, b.def, order));
   };
 
   const enqueueMatching = (delta: TriggerDelta): void => {
@@ -260,7 +281,7 @@ function runWorldPass(
   const order = triggerOrder(state);
   // 只有含回合类条件（或 or 分支里含回合条件）的触发器才需要在回合 pass 里求值，
   // 纯动作触发器已在动作 pass 处理，重复参与会随每个转换重复触发。
-  const defs = sortDefs(state.triggers.filter((t) => hasWorldCondition(t.when)), order);
+  const defs = sortDefs(allDefs(state).filter((t) => hasWorldCondition(t.when)), order);
   const queue: WorldWork[] = [];
 
   const sortQueue = (): void => {
@@ -268,13 +289,7 @@ function runWorldPass(
       if (a.transition.eventIndex !== b.transition.eventIndex) {
         return a.transition.eventIndex - b.transition.eventIndex;
       }
-      const pa = a.def.priority ?? 0;
-      const pb = b.def.priority ?? 0;
-      if (pa !== pb) return pb - pa;
-      const oa = order.get(a.def.id) ?? 0;
-      const ob = order.get(b.def.id) ?? 0;
-      if (oa !== ob) return oa - ob;
-      return a.def.id < b.def.id ? -1 : a.def.id > b.def.id ? 1 : 0;
+      return compareDefs(a.def, b.def, order);
     });
   };
 
@@ -377,7 +392,7 @@ function runStateWatchPass(
   const runtime = state.triggerRuntime;
   if (!runtime) return;
   const order = triggerOrder(state);
-  const defs = sortDefs(state.triggers.filter((t) => !hasEventCondition(t.when)), order);
+  const defs = sortDefs(allDefs(state).filter((t) => !hasEventCondition(t.when)), order);
   if (defs.length === 0) return;
   const watch = (runtime.stateWatch ??= {});
   const toFire: Array<{ def: TriggerDef; bindings: TriggerBindings }> = [];
@@ -440,7 +455,18 @@ function runDueDelays(
   const { state, chain, executor } = input;
   const runtime = state.triggerRuntime;
   if (!runtime) return false;
-  const due = runtime.pending.filter((p) => isDue(p, state)).sort((a, b) => a.serial - b.serial);
+  const due = runtime.pending
+    .filter((p) => isDue(p, state))
+    .sort((a, b) => {
+      const ta = a.terrain ? 0 : 1;
+      const tb = b.terrain ? 0 : 1;
+      if (ta !== tb) return ta - tb;
+      if (a.terrain && b.terrain) {
+        if (a.terrain.slot !== b.terrain.slot) return a.terrain.slot - b.terrain.slot;
+        if (a.terrain.tile !== b.terrain.tile) return a.terrain.tile - b.terrain.tile;
+      }
+      return a.serial - b.serial;
+    });
   if (due.length === 0) return false;
   if (counter.value >= MAX_TRIGGER_FIRINGS) {
     chain.push({ level: 5, kind: 'TRIGGER_OVERFLOW', transactionSeq: runtime.transactionSeq });
@@ -448,7 +474,7 @@ function runDueDelays(
   }
   const dueSerials = new Set(due.map((p) => p.serial));
   runtime.pending = runtime.pending.filter((p) => !dueSerials.has(p.serial));
-  const byId = new Map(state.triggers.map((t) => [t.id, t]));
+  const byId = new Map(allDefs(state).map((t) => [t.id, t]));
 
   let executed = false;
   for (const pending of due) {
@@ -489,6 +515,7 @@ export function runTriggerTransaction(input: TriggerTransactionInput): void {
   const counter = { value: 0 };
 
   if (input.human) runActionPass(input, firedThisTx, counter);
+  else runActionPass(input, firedThisTx, counter, undefined, true);
   if (input.state.finished) return;
 
   const world = createWorldPassState(input);

@@ -287,6 +287,22 @@ function matchLeafBoolean(
       if (raw === 'any') return fired.size > 0;
       return fired.has(raw);
     }
+    case 'soldier_enter':
+    case 'soldier_leave': {
+      const delta = ctx.delta;
+      if (!delta) return false;
+      const raw = paramValue(cond, 'tile', cond.tile, env, overrides);
+      if (raw === undefined) return false;
+      const n = Number(raw);
+      if (!Number.isInteger(n)) return false;
+      const t = tileOf(delta, n);
+      if (!t) return false;
+      const before = t.before.soldier;
+      const after = t.after.soldier;
+      const ownerChanged = !!before && !!after && before.owner !== after.owner;
+      if (cond.op === 'soldier_enter') return (!!after && !before) || ownerChanged;
+      return (!!before && !after) || ownerChanged;
+    }
     case 'phase_start':
     case 'phase_end': {
       const tx = ctx.transition;
@@ -577,6 +593,8 @@ function contextCovers(cond: TriggerCondition, ctx: TriggerMatchContext): boolea
       return contextCovers(cond.item, ctx);
     case 'tile_owner_changed':
     case 'force_gone':
+    case 'soldier_enter':
+    case 'soldier_leave':
       return !!ctx.delta;
     case 'phase_start':
     case 'phase_end':
@@ -618,6 +636,8 @@ export function hasEventCondition(cond: TriggerCondition): boolean {
     case 'phase_start':
     case 'phase_end':
     case 'turn_start':
+    case 'soldier_enter':
+    case 'soldier_leave':
     case 'trigger_fired':
       return true;
     case 'state_assert':

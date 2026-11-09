@@ -5,13 +5,12 @@ import {
   FLAG_IMAGE_NUMS,
   NEUTRAL_FLAG_FILES,
   TERRAIN,
-  TERRAIN_COLORS,
   TERRAIN_IMAGE_KEYS,
   TILE_OWNER,
   flagColor,
   flagImageOwner,
-  terrainImage,
 } from '../core/constants';
+import { terrainColor, terrainTextureUrl, type TerrainMetaMap } from '../core/terrain-display';
 import { centerOf, computeLayout, hexPath, type HexLayout } from './geometry';
 
 const FLAG_IMG_HEX_R = 100;
@@ -54,9 +53,9 @@ function preloadFlag(flagNum: number): void {
   img.onerror = fireSpriteWatchers;
 }
 
-function preloadTerrain(terrain: number): void {
-  if (terrainSprites[terrain] !== undefined) return;
-  const url = terrainImage(terrain);
+function preloadTerrain(terrain: number, url: string | null): void {
+  const existing = terrainSprites[terrain];
+  if (existing && existing.src.endsWith(url ?? '')) return;
   if (!url) {
     terrainSprites[terrain] = null;
     return;
@@ -68,12 +67,21 @@ function preloadTerrain(terrain: number): void {
   terrainSprites[terrain] = img;
 }
 
+/** 预载编辑器地形贴图：内置 + 当前地图引用的自定义地形 */
+export function preloadEditorTerrains(meta: TerrainMetaMap): void {
+  for (const t of TERRAIN_IMAGE_KEYS) preloadTerrain(t, terrainTextureUrl(t, meta));
+  for (const key of Object.keys(meta)) {
+    const t = Number(key);
+    preloadTerrain(t, terrainTextureUrl(t, meta));
+  }
+}
+
 /** 预载全部精灵：旗帜（含中立 0/255）与地形贴图 */
 export function preloadAllFlags(): void {
   for (const n of FLAG_IMAGE_NUMS) preloadFlag(n);
   for (const n of Object.keys(NEUTRAL_FLAG_FILES)) preloadFlag(Number(n));
   if (!FLAG_IMAGE_NUMS.includes(8)) preloadFlag(8);
-  for (const t of TERRAIN_IMAGE_KEYS) preloadTerrain(t);
+  for (const t of TERRAIN_IMAGE_KEYS) preloadTerrain(t, terrainTextureUrl(t, {}));
 }
 
 /** 归属 → 旗帜编号（野生 0 / 阻挡 255 / 未知 8） */
@@ -137,11 +145,12 @@ export function draw(
   cssH: number,
   map: MapFileData,
   view: ViewState,
-  opts: { hover?: number } = {},
+  opts: { hover?: number; terrainMeta?: TerrainMetaMap } = {},
 ): HexLayout {
   const { column, row, battlefield } = map;
   const layout = computeLayout(column, row, cssW, cssH, view.zoom, view.panX, view.panY);
   const hover = opts.hover ?? -1;
+  const terrainMeta = opts.terrainMeta ?? {};
 
   ctx.clearRect(0, 0, cssW, cssH);
   ctx.fillStyle = '#16181d';
@@ -159,7 +168,7 @@ export function draw(
       ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
     } else {
       hexPath(ctx, cx, cy, layout.size);
-      ctx.fillStyle = TERRAIN_COLORS[terrain] ?? '#888888';
+      ctx.fillStyle = terrainColor(terrain, terrainMeta);
       ctx.fill();
     }
     hexPath(ctx, cx, cy, layout.size);
@@ -227,7 +236,7 @@ export function drawPreview(
       ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
     } else {
       hexPath(ctx, cx, cy, size);
-      ctx.fillStyle = TERRAIN_COLORS[terrain] ?? '#888888';
+      ctx.fillStyle = terrainColor(terrain, {});
       ctx.fill();
     }
     hexPath(ctx, cx, cy, size);

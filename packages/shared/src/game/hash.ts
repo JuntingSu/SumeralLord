@@ -36,6 +36,12 @@ export function hashGameState(state: GameState): string {
     triggerMode: state.triggerMode,
     fogMode: state.fogMode ?? false,
     triggers: state.triggers,
+    terrainDefs: (state.terrainDefs ?? []).map((def) => ({
+      slot: def.slot,
+      asset_id: def.asset_id,
+      version: def.version,
+      logic: def.logic,
+    })),
     turnOrder: [...state.turnOrder],
     controlledSeat: state.controlledSeat,
     humanPlayerId: state.humanPlayerId,
@@ -62,6 +68,7 @@ export function hashGameState(state: GameState): string {
               p.dueRound ?? -1,
               p.filterBindings ?? null,
               p.preStateValues ?? null,
+              p.terrain ?? null,
             ]),
         }
       : null,

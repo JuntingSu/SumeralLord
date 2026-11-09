@@ -10,7 +10,7 @@ import {
   type StateValueKind,
 } from '@dl/shared';
 import type { MapFileData } from '@dl/shared';
-import { NO_SOLDIER_TERRAIN, TERRAIN, TILE_OWNER } from './constants';
+import { NO_SOLDIER_TERRAIN, TILE_OWNER } from './constants';
 
 export type IssueLevel = 'error' | 'warn';
 
@@ -31,6 +31,7 @@ function validateKindValue(
   value: unknown,
   ctx: StatePathContext,
   nullable = false,
+  terrains: ReadonlySet<number> = TERRAINS,
 ): boolean {
   if (value === null) return !!nullable || kind === 'owner';
   switch (kind) {
@@ -43,7 +44,7 @@ function validateKindValue(
     case 'phase':
       return typeof value === 'string' && PHASES.has(value);
     case 'terrain':
-      return typeof value === 'number' && TERRAINS.has(value);
+      return typeof value === 'number' && terrains.has(value);
     case 'difficulty':
       return typeof value === 'number' && DIFFICULTIES.has(value);
     case 'seat':
@@ -62,15 +63,21 @@ function validateKindValue(
   }
 }
 
-function checkStateConditions(c: unknown, label: string, ctx: StatePathContext, issues: MapIssue[]): void {
+function checkStateConditions(
+  c: unknown,
+  label: string,
+  ctx: StatePathContext,
+  issues: MapIssue[],
+  terrains: ReadonlySet<number> = TERRAINS,
+): void {
   const cond = c as AnyObj | null;
   if (!cond || typeof cond !== 'object') return;
   if ((cond.op === 'and' || cond.op === 'or') && Array.isArray(cond.items)) {
-    cond.items.forEach((x) => checkStateConditions(x, label, ctx, issues));
+    cond.items.forEach((x) => checkStateConditions(x, label, ctx, issues, terrains));
     return;
   }
   if (cond.op === 'not') {
-    checkStateConditions(cond.item, label, ctx, issues);
+    checkStateConditions(cond.item, label, ctx, issues, terrains);
     return;
   }
   if (cond.op === 'state_assert') {
@@ -110,7 +117,7 @@ function checkStateConditions(c: unknown, label: string, ctx: StatePathContext, 
             issues.push({ level: 'error', text: `${label}：只有整数变量支持大小比较` });
           }
         }
-      } else if (kind && !validateKindValue(kind, cond.value, ctx, !!templateDef?.nullable)) {
+      } else if (kind && !validateKindValue(kind, cond.value, ctx, !!templateDef?.nullable, terrains)) {
         issues.push({ level: 'error', text: `${label}：预期值与 gamestate 变量类型不匹配` });
       }
     }
@@ -125,6 +132,13 @@ export function collectMapIssues(map: unknown): MapIssue[] {
     return issues;
   }
   const m = map as AnyObj;
+  const customSlots = new Set<number>();
+  if (Array.isArray(m.terrain_refs)) {
+    for (const ref of m.terrain_refs as AnyObj[]) {
+      if (ref && typeof ref.slot === 'number') customSlots.add(ref.slot);
+    }
+  }
+  const allTerrains = new Set<number>([...TERRAINS, ...customSlots]);
 
   if (typeof m.title !== 'string') issues.push({ level: 'error', text: 'title 必须为字符串' });
   if (typeof m.row !== 'number' || !Number.isInteger(m.row) || m.row < 1) {
@@ -180,7 +194,7 @@ export function collectMapIssues(map: unknown): MapIssue[] {
     });
   }
 
-  const terrainOk = new Set<number>([TERRAIN.PLAIN, TERRAIN.CITY, TERRAIN.OCEAN, TERRAIN.MOUNTAIN, TERRAIN.VOID]);
+  const terrainOk = allTerrains;
   const ownerOk = (o: number): boolean =>
     o === TILE_OWNER.EMPTY || o === TILE_OWNER.BLOCKER || o === TILE_OWNER.WILD || (o >= 1 && o <= 127);
   let terrain2 = 0;
@@ -199,7 +213,7 @@ export function collectMapIssues(map: unknown): MapIssue[] {
         if (t === 2) terrain2 += 1;
         issues.push({
           level: 'error',
-          text: `地块 ${i}：地形值 ${t} 非法（合法 0/1/3/4/5，编码 2 已废弃）`,
+          text: `地块 ${i}：地形值 ${t} 非法（合法 0/1/3/4/5 或已引用槽位 64..）`,
         });
       }
       if (!ownerOk(o)) {
@@ -263,7 +277,7 @@ export function collectMapIssues(map: unknown): MapIssue[] {
         if (!t.when || typeof t.when !== 'object') {
           issues.push({ level: 'error', text: `触发器 ${i + 1}：缺少 when` });
         } else {
-          checkStateConditions(t.when, `触发器 ${i + 1}`, pathCtx, issues);
+          checkStateConditions(t.when, `触发器 ${i + 1}`, pathCtx, issues, allTerrains);
         }
         if (Array.isArray(t.effects)) {
           (t.effects as AnyObj[]).forEach((e) => {

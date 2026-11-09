@@ -14,9 +14,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { TERRAIN, TILE_OWNER, isFullBreak, isNeutralOwner } from '@dl/shared';
-import type { GameState, Phase, SoldierState } from '@dl/shared';
-import { neighborsOf } from '@dl/shared';
+import { TERRAIN, TILE_OWNER, TerrainCatalog, isFullBreak, isNeutralOwner } from '@dl/shared';
+import type { GameState, Phase, SoldierState, TerrainRuntimeDef } from '@dl/shared';
 import { computeDimTiles } from '../game/dim';
 import type { FogLevel } from '../game/fog';
 import type { EventAnimator } from '../canvas/animator';
@@ -81,6 +80,8 @@ interface BoardCanvasProps {  board: GameState;
   fogLevels: FogLevel[] | null;
   /** 迷雾中的地形快照；null = 使用棋盘实时地形 */
   terrainView?: number[] | null;
+  /** 自定义地形运行时定义（贴图/颜色/据点性）；缺省 = 仅内置 */
+  terrainDefs?: TerrainRuntimeDef[] | null;
   phase: Phase;
   selected: number | null;
   onTileClick: (tile: number) => void;
@@ -218,6 +219,7 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
   fogEnabled,
   fogLevels,
   terrainView,
+  terrainDefs,
   phase,
   selected,
   onTileClick,
@@ -235,6 +237,11 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
   const dragRef = useRef<DragState | null>(null);
   const spritesRef = useRef<Record<string, SpriteEntry>>({});
   const terrainRef = useRef<Record<number, HTMLImageElement>>({});
+  const terrainCatalog = useMemo(() => new TerrainCatalog(terrainDefs ?? []), [terrainDefs]);
+  const terrainDefMap = useMemo(
+    () => new Map((terrainDefs ?? []).map((def) => [def.slot, def])),
+    [terrainDefs],
+  );
   const thornRef = useRef<HTMLImageElement | null>(null);
   /** 地形贴图加载计数：加载完成后让静态层重绘 */
   const [terrainVersion, setTerrainVersion] = useState(0);
@@ -424,15 +431,18 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
       if (terrain === TERRAIN.VOID) continue;
       const c = tx(centerOf(i, columns, size, offX, offY, totalH));
       const img = terrainRef.current[terrain];
+      const def = terrainDefMap.get(terrain);
       if (img && img.complete && img.naturalWidth > 0) {
         // 贴图与旗帜同规格（六边形 R=100），按地块半径铺满整格
         const s = (size * view.scale) / FLAG_IMG_HEX_R;
         const w = img.naturalWidth * s;
         const h = img.naturalHeight * s;
         ctx.drawImage(img, c.cx - w / 2, c.cy - h / 2, w, h);
+      } else if (def?.logic.style.transparent) {
+        // 自定义透明地形：不填充，仅保留地块轮廓
       } else {
         hexPath(ctx, c.cx, c.cy, size * view.scale);
-        ctx.fillStyle = TERRAIN_COLORS[terrain] ?? '#9e9e9e';
+        ctx.fillStyle = def?.logic.style.color ?? TERRAIN_COLORS[terrain] ?? '#9e9e9e';
         ctx.fill();
       }
       hexPath(ctx, c.cx, c.cy, size * view.scale);
@@ -458,7 +468,7 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
       }
     }
 
-  }, [board, fogEnabled, fogLevels, terrainView, view, canvasSize, terrainVersion]);
+  }, [board, fogEnabled, fogLevels, terrainView, view, canvasSize, terrainVersion, terrainDefMap]);
 
   // 荆棘贴图预加载（overlay 每帧重绘，加载完成即可显示）
   useEffect(() => {
@@ -467,18 +477,21 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
     thornRef.current = img;
   }, []);
 
-  // 地形贴图预加载（虚空无贴图；每张加载完成触发一次静态层重绘）
+  // 地形贴图预加载（内置 + 自定义；虚空/无图跳过；每张加载完成触发一次静态层重绘）
   useEffect(() => {
-    for (const t of TERRAIN_TEXTURE_KEYS) {
-      if (terrainRef.current[t] !== undefined) continue;
-      const url = terrainImgUrl(t);
+    const urls = new Map<number, string | null>();
+    for (const t of TERRAIN_TEXTURE_KEYS) urls.set(t, terrainImgUrl(t));
+    for (const def of terrainDefs ?? []) urls.set(def.slot, def.textureUrl);
+    for (const [t, url] of urls) {
       if (!url) continue;
+      const existing = terrainRef.current[t];
+      if (existing && existing.src.endsWith(url)) continue;
       const img = new Image();
       img.onload = () => setTerrainVersion((v) => v + 1);
       img.src = url;
       terrainRef.current[t] = img;
     }
-  }, []);
+  }, [terrainDefs]);
 
   // 旗帜 sprite 预加载（flag 为负数 → 个人皮肤 usr_{-flag}，加载失败自然走色块兜底）
   useEffect(() => {
@@ -598,7 +611,11 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
             const isAlly = (a: number, b: number) =>
               !isNeutralOwner(a) && !isNeutralOwner(b) && teamOf(a) !== undefined && teamOf(a) === teamOf(b);
             const wrapW = SQRT3 * size * columns;
-            for (const n of neighborsOf(selected, geo)) {
+            for (const n of terrainCatalog.reachableTiles(
+              selected,
+              (i) => board.tiles[i].terrain,
+              geo,
+            )) {
               if (fogEnabled && fogLevels && fogLevels[n] !== 'visible') continue;
               const t = board.tiles[n];
               // 1. 同队兵：不显示任何效果
@@ -706,7 +723,7 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
 
         // 据点：沿地块轮廓在旗面上描一圈金色纯色（空据点同样标出；线宽为初版的 2 倍）
         for (let i = 0; i < board.tiles.length; i++) {
-          if (board.tiles[i].terrain !== TERRAIN.CITY) continue;
+          if (!terrainCatalog.isStronghold(board.tiles[i].terrain)) continue;
           if (fogEnabled && fogLevels && fogLevels[i] !== 'visible') continue;
           const c = tx(centerOf(i, columns, size, offX, offY, totalH));
           // 描边以路径为中心向两侧展开：半径内缩半个线宽，外沿正好贴地块边界，不出框
@@ -772,7 +789,7 @@ const BoardCanvas = forwardRef<BoardCanvasHandle, BoardCanvasProps>(function Boa
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [board, boardSoldiers, selected, phase, mySeat, isSpectator, fogEnabled, fogLevels, flagOf, victorySeats, animatorRef, drawSoldier, dimTiles, canvasSize]);
+  }, [board, boardSoldiers, selected, phase, mySeat, isSpectator, fogEnabled, fogLevels, flagOf, victorySeats, animatorRef, drawSoldier, dimTiles, canvasSize, terrainCatalog]);
 
   const overlayApi = useMemo(
     () => ({

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { TERRAIN } from '@dl/shared';
-import type { BattlefieldTile } from '@dl/shared';
+import type { BattlefieldTile, TerrainRuntimeDef } from '@dl/shared';
 
 /** 地形色（缩略图用）：山地用棕色以示高低起伏，虚空透明不绘制 */
 const TERRAIN_COLORS: Record<number, string> = {
@@ -16,11 +16,14 @@ interface HexMapPreviewProps {
   row: number;
   height?: number;
   className?: string;
+  /** 自定义地形定义（颜色/透明） */
+  terrainDefs?: TerrainRuntimeDef[] | null;
 }
 
 /** 六边形地图缩略图：尖顶、even-r（偶数行右移）、index 0 在左下；据点不标记归属（势力信息见对局侧栏） */
-export default function HexMapPreview({ battlefield, column, row, height = 260, className }: HexMapPreviewProps) {
+export default function HexMapPreview({ battlefield, column, row, height = 260, className, terrainDefs }: HexMapPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const terrainDefMap = new Map((terrainDefs ?? []).map((def) => [def.slot, def]));
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -77,9 +80,11 @@ export default function HexMapPreview({ battlefield, column, row, height = 260, 
       for (let i = 0; i < battlefield.length; i++) {
         const terrain = battlefield[i][0];
         if (terrain === TERRAIN.VOID) continue; // 虚空完全透明
+        const def = terrainDefMap.get(terrain);
+        if (def?.logic.style.transparent) continue;
         const { cx, cy } = centerOf(i);
         hexPath(cx, cy, size);
-        ctx.fillStyle = TERRAIN_COLORS[terrain] ?? '#9e9e9e';
+        ctx.fillStyle = def?.logic.style.color ?? TERRAIN_COLORS[terrain] ?? '#9e9e9e';
         ctx.fill();
         ctx.strokeStyle = 'rgba(10,15,24,0.85)';
         ctx.lineWidth = 1;
@@ -120,7 +125,7 @@ export default function HexMapPreview({ battlefield, column, row, height = 260, 
       observer?.disconnect();
       window.removeEventListener('resize', draw);
     };
-  }, [battlefield, column, row, height]);
+  }, [battlefield, column, row, height, terrainDefs]);
 
   return <canvas ref={canvasRef} className={className} style={{ width: '100%', height }} />;
 }

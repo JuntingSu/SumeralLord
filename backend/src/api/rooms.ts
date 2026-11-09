@@ -15,7 +15,7 @@ import {
   TransferHostBodySchema,
   randomSym1v1Map,
 } from '@dl/shared';
-import type { CreateRoomResult, JoinRoomResult, MapFullData, SeatAssignment } from '@dl/shared';
+import type { CreateRoomResult, JoinRoomResult, MapFullData, SeatAssignment, TerrainRuntimeDef } from '@dl/shared';
 import { users } from '../db/schema.js';
 import { hasSkin } from '../skin.js';
 import { RoomError, type RoomUser } from '../room/manager.js';
@@ -208,7 +208,7 @@ export const roomRoutes: FastifyPluginAsync = async (app) => {
       // 皮肤用负数 flag 编码（-playerId → /static/skin/usr_{playerId}.png），由前端按 flag 派生 URL；
       // AI / 无玩家 / 未上传皮肤的势力保持地图原旗帜。只改副本，不动地图目录缓存。
       // 必须在 randomSpawn 重排之后执行：旗帜跟随玩家最终落到的 seat，而非房间内的原始选择。
-      let gameMap = map;
+      let gameMap: MapFullData & { terrain_defs?: TerrainRuntimeDef[] } = map;
       if (roomData.usePersonalSkin) {
         const skinPlayerOfSeat = new Map<number, number>();
         for (const a of seatAssignments) {
@@ -222,6 +222,23 @@ export const roomRoutes: FastifyPluginAsync = async (app) => {
             ),
           };
         }
+      }
+
+      // 自定义地形：服务端按地图钉住的版本解析，解析失败拒绝开局
+      if (gameMap.terrain_refs && gameMap.terrain_refs.length > 0) {
+        const resolved = app.assets.resolveTerrainRefs(gameMap.terrain_refs, undefined);
+        if (resolved.missing.length > 0) {
+          const list = resolved.missing
+            .map((m) => `槽位 ${m.slot ?? '?'}（${m.id} v${m.version}，${m.reason}）`)
+            .join('、');
+          return fail(
+            reply,
+            409,
+            ERROR_CODES.ASSET_NOT_PUBLISHED,
+            `地图引用的地形不可用：${list}`,
+          );
+        }
+        gameMap = { ...gameMap, terrain_defs: resolved.defs };
       }
 
       const { game, startMsg } = app.games.create({

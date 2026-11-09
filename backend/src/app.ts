@@ -114,6 +114,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   const assetStore = new AssetStore({ db, dir: assetsDir });
   app.decorate('assetsDir', assetsDir);
   app.decorate('assets', assetStore);
+  // 个人作品发布门禁与地形引用表需要素材库
+  userMaps.setAssets(assetStore);
   app.addHook('onRequest', async (request, reply) => {
     if (request.url.startsWith('/static/user-maps/')) {
       return reply.status(404).send({ success: false, code: 'MAP_NOT_FOUND', message: '地图不存在' });

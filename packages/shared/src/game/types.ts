@@ -1,6 +1,7 @@
 // 对局核心类型：GameState / 事件（四级）/ reducer 契约（规则 v2 §11）
 import type { PlayerIntent, ConsensusPayload } from '../protocol.js';
 import type { MapFullData, RoomTimeSettings } from '../types.js';
+import type { TerrainRuntimeDef } from '../terrain-catalog.js';
 import type { TextPlacement, TriggerDef, TriggerRuntime } from './trigger/types.js';
 
 /** 回合四阶段（§6.1）。PREPARE/END 为自动阶段，静止态只会是 ACTION / ADD_POINT */
@@ -92,6 +93,8 @@ export interface GameState {
   fogMode?: boolean;
   /** 地图触发器定义（普通对局空数组）；执行受 triggerMode 控制 */
   triggers: TriggerDef[];
+  /** 自定义地形运行时定义（地图只存 terrain_refs；开局解析后带入） */
+  terrainDefs?: TerrainRuntimeDef[];
   /** 演示模式规则；普通对局为 undefined */
   demo?: DemoRules;
 }
@@ -194,7 +197,7 @@ export interface SeatAssignment {
 }
 
 export interface InitStateInput {
-  map: MapFullData;
+  map: MapFullData & { terrain_defs?: TerrainRuntimeDef[] };
   seatAssignments: SeatAssignment[];
   /** 随机种子（GAME_START.seed 透传；AI 决策与确定性随机使用，双端一致） */
   seed: string;

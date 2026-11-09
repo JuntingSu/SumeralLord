@@ -1,8 +1,8 @@
 // 战争迷雾三档计算（前端规划 §4.3）：visible / explored / hidden。
 // 装饰性定位（WS 明文含全部意图），由房间 fogMode 开关决定是否启用。
 // 滚筒地图（cylindrical）：邻居计算需列 wrap——复用 shared neighborsOf。
-import type { BoardGeometry } from '@dl/shared';
-import { neighborsOf } from '@dl/shared';
+import type { BoardGeometry, TerrainRuntimeDef } from '@dl/shared';
+import { TerrainCatalog, neighborsOf } from '@dl/shared';
 
 export type FogLevel = 'visible' | 'explored' | 'hidden';
 
@@ -26,6 +26,10 @@ export function computeFog(
   prevExplored: ReadonlySet<number>,
   /** 战役触发器覆盖：enabled 强制开关；revealed 永久揭示；hidden 强制隐藏；revealed 优先 */
   overrides?: FogOverrides | null,
+  /** 自定义地形：地块地形值查询（省略则只按标准六邻） */
+  terrainAt?: ((index: number) => number) | null,
+  /** 自定义地形运行时定义 */
+  terrainDefs?: TerrainRuntimeDef[] | null,
 ): { levels: FogLevel[]; explored: Set<number> } {
   const total = rows * columns;
   const levels: FogLevel[] = new Array(total).fill('hidden');
@@ -34,9 +38,15 @@ export function computeFog(
   if (enabled) {
     const geo: BoardGeometry = { rows, columns, cylindrical };
     const visible = new Set<number>();
+    const hasCustom = (terrainDefs?.length ?? 0) > 0 && !!terrainAt;
+    const catalog = hasCustom ? new TerrainCatalog(terrainDefs ?? []) : null;
     for (const t of mySoldierTiles) {
       visible.add(t);
-      for (const n of neighborsOf(t, geo)) visible.add(n);
+      if (catalog && terrainAt) {
+        for (const n of catalog.visibleTiles(t, terrainAt, geo)) visible.add(n);
+      } else {
+        for (const n of neighborsOf(t, geo)) visible.add(n);
+      }
     }
     for (const t of visible) explored.add(t);
     for (const t of prevExplored) explored.add(t);

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { applyIntent } from '@dl/shared';
-import type { GameEvent, GameState, PlayerIntent, RoomData, RoomServerMsg } from '@dl/shared';
+import type { GameEvent, GameState, MapFullData, PlayerIntent, RoomData, RoomServerMsg, TerrainRuntimeDef } from '@dl/shared';
 import { useAuth } from '../stores/auth';
 import { useGame, attachTransport } from '../stores/game';
 import { useRoom } from '../stores/room';
@@ -314,8 +314,10 @@ export default function Game() {
       fogEnabled,
       exploredMemo,
       board.fogOverrides,
+      (i) => board.tiles[i].terrain,
+      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
     ).levels;
-  }, [board, mySoldierTiles, fogEnabled, exploredMemo]);
+  }, [board, mySoldierTiles, fogEnabled, exploredMemo, map]);
   const fogActive = !isSpectator && (fogEnabled || (fogLevels?.some((l) => l !== 'visible') ?? false));
   // 跨回合已探索记忆（渲染期外更新）
   useEffect(() => {
@@ -328,6 +330,8 @@ export default function Game() {
       fogEnabled,
       exploredMemo,
       board.fogOverrides,
+      (i) => board.tiles[i].terrain,
+      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
     );
     setExploredMemo(explored);
   }, [board, mySoldierTiles, fogEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -767,6 +771,7 @@ export default function Game() {
             fogEnabled={fogActive}
             fogLevels={fogLevels}
             terrainView={terrainView}
+            terrainDefs={(map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null}
             phase={phase}
             selected={selected}
             onTileClick={handleTileClick}

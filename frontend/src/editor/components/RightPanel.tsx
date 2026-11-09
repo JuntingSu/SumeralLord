@@ -1,9 +1,13 @@
-// 右栏：地图信息 / 势力 / 触发器管理。
+// 右栏：地图信息 / 势力 / 地形 / 触发器管理。
 import { useEffect, useRef, useState } from 'react';
-import type { MapFileData, MapPlayer } from '@dl/shared';
+import { useNavigate } from 'react-router-dom';
+import { collectTerrainUsage } from '@dl/shared';
+import type { AssetMeta, MapFileData, MapPlayer } from '@dl/shared';
 import { AI_LABELS, AI_LEVELS, FLAG_IMAGE_NUMS, flagColor, flagImage } from '../core/constants';
+import { stashEditorSnapshot } from '../core/handoff';
 import { useEditorStore } from '../store/editorStore';
 import { TriggerManagerPanel } from '../trigger/components/TriggerManagerPanel';
+import { TerrainImportDialog } from './TerrainImportDialog';
 
 function hasTriggers(map: MapFileData): boolean {
   return Array.isArray(map.triggers) && map.triggers.length > 0;
@@ -451,6 +455,115 @@ function PlayersTab({ hidden }: { hidden: boolean }) {
   );
 }
 
+function TerrainsTab({ hidden }: { hidden: boolean }) {
+  const map = useEditorStore((s) => s.map);
+  const terrainMeta = useEditorStore((s) => s.terrainMeta);
+  const removeTerrain = useEditorStore((s) => s.removeTerrain);
+  const addTerrain = useEditorStore((s) => s.addTerrain);
+  const setStatus = useEditorStore((s) => s.setStatus);
+  const navigate = useNavigate();
+  const [importOpen, setImportOpen] = useState(false);
+  if (!map) return null;
+
+  const refs = [...(map.terrain_refs ?? [])].sort((a, b) => a.slot - b.slot);
+  const importedIds = new Set(refs.map((ref) => ref.asset_id));
+
+  const viewTerrain = (ref: NonNullable<MapFileData['terrain_refs']>[number]) => {
+    const state = useEditorStore.getState();
+    if (!state.map) return;
+    stashEditorSnapshot({
+      map: JSON.parse(JSON.stringify(state.map)) as MapFileData,
+      workId: state.work?.id ?? null,
+      workHash: state.work?.hash ?? '',
+      activeTab: 'terrains',
+      view: { ...state.view },
+      dirty: state.isWorkDirty(),
+    });
+    navigate(
+      `/profile/assets/${encodeURIComponent(ref.asset_id)}/view?from=mapeditor&version=${ref.version}`,
+    );
+  };
+
+  const deleteTerrain = (slot: number) => {
+    if (!map) return;
+    const usage = collectTerrainUsage(map, slot);
+    const ok = window.confirm(
+      `删除地形 ${slot}？\n将影响 ${usage.tiles} 个地块（改为平原）、${usage.triggers} 个地图触发器（地形参数改为平原）；后续地形编号整体 -1。`,
+    );
+    if (!ok) return;
+    const removed = removeTerrain(slot);
+    if (removed) {
+      setStatus(`已删除地形 ${slot}：${removed.tiles} 个地块改为平原`);
+    }
+  };
+
+  return (
+    <div className="tab-page" id="tab-terrains" hidden={hidden}>
+      <div id="terrain-list">
+        {refs.length === 0 ? (
+          <p className="trg-empty">还没有引用地形。点击下方按钮从个人/订阅地形导入。</p>
+        ) : null}
+        {refs.map((ref) => {
+          const meta: AssetMeta | undefined = terrainMeta[ref.slot];
+          const img = meta?.previewUrl ?? meta?.iconUrl;
+          return (
+            <div key={ref.slot} className="terrain-row" data-slot={ref.slot}>
+              <span className="terrain-slot">{ref.slot}</span>
+              <span className="terrain-thumb">
+                {img ? (
+                  <img src={img} alt={meta?.name ?? `地形 ${ref.slot}`} />
+                ) : (
+                  <span className="terrain-thumb-fallback">?</span>
+                )}
+              </span>
+              <span className="terrain-main">
+                <span className="terrain-name" title={meta?.name ?? '素材缺失'}>
+                  {meta?.name ?? '素材缺失'}
+                </span>
+                <span className="terrain-author">
+                  {meta?.author ?? '未知作者'} · v{ref.version}
+                  {meta && !meta.published ? ' · 未发布' : ''}
+                </span>
+              </span>
+              <span className="terrain-actions">
+                <button
+                  type="button"
+                  className="mini"
+                  title="只读查看该地形版本"
+                  onClick={() => viewTerrain(ref)}
+                >
+                  查看
+                </button>
+                <button
+                  type="button"
+                  className="p-del"
+                  title="删除地形引用并重编号"
+                  onClick={() => deleteTerrain(ref.slot)}
+                >
+                  ✕
+                </button>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <button type="button" className="wide" onClick={() => setImportOpen(true)}>
+        ＋ 导入地形
+      </button>
+      <TerrainImportDialog
+        open={importOpen}
+        importedIds={importedIds}
+        onClose={() => setImportOpen(false)}
+        onPick={(asset) => {
+          const ok = addTerrain(asset);
+          setStatus(ok ? `已导入地形「${asset.name}」` : '该地形已引用或槽位已满', ok ? 'ok' : 'error');
+          if (ok) setImportOpen(false);
+        }}
+      />
+    </div>
+  );
+}
+
 export function RightPanel() {
   const map = useEditorStore((s) => s.map);
   const activeTab = useEditorStore((s) => s.activeTab);
@@ -470,7 +583,7 @@ export function RightPanel() {
         {rightCollapsed ? '《' : '》'}
       </button>
       <div className="tabs">
-        {(['info', 'players', 'triggers'] as const).map((tab) => (
+        {(['info', 'players', 'terrains', 'triggers'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -478,12 +591,19 @@ export function RightPanel() {
             className={activeTab === tab ? 'active' : ''}
             onClick={() => setActiveTab(tab)}
           >
-            {tab === 'info' ? '地图信息' : tab === 'players' ? '势力' : '触发器'}
+            {tab === 'info'
+              ? '地图信息'
+              : tab === 'players'
+                ? '势力'
+                : tab === 'terrains'
+                  ? '地形'
+                  : '触发器'}
           </button>
         ))}
       </div>
       <InfoTab hidden={activeTab !== 'info'} />
       <PlayersTab hidden={activeTab !== 'players'} />
+      <TerrainsTab hidden={activeTab !== 'terrains'} />
       <div className="tab-page" id="tab-triggers" hidden={activeTab !== 'triggers'}>
         <TriggerManagerPanel />
       </div>

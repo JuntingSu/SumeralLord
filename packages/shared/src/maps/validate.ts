@@ -1,6 +1,6 @@
 // 地图 JSON 工具：前后端共用（目录加载、保存接口、PVE 导入）。
 // 与原 backend/src/maps/catalog.ts 的实现保持一致；stripJsonComments 允许地图文件带 // 行注释。
-import { TERRAIN, TILE_OWNER } from '../types.js';
+import { TERRAIN, TERRAIN_SLOT_MAX, TERRAIN_SLOT_MIN, TILE_OWNER } from '../types.js';
 import { TEXT_SCREEN_POSITIONS } from '../game/trigger/types.js';
 import type { TriggerValueType } from '../game/trigger/types.js';
 import {
@@ -129,6 +129,8 @@ interface StatePathCtx {
   ids: ReadonlySet<string>;
   texts: ReadonlySet<string>;
   vars: ReadonlySet<string>;
+  /** 合法地形值：五个内置 + 当前地图 terrain_refs 的槽位 */
+  terrains: ReadonlySet<number>;
 }
 
 /** 单个触发器内的组件上下文：cid → 条件 / 全部组件 */
@@ -585,7 +587,7 @@ function valueMatchesDef(
     case 'phase':
       return typeof value === 'string' && PHASE_VALUES.has(value);
     case 'terrain':
-      return isInt(value) && TERRAIN_VALUES.has(value);
+      return isInt(value) && ctx.terrains.has(value);
     case 'difficulty':
       return isInt(value) && [1, 2, 3, 255].includes(value);
     case 'seat':
@@ -794,7 +796,7 @@ function validateEffect(
     case 'set_terrain':
       return (
         (has('tile') || isTile(e.tile, total)) &&
-        (has('terrain') || (isInt(e.terrain) && TERRAIN_VALUES.has(e.terrain)))
+        (has('terrain') || (isInt(e.terrain) && ctx.terrains.has(e.terrain)))
       );
     case 'update_force': {
       if (!(has('force') || isForceRef(e.force, seats)) || !isRecord(e.patch)) return false;
@@ -948,6 +950,7 @@ export function validateTriggers(
   column: number,
   seats: ReadonlySet<number>,
   teams: ReadonlySet<number>,
+  terrains: ReadonlySet<number> = TERRAIN_VALUES,
 ): boolean {
   if (raw === undefined) return true;
   if (!Array.isArray(raw)) return false;
@@ -965,7 +968,7 @@ export function validateTriggers(
   }
   const textIds = new Set<string>();
   const varIds = new Set<string>();
-  const ctx: StatePathCtx = { total, seats, ids, texts: textIds, vars: varIds };
+  const ctx: StatePathCtx = { total, seats, ids, texts: textIds, vars: varIds, terrains };
   // 文本 id 来自 show_text / hide_text 效果：状态路径 gamestate.texts.{text}.visible 需要完整集合
   for (const entry of raw) {
     if (!isRecord(entry) || !Array.isArray(entry.effects)) continue;
@@ -990,6 +993,8 @@ export function validateTriggers(
   }
   for (const entry of raw) {
     if (!isRecord(entry)) return false;
+    // terrain 是运行时编译地形触发器使用的内部字段，地图 JSON 不允许携带
+    if (entry.terrain !== undefined) return false;
     if (entry.priority !== undefined && !isInt(entry.priority)) return false;
     if (entry.once !== undefined && typeof entry.once !== 'boolean') return false;
     if (entry.repeatable !== undefined && typeof entry.repeatable !== 'boolean') return false;
@@ -1014,6 +1019,31 @@ export function validateTriggers(
     if (!isRecord(entry) || !validateConditionRefs(entry.when, ids)) return false;
   }
   return true;
+}
+
+/** 自定义地形素材 id：t_ + 8 位小写字母数字 */
+const TERRAIN_REF_ID_RE = /^t_[a-z0-9]{8}$/;
+
+/** 校验 terrain_refs；返回槽位集合，非法返回 null。槽位必须从 64 起连续。 */
+export function validateTerrainRefs(raw: unknown): Set<number> | null {
+  if (raw === undefined) return new Set();
+  if (!Array.isArray(raw) || raw.length > TERRAIN_SLOT_MAX - TERRAIN_SLOT_MIN + 1) return null;
+  const slots = new Set<number>();
+  for (const entry of raw) {
+    if (!isRecord(entry)) return null;
+    const slot = entry.slot;
+    const assetId = entry.asset_id;
+    const version = entry.version;
+    if (!isInt(slot) || slot < TERRAIN_SLOT_MIN || slot > TERRAIN_SLOT_MAX) return null;
+    if (typeof assetId !== 'string' || !TERRAIN_REF_ID_RE.test(assetId)) return null;
+    if (!isInt(version) || version < 1) return null;
+    if (slots.has(slot)) return null;
+    slots.add(slot);
+  }
+  for (let i = 0; i < raw.length; i += 1) {
+    if (!slots.has(TERRAIN_SLOT_MIN + i)) return null;
+  }
+  return slots;
 }
 
 /** 地图结构校验（目录加载与保存接口共用）：返回 true 表示通过 */
@@ -1055,7 +1085,9 @@ export function validateMapData(raw: unknown): boolean {
     teams.add(p.team);
   }
   if (seats.size !== (m.player_list as unknown[]).length) return false;
-  const terrainValues = new Set<number>([TERRAIN.PLAIN, TERRAIN.CITY, TERRAIN.OCEAN, TERRAIN.MOUNTAIN, TERRAIN.VOID]);
+  const customSlots = validateTerrainRefs(m.terrain_refs);
+  if (!customSlots) return false;
+  const terrainValues = new Set<number>([...TERRAIN_VALUES, ...customSlots]);
   for (const entry of m.battlefield as unknown[]) {
     const tile = entry as unknown[];
     if (!Array.isArray(tile) || tile.length !== 3 || !tile.every((v) => typeof v === 'number' && Number.isInteger(v))) {
@@ -1076,5 +1108,5 @@ export function validateMapData(raw: unknown): boolean {
   if (Array.isArray(m.triggers) && m.triggers.length > 0 && m.trigger_schema_version !== 2) {
     return false; // 含触发器的新地图固定使用 schema v2
   }
-  return validateTriggers(m.triggers, m.row, m.column, seats, teams);
+  return validateTriggers(m.triggers, m.row, m.column, seats, teams, terrainValues);
 }

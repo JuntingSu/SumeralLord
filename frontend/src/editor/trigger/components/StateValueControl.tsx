@@ -1,7 +1,8 @@
 // 状态值控件：按 gamestate 路径类型渲染，并把地形/归属/阶段等数字显示为名称。
 import { useLayoutEffect } from 'react';
 import StatePaths from '../../legacy/statepaths';
-import { AI_LABELS, AI_LEVELS, OWNER_LABELS, TERRAIN, TERRAIN_LABELS } from '../../core/constants';
+import { AI_LABELS, AI_LEVELS, OWNER_LABELS } from '../../core/constants';
+import { terrainLabel, terrainOrder } from '../../core/terrain-display';
 import { useEditorStore } from '../../store/editorStore';
 
 const PHASES: Array<[string, string]> = [
@@ -23,7 +24,7 @@ export function stateValueLabel(kind: string, value: unknown): string {
   const raw = rawOf(value);
   switch (kind) {
     case 'terrain':
-      return TERRAIN_LABELS[Number(raw)] ?? raw;
+      return terrainLabel(Number(raw), {});
     case 'bool':
       return raw === 'true' ? '是' : raw === 'false' ? '否' : raw;
     case 'textVisible':
@@ -54,6 +55,7 @@ interface Props {
 
 export function StateValueControl({ kind, value, nullable, onChange }: Props) {
   const map = useEditorStore((s) => s.map);
+  const terrainMeta = useEditorStore((s) => s.terrainMeta);
   const seats = [...(map?.player_list || [])].sort((a, b) => a.seat - b.seat);
   const raw = rawOf(value);
 
@@ -88,11 +90,11 @@ export function StateValueControl({ kind, value, nullable, onChange }: Props) {
     );
   }
   if (kind === 'terrain') {
-    const order = [TERRAIN.PLAIN, TERRAIN.CITY, TERRAIN.OCEAN, TERRAIN.MOUNTAIN, TERRAIN.VOID];
+    const order = terrainOrder(map);
     return (
       <select className="tws-input" value={raw || '0'} onChange={(e) => onChange(Number(e.target.value))}>
         {order.map((v) => (
-          <option key={v} value={v}>{TERRAIN_LABELS[v]}</option>
+          <option key={v} value={v}>{terrainLabel(v, terrainMeta)}</option>
         ))}
       </select>
     );

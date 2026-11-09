@@ -126,6 +126,20 @@ export interface OnlineTimeSettings {
 /** 战场地块：[地形, 归属, 兵力] */
 export type BattlefieldTile = [terrain: number, belongs: number, strength: number];
 
+/** 自定义地形槽位：64..255；6..63 保留给未来内置地形，2 继续空缺 */
+export const TERRAIN_SLOT_MIN = 64;
+export const TERRAIN_SLOT_MAX = 255;
+
+/** 地图对自定义地形素材版本的纯引用；地图文件不写地形定义 */
+export interface TerrainRef {
+  /** 局内数字槽位，从 64 起连续 */
+  slot: number;
+  /** 素材 id（t_ + 8 位小写字母数字） */
+  asset_id: string;
+  /** 钉住的素材版本 */
+  version: number;
+}
+
 export interface MapFullData {
   /** 由文件名派生（地图文件本身不含 id） */
   id: string;
@@ -153,6 +167,8 @@ export interface MapFullData {
   trigger_schema_version?: number;
   /** 战役触发器定义；缺省/空数组 = 普通地图 */
   triggers?: TriggerDef[];
+  /** 自定义地形素材引用；缺省/空数组 = 仅内置地形 */
+  terrain_refs?: TerrainRef[];
   /** 编辑器专用元数据（触发器文件夹树等）；不参与对局逻辑 */
   editor_meta?: EditorMeta;
 }

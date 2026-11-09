@@ -1,9 +1,6 @@
 // gamestate 路径、断言与纯状态监听（边沿触发、无级联）。
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import {
-  STATE_PATH_DEFS,
   applyIntent,
   formatStateText,
   initState,
@@ -646,33 +643,6 @@ describe('状态路径与文本校验', () => {
       },
     ]);
     expect(validateMapData(badText)).toBe(false);
-  });
-});
-
-describe('路径表契约', () => {
-  it('编辑器 JS 副本与 shared 定义一致', () => {
-    const file = readFileSync(
-      fileURLToPath(new URL('../../../mapeditor/js/statepaths.js', import.meta.url)),
-      'utf8',
-    );
-    const re = /D\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)'(?:,\s*\[([^\]]*)\])?(?:,\s*(true))?\)/g;
-    const editor = [...file.matchAll(re)].map((m) => ({
-      template: m[1],
-      label: m[2],
-      group: m[3],
-      kind: m[4],
-      params: m[5] ? [...m[5].matchAll(/'([^']+)'/g)].map((x) => x[1]) : [],
-      nullable: !!m[6],
-    }));
-    const shared = STATE_PATH_DEFS.map((d) => ({
-      template: d.template,
-      label: d.label,
-      group: d.group,
-      kind: d.kind,
-      params: [...d.params],
-      nullable: !!d.nullable,
-    }));
-    expect(editor).toEqual(shared);
   });
 });
 

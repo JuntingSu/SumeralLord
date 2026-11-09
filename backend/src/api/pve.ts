@@ -7,6 +7,7 @@ import {
   validateMapData,
 } from '@dl/shared';
 import type {
+  MapFullData,
   MapListResult,
   PveRandomMapResult,
   PveSaveBody,
@@ -14,12 +15,34 @@ import type {
   PveSavePayload,
   PveSaveResponse,
   PveWeightsResult,
+  TerrainResolveMissing,
+  TerrainRuntimeDef,
 } from '@dl/shared';
 import { pveSaves } from '../db/schema.js';
 import { authPreHandler } from '../auth/guard.js';
 import { ok, fail } from '../utils/respond.js';
+import type { AssetStore } from '../assets/store.js';
 
 const SAVE_BODY_LIMIT = 64 * 1024 * 1024;
+
+/** PVE 官方地图只允许引用已发布地形；缺失时返回可读列表 */
+function resolveTerrainForMap(
+  app: { assets: AssetStore },
+  map: MapFullData,
+): { map: MapFullData & { terrain_defs?: TerrainRuntimeDef[] }; missing: TerrainResolveMissing[] } {
+  if (!map.terrain_refs || map.terrain_refs.length === 0) return { map, missing: [] };
+  const resolved = app.assets.resolveTerrainRefs(map.terrain_refs, undefined);
+  return {
+    map: { ...map, terrain_defs: resolved.defs },
+    missing: resolved.missing,
+  };
+}
+
+function missingTerrainMessage(missing: TerrainResolveMissing[]): string {
+  return missing
+    .map((m) => `槽位 ${m.slot ?? '?'}（${m.id} v${m.version}，${m.reason}）`)
+    .join('、');
+}
 
 /** 刷新 PVE 目录元数据（mtime 缓存；首次 ensureLoaded 会全量扫描） */
 function refreshPveMaps(app: { pveMaps: { ensureLoaded: (ms?: number) => number; refresh: () => number }; pveMapsReloadMs: number }): void {
@@ -90,7 +113,16 @@ export const pveRoutes: FastifyPluginAsync = async (app) => {
     const pick = candidates[Math.floor(Math.random() * candidates.length)];
     const map = app.pveMaps.get(pick.id);
     if (!map) return fail(reply, 404, ERROR_CODES.MAP_NOT_FOUND, '随机地图读取失败');
-    return ok(reply, { map } satisfies PveRandomMapResult);
+    const resolved = resolveTerrainForMap(app, map);
+    if (resolved.missing.length > 0) {
+      return fail(
+        reply,
+        409,
+        ERROR_CODES.ASSET_NOT_PUBLISHED,
+        `地图引用的地形不可用：${missingTerrainMessage(resolved.missing)}`,
+      );
+    }
+    return ok(reply, { map: resolved.map } satisfies PveRandomMapResult);
   });
 
   app.get('/api/pve/maps/:id/preview', async (request, reply) => {
@@ -106,7 +138,16 @@ export const pveRoutes: FastifyPluginAsync = async (app) => {
     const { id } = request.params as { id: string };
     const map = app.pveMaps.get(id);
     if (!map) return fail(reply, 404, ERROR_CODES.MAP_NOT_FOUND, '地图不存在');
-    return ok(reply, map);
+    const resolved = resolveTerrainForMap(app, map);
+    if (resolved.missing.length > 0) {
+      return fail(
+        reply,
+        409,
+        ERROR_CODES.ASSET_NOT_PUBLISHED,
+        `地图引用的地形不可用：${missingTerrainMessage(resolved.missing)}`,
+      );
+    }
+    return ok(reply, resolved.map);
   });
 
   // ---------- 普通 AI 权重 ----------

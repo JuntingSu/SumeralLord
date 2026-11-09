@@ -9,11 +9,14 @@ import {
   OWNER_COLORS,
   OWNER_LABELS,
   OWNER_ORDER,
-  TERRAIN_COLORS,
-  TERRAIN_LABELS,
-  TERRAIN_ORDER,
   flagColor,
 } from '../core/constants';
+import {
+  terrainColor,
+  terrainLabel,
+  terrainOrder,
+  terrainThumbUrl,
+} from '../core/terrain-display';
 import { defaultAuthor, randomId } from '../core/map';
 import { generate, type GeneratorMode } from '../core/generator';
 import { useEditorStore } from '../store/editorStore';
@@ -28,6 +31,7 @@ function normalizeSymSize(value: number, min: number, max: number): number {
 export function LeftPanel({ scriptPanel }: { scriptPanel: ReactNode }) {
   const tool = useEditorStore((s) => s.tool);
   const brush = useEditorStore((s) => s.brush);
+  const terrainMeta = useEditorStore((s) => s.terrainMeta);
   const leftCollapsed = useEditorStore((s) => s.leftCollapsed);
   const map = useEditorStore((s) => s.map);
   const mapVersion = useEditorStore((s) => s.mapVersion);
@@ -162,18 +166,27 @@ export function LeftPanel({ scriptPanel }: { scriptPanel: ReactNode }) {
         <div className="sub" id="terrain-palette">
           <h4>地形</h4>
           <div className="palette">
-            {TERRAIN_ORDER.map((t) => (
-              <button
-                key={t}
-                type="button"
-                className={`pal${brush.terrain === t ? ' active' : ''}`}
-                title={TERRAIN_LABELS[t]}
-                style={{ background: TERRAIN_COLORS[t] }}
-                onClick={() => setBrush({ terrain: t })}
-              >
-                <span>{TERRAIN_LABELS[t]}</span>
-              </button>
-            ))}
+            {terrainOrder(map).map((t) => {
+              const thumb = terrainThumbUrl(t, terrainMeta);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className={`pal${brush.terrain === t ? ' active' : ''}`}
+                  title={`${terrainLabel(t, terrainMeta)}（${t}）`}
+                  style={{
+                    backgroundColor: thumb ? undefined : terrainColor(t, terrainMeta),
+                    backgroundImage: thumb ? `url(${thumb})` : undefined,
+                    backgroundSize: 'contain',
+                    backgroundPosition: 'center',
+                    backgroundRepeat: 'no-repeat',
+                  }}
+                  onClick={() => setBrush({ terrain: t })}
+                >
+                  <span>{terrainLabel(t, terrainMeta)}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
         <div className="sub" id="owner-palette">

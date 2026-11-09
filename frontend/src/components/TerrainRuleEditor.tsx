@@ -167,7 +167,7 @@ export function TerrainRuleEditor({
             )}
           </div>
           <p className="trg-hint">
-            执行顺序：优先级降序；地块触发器整体先于地图触发器；不同地形按局内地形 id 升序。
+            执行顺序：地形触发器整体先于地图触发器；地形层按地形槽位升序 → 地块坐标升序 → 优先级降序。
           </p>
         </aside>
 

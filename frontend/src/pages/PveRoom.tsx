@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { MapFullData, MapMeta, PveGameConfig, PveSaveMetaResponse, SeatAssignment } from '@dl/shared';
-import { AI_LEVEL, TIME_DEFAULTS, normalizeAiLevel, reducerVersion } from '@dl/shared';
+import type { MapFullData, MapMeta, PveGameConfig, PveSaveMetaResponse, SeatAssignment, TerrainRuntimeDef } from '@dl/shared';
+import { AI_LEVEL, TIME_DEFAULTS, hasTerrainRules, normalizeAiLevel, reducerVersion } from '@dl/shared';
 import {
   deletePveSave,
   getPveMap,
@@ -10,6 +10,7 @@ import {
   listPveMaps,
   randomPveMap,
 } from '../api/pve';
+import { resolveTerrainRefs } from '../api/assets';
 import { ApiError } from '../api/client';
 import { useAuth } from '../stores/auth';
 import { usePve } from '../stores/pve';
@@ -146,7 +147,11 @@ export default function PveRoom() {
   }, [loadSaveMeta, setMap]);
 
   const forces = room.map ? [...room.map.player_list].sort((a, b) => a.seat - b.seat) : [];
-  const hasTriggers = (room.map?.triggers?.length ?? 0) > 0;
+  const hasTriggers =
+    (room.map?.triggers?.length ?? 0) > 0 ||
+    hasTerrainRules(
+      (room.map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs,
+    );
 
   const handleSelectMap = async (id: string) => {
     if (!id) return;
@@ -226,7 +231,7 @@ export default function PveRoom() {
     }
   };
 
-  const handleStart = () => {
+  const handleStart = async () => {
     if (!user) return;
     if (!room.map || room.playerSeat === null) {
       setError('请先选择地图与要扮演的势力');
@@ -236,7 +241,32 @@ export default function PveRoom() {
       setError('地图至少需要 2 个势力');
       return;
     }
-    const sourceMap = room.map;
+    let sourceMap = room.map as MapFullData & { terrain_defs?: TerrainRuntimeDef[] };
+    // 本地导入的地图只带 terrain_refs；开局前解析地形定义（自己的草稿也允许用于测试）
+    if (
+      sourceMap.terrain_refs &&
+      sourceMap.terrain_refs.length > 0 &&
+      (sourceMap.terrain_defs?.length ?? 0) === 0
+    ) {
+      setBusy(true);
+      setError(null);
+      try {
+        const resolved = await resolveTerrainRefs(sourceMap.terrain_refs, true);
+        if (resolved.missing.length > 0) {
+          const list = resolved.missing
+            .map((m) => `槽位 ${m.slot ?? '?'}（${m.id} v${m.version}，${m.reason}）`)
+            .join('、');
+          setError(`地图引用的地形不可用：${list}`);
+          return;
+        }
+        sourceMap = { ...sourceMap, terrain_defs: resolved.defs };
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : '地形解析失败');
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
     const playerSeat = room.playerSeat;
     const map = room.usePersonalSkin && user.hasSkin
       ? withPersonalSkin(sourceMap, playerSeat, user.id)
@@ -471,7 +501,7 @@ export default function PveRoom() {
             <h2 className="mb-2 text-sm font-bold text-slate-400">地图</h2>
             {room.map ? (
               <>
-                <HexMapPreview battlefield={room.map.battlefield} column={room.map.column} row={room.map.row} height={200} />
+                <HexMapPreview battlefield={room.map.battlefield} column={room.map.column} row={room.map.row} height={200} terrainDefs={(room.map as MapFullData & { terrain_defs?: TerrainRuntimeDef[] }).terrain_defs ?? null} />
                 <p className="mt-2 flex items-center gap-2 truncate text-sm font-medium">
                   <span className="truncate">{room.map.title}</span>
                   {hasTriggers && (

@@ -15,18 +15,10 @@ import type {
   RejectReason,
   SoldierState,
 } from './types.js';
-import { TERRAIN } from '../types.js';
-import {
-  TERRAIN_PROPS,
-  isFullBreak,
-  isFullLink,
-  isStrongholdTerrain,
-  isNeutralOwner,
-  isBlockerOwner,
-} from './constants.js';
+import { TerrainCatalog } from '../terrain-catalog.js';
+import { isNeutralOwner, isBlockerOwner } from './constants.js';
 import type { BoardGeometry } from './coord.js';
 import { neighborsOf, areAdjacent } from './coord.js';
-import { hexDistance } from './distance.js';
 import type {
   PendingTrigger,
   TriggerDef,
@@ -38,6 +30,7 @@ import type { TriggerBindings } from './trigger/engine.js';
 import type { StepDirty } from './trigger/delta.js';
 import { createStepDirty, resetStepDirty, takeDelta, trackForce, trackTile } from './trigger/delta.js';
 import { runTriggerTransaction } from './trigger/engine.js';
+import { hasTerrainRules } from './trigger/terrain.js';
 import type { TriggerExecutor } from './trigger/engine.js';
 import { resolveForceRef, resolveSpawnForceRef } from './trigger/resolve.js';
 import { resolveStatePath } from './trigger/state.js';
@@ -54,6 +47,8 @@ import type { EvalScalar, ValueEvalEnv } from './trigger/value-eval.js';
 interface Ctx {
   state: GameState;
   geo: BoardGeometry;
+  /** 内置 + 自定义地形统一查询 */
+  terrain: TerrainCatalog;
   chain: GameEvent[];
   consensus: ConsensusReport[];
   /** 当前步骤变化追踪（triggerMode 关闭时 enabled=false，调用为 no-op） */
@@ -151,10 +146,14 @@ export function linkedCountOf(state: GameState, seat: number): number {
   return n;
 }
 
-export function strongholdCountOf(state: GameState, seat: number): number {
+export function strongholdCountOf(
+  state: GameState,
+  seat: number,
+  terrain: TerrainCatalog = new TerrainCatalog(state.terrainDefs ?? []),
+): number {
   let n = 0;
   for (const t of state.tiles) {
-    if (t.soldier && t.soldier.owner === seat && isStrongholdTerrain(t.terrain)) n++;
+    if (t.soldier && t.soldier.owner === seat && terrain.isStronghold(t.terrain)) n++;
   }
   return n;
 }
@@ -172,7 +171,7 @@ function hasAliveHumanForce(state: GameState): boolean {
 function spawnEvent(ctx: Ctx, tile: number, soldier: SoldierState): void {
   const terrain = ctx.state.tiles[tile].terrain;
   const s: SoldierState = { ...soldier };
-  const conn = TERRAIN_PROPS[terrain]?.connectivity;
+  const conn = ctx.terrain.behaviorOf(terrain)?.connectivity;
   if (conn === 'HALF') s.isLinked = false;
   else if (conn === 'FULL_LINK') s.isLinked = true;
   trackTile(ctx.stepDirty, ctx.state, tile);
@@ -186,7 +185,7 @@ function updateEvent(ctx: Ctx, tile: number, patch: Partial<SoldierState>): void
   const cur = ctx.state.tiles[tile].soldier;
   if (!cur) return;
   const after: SoldierState = { ...cur, ...patch };
-  const conn = TERRAIN_PROPS[ctx.state.tiles[tile].terrain]?.connectivity;
+  const conn = ctx.terrain.behaviorOf(ctx.state.tiles[tile].terrain)?.connectivity;
   if (conn === 'HALF') after.isLinked = false;
   else if (conn === 'FULL_LINK') after.isLinked = true;
   if (after.strength <= 0) {
@@ -216,7 +215,7 @@ function despawnEvent(ctx: Ctx, tile: number): void {
   trackTile(ctx.stepDirty, ctx.state, tile);
   ctx.state.tiles[tile].soldier = null;
   ctx.chain.push({ level: 2, kind: 'DESPAWN', tile, soldier: { ...cur } });
-  if (isStrongholdTerrain(ctx.state.tiles[tile].terrain) && !isNeutralOwner(cur.owner)) {
+  if (ctx.terrain.isStronghold(ctx.state.tiles[tile].terrain) && !isNeutralOwner(cur.owner)) {
     forceClearEvent(ctx, cur.owner, { checkStronghold: true, reason: 'no_stronghold' });
   }
   breakEvent(ctx, tile, cur.owner);
@@ -267,7 +266,7 @@ function breakEvent(ctx: Ctx, tile: number, owner: number): void {
     const components = connectedComponents(kept, (a, b) => areAdjacent(a, b, ctx.geo));
     if (components.length >= 2) {
       branches = components.map((c) => Math.min(...c));
-    } else if (isFullLink(ctx.state.tiles[tile].terrain)) {
+    } else if (ctx.terrain.isFullLink(ctx.state.tiles[tile].terrain)) {
       // 锚点（据点兵）被删：单分支也可能失去全接连通，发起判定
       branches = [Math.min(...components[0])];
     }
@@ -316,7 +315,7 @@ function breakJudgeEvent(ctx: Ctx, tile: number): void {
   while (queue.length > 0) {
     const cur = queue.shift()!;
     region.push(cur);
-    if (isFullLink(ctx.state.tiles[cur].terrain)) {
+    if (ctx.terrain.isFullLink(ctx.state.tiles[cur].terrain)) {
       connected = true;
       break;
     }
@@ -341,7 +340,7 @@ function breakJudgeEvent(ctx: Ctx, tile: number): void {
     if (s.strength <= 0) {
       ctx.state.tiles[t].soldier = null;
       // 防御性条款：删除据点性地块上的兵 → 对该势力发起势力清除（实际全接地形必连兵，正常流程不可达）
-      if (isStrongholdTerrain(ctx.state.tiles[t].terrain) && !isNeutralOwner(s.owner)) {
+      if (ctx.terrain.isStronghold(ctx.state.tiles[t].terrain) && !isNeutralOwner(s.owner)) {
         forceClearEvent(ctx, s.owner, { checkStronghold: true, reason: 'no_stronghold' });
       }
     }
@@ -357,7 +356,7 @@ function forceClearEvent(
 ): void {
   const f = forceOf(ctx.state, seat);
   if (!f || !f.exists || !f.alive) return;
-  if (opts.checkStronghold && strongholdCountOf(ctx.state, seat) > 0) return;
+  if (opts.checkStronghold && strongholdCountOf(ctx.state, seat, ctx.terrain) > 0) return;
   trackForce(ctx.stepDirty, ctx.state, seat);
   f.alive = false;
   f.points = 0;
@@ -411,10 +410,9 @@ function moveEventCore(
   const origin = ctx.state.tiles[from].soldier;
   if (!origin || (!opts?.ignoreMovement && !origin.hasMovement)) return false;
   if (origin.isLinked && origin.strength === 1) return false; // 兵力 1 连兵始终无移动力
-  if (isFullBreak(ctx.state.tiles[to].terrain)) return false;
   const target = ctx.state.tiles[to].soldier;
   if (target) return false; // 同队无效；非同队由意图层转进攻，子事件不应遇到
-  if (hexDistance(from, to, ctx.geo) > (TERRAIN_PROPS[ctx.state.tiles[to].terrain]?.moveDistance ?? 0)) return false;
+  if (!ctx.terrain.canReach(from, to, (i) => ctx.state.tiles[i].terrain, ctx.geo)) return false;
 
   ctx.chain.push({ level: 1, kind: 'MOVE', from, to });
   const mover: SoldierState = { ...origin };
@@ -435,18 +433,23 @@ function moveEventCore(
   return true;
 }
 
-/** 移动力判断（§3.3）：海洋-进入失活 / 据点接触失活（对生成兵） */
+/** 移动力判断（§3.3）：进入失活 / 接触失活（对生成兵）；接触失活仍按标准六邻 */
 function applyInactiveJudgment(ctx: Ctx, from: number, to: number): void {
   const gen = ctx.state.tiles[to].soldier;
   if (!gen || !gen.hasMovement) return;
   let lose = false;
+  const fromTerrain = ctx.state.tiles[from].terrain;
   const toTerrain = ctx.state.tiles[to].terrain;
-  if (TERRAIN_PROPS[toTerrain]?.oceanEnterInactive && ctx.state.tiles[from].terrain === TERRAIN.OCEAN) {
+  const toBehavior = ctx.terrain.behaviorOf(toTerrain);
+  if (toBehavior && ctx.terrain.matchesInactivityFrom(toBehavior.enterInactivity, fromTerrain)) {
     lose = true;
   }
   if (!lose) {
     for (const n of neighborsOf(to, ctx.geo)) {
-      if (!TERRAIN_PROPS[ctx.state.tiles[n].terrain]?.contactInactive) continue;
+      const behavior = ctx.terrain.behaviorOf(ctx.state.tiles[n].terrain);
+      if (!behavior || !ctx.terrain.matchesInactivityFrom(behavior.contactInactivity, fromTerrain)) {
+        continue;
+      }
       const occ = ctx.state.tiles[n].soldier;
       if (occ && !sameTeam(ctx.state, gen.owner, occ.owner)) {
         lose = true;
@@ -470,7 +473,7 @@ function attackEventCore(
   if (attacker.isLinked && attacker.strength === 1) return false;
   const defender = ctx.state.tiles[to].soldier;
   if (!defender || sameTeam(ctx.state, attacker.owner, defender.owner)) return false;
-  if (hexDistance(from, to, ctx.geo) > (TERRAIN_PROPS[ctx.state.tiles[to].terrain]?.moveDistance ?? 0)) return false;
+  if (!ctx.terrain.canReach(from, to, (i) => ctx.state.tiles[i].terrain, ctx.geo)) return false;
 
   ctx.chain.push({ level: 1, kind: 'ATTACK', from, to });
   const power = attacker.isLinked ? attacker.strength - 1 : attacker.strength;
@@ -593,7 +596,7 @@ function runPreparePhaseContent(ctx: Ctx): void {
   for (let i = 0; i < ctx.state.tiles.length; i++) {
     const s = ctx.state.tiles[i].soldier;
     if (!s || s.owner === seat || isBlockerOwner(s.owner)) continue;
-    const terrainCounter = TERRAIN_PROPS[ctx.state.tiles[i].terrain]?.counter ?? 0;
+    const terrainCounter = ctx.terrain.counterOf(ctx.state.tiles[i].terrain);
     if (s.counter !== terrainCounter) updateEvent(ctx, i, { counter: terrainCounter });
   }
   // c. 该势力所有兵发放移动力（兵力 1 连兵除外）
@@ -790,7 +793,7 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
         strength: effect.strength,
         isLinked: false,
         hasMovement: effect.movement,
-        counter: TERRAIN_PROPS[tile.terrain]?.counter ?? 0,
+        counter: ctx.terrain.counterOf(tile.terrain),
       };
       if (tile.soldier) despawnEvent(ctx, effect.tile);
       spawnEvent(ctx, effect.tile, soldier);
@@ -809,7 +812,7 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
       if (
         p.owner !== 'unchanged' &&
         p.owner !== before.owner &&
-        isStrongholdTerrain(tile.terrain) &&
+        ctx.terrain.isStronghold(tile.terrain) &&
         !isNeutralOwner(before.owner)
       ) {
         forceClearEvent(ctx, before.owner, { checkStronghold: true, reason: 'no_stronghold' });
@@ -825,13 +828,13 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
       trackTile(ctx.stepDirty, ctx.state, effect.tile);
       const from = tile.terrain;
       const to = effect.terrain;
-      const wasStronghold = isStrongholdTerrain(from);
-      if (isFullBreak(to) && tile.soldier) despawnEvent(ctx, effect.tile);
+      const wasStronghold = ctx.terrain.isStronghold(from);
+      if (ctx.terrain.isFullBreak(to) && tile.soldier) despawnEvent(ctx, effect.tile);
       ctx.state.tiles[effect.tile].terrain = to;
       ctx.chain.push({ level: 5, kind: 'TERRAIN_CHANGE', tile: effect.tile, from, to });
       const soldier = ctx.state.tiles[effect.tile].soldier;
       if (soldier) {
-        const conn = TERRAIN_PROPS[to]?.connectivity;
+        const conn = ctx.terrain.behaviorOf(to)?.connectivity;
         if (conn === 'FULL_LINK') {
           if (!soldier.isLinked) updateEvent(ctx, effect.tile, { isLinked: true });
           else rejoinEvent(ctx, effect.tile);
@@ -841,7 +844,7 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
           rejoinEvent(ctx, effect.tile);
         }
       }
-      if (wasStronghold && !isStrongholdTerrain(to) && soldier && !isNeutralOwner(soldier.owner)) {
+      if (wasStronghold && !ctx.terrain.isStronghold(to) && soldier && !isNeutralOwner(soldier.owner)) {
         forceClearEvent(ctx, soldier.owner, { checkStronghold: true, reason: 'no_stronghold' });
       }
       return;
@@ -1112,6 +1115,7 @@ export function applyIntent(state: GameState, envelope: IntentEnvelope): ApplyRe
   const ctx: Ctx = {
     state: cloneState(state),
     geo: { rows: state.rows, columns: state.columns, cylindrical: state.cylindrical },
+    terrain: new TerrainCatalog(state.terrainDefs ?? []),
     chain: [],
     consensus: [],
     stepDirty: createStepDirty(state.triggerMode),
@@ -1138,9 +1142,7 @@ export function applyIntent(state: GameState, envelope: IntentEnvelope): ApplyRe
       const illegal = isAttack ? 'ILLEGAL_ATTACK' : 'ILLEGAL_MOVE';
       if (!origin || origin.owner !== actor.seat) return reject(state, illegal);
       if (!origin.hasMovement || (origin.isLinked && origin.strength === 1)) return reject(state, illegal);
-      if (isFullBreak(s.tiles[intent.to].terrain)) return reject(state, illegal);
       const target = s.tiles[intent.to].soldier;
-      const maxDist = TERRAIN_PROPS[s.tiles[intent.to].terrain]?.moveDistance ?? 0;
       if (!isAttack && target && !sameTeam(s, origin.owner, target.owner)) {
         // §8.1.1 第 5 条：目标有非同队兵 → 转进攻
         const executed = attackEventCore(ctx, intent.from, intent.to);
@@ -1148,7 +1150,9 @@ export function applyIntent(state: GameState, envelope: IntentEnvelope): ApplyRe
       }
       if (target && sameTeam(s, origin.owner, target.owner)) return reject(state, illegal);
       if (!target && isAttack) return reject(state, illegal);
-      if (hexDistance(intent.from, intent.to, ctx.geo) > maxDist) return reject(state, illegal);
+      if (!ctx.terrain.canReach(intent.from, intent.to, (i) => s.tiles[i].terrain, ctx.geo)) {
+        return reject(state, illegal);
+      }
       const executed = isAttack ? attackEventCore(ctx, intent.from, intent.to) : moveEventCore(ctx, intent.from, intent.to);
       return executed ? finishIntent(ctx, state, actor, intent.intentType) : reject(state, illegal);
     }
@@ -1249,7 +1253,17 @@ export function initState(input: InitStateInput): InitStateResult {
         points: 0,
       };
     });
-  const tiles = map.battlefield.map(([terrain, belongs, strength]) => {
+  const terrainDefs = map.terrain_defs ?? [];
+  const missingDefs = (map.terrain_refs ?? []).filter(
+    (ref) => !terrainDefs.some((def) => def.slot === ref.slot),
+  );
+  if (missingDefs.length > 0) {
+    throw new Error(
+      `缺少地形定义：${missingDefs.map((ref) => `槽位 ${ref.slot} (${ref.asset_id} v${ref.version})`).join('、')}`,
+    );
+  }
+  const terrain = new TerrainCatalog(terrainDefs);
+  const tiles = map.battlefield.map(([terrainValue, belongs, strength]) => {
     const validOwner = !isNeutralOwner(belongs) ? belongs >= 1 && belongs <= 127 : true;
     const soldier: SoldierState | null =
       strength > 0 && validOwner
@@ -1258,13 +1272,14 @@ export function initState(input: InitStateInput): InitStateResult {
             strength,
             isLinked: false, // 先按断兵置入（§6.3）
             hasMovement: false,
-            counter: isBlockerOwner(belongs) ? 0 : (TERRAIN_PROPS[terrain]?.counter ?? 0),
+            counter: isBlockerOwner(belongs) ? 0 : terrain.counterOf(terrainValue),
           }
         : null;
-    return { terrain, soldier };
+    return { terrain: terrainValue, soldier };
   });
   const hasTriggers = (map.triggers?.length ?? 0) > 0;
-  const triggerMode = input.triggerMode === true && hasTriggers;
+  const terrainRuleMode = hasTerrainRules(terrainDefs);
+  const triggerMode = input.triggerMode === true && (hasTriggers || terrainRuleMode);
   const initialHuman = seatAssignments.find((a) => a.playerId !== null) ?? null;
   const controlledSeat = triggerMode ? (input.controlledSeat ?? initialHuman?.seat ?? null) : null;
   const humanPlayerId = triggerMode ? (input.humanPlayerId ?? initialHuman?.playerId ?? null) : null;
@@ -1301,11 +1316,13 @@ export function initState(input: InitStateInput): InitStateResult {
     fogOverrides: null,
     fogMode: input.fogMode ?? false,
     triggers: map.triggers ? [...map.triggers] : [],
+    terrainDefs,
     demo: input.demo,
   };
   const ctx: Ctx = {
     state,
     geo: { rows: map.row, columns: map.column, cylindrical: map.cylindrical_map },
+    terrain,
     chain: [],
     consensus: [],
     stepDirty: createStepDirty(triggerMode),
@@ -1320,7 +1337,7 @@ export function initState(input: InitStateInput): InitStateResult {
   // 初始化事件（§8.1.6）：全接地块的兵变连，级联重连整网（升序确定）
   for (let i = 0; i < tiles.length; i++) {
     const s = tiles[i].soldier;
-    if (s && !s.isLinked && isFullLink(tiles[i].terrain)) updateEvent(ctx, i, { isLinked: true });
+    if (s && !s.isLinked && terrain.isFullLink(tiles[i].terrain)) updateEvent(ctx, i, { isLinked: true });
   }
 
   // 无主势力删兵（§6.4）：无玩家扮演且未被 AI 接管 → 删全部兵、不进轮转/胜负/共识（等同从未存在）
@@ -1351,7 +1368,12 @@ export function initState(input: InitStateInput): InitStateResult {
   }
   state.currentSeat = startSeat;
   runPreparePhaseContent(ctx);
-  if (state.triggerMode && state.triggerRuntime && state.triggers.length > 0 && !state.finished) {
+  if (
+    state.triggerMode &&
+    state.triggerRuntime &&
+    (state.triggers.length > 0 || hasTerrainRules(terrainDefs)) &&
+    !state.finished
+  ) {
     // 初始化事务的前态：开局初始化结算完毕、触发器开始执行前的快照
     const beforeState = cloneState(state);
     ctx.beforeState = beforeState;

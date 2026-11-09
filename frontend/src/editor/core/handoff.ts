@@ -9,6 +9,35 @@ export const PVE_WORK_KEY = 'dl_pve_work_v1';
 export const EDITOR_RETURN_KEY = 'dl_editor_map_v1';
 /** 新编辑器专用：PVE 测试返回目标；旧编辑器不会写该 key */
 export const PVE_TEST_ROUTE_KEY = 'dl_pve_test_route';
+/** 地图编辑器 → 地形只读页的返回快照（含未保存修改） */
+export const EDITOR_SNAPSHOT_KEY = 'dl_editor_snapshot_v1';
+
+export interface EditorSnapshot {
+  map: MapFileData;
+  workId: string | null;
+  workHash: string;
+  activeTab: 'info' | 'players' | 'triggers' | 'terrains';
+  view: { zoom: number; panX: number; panY: number };
+  dirty: boolean;
+}
+
+export function stashEditorSnapshot(snapshot: EditorSnapshot): void {
+  sessionStorage.setItem(EDITOR_SNAPSHOT_KEY, JSON.stringify(snapshot));
+}
+
+/** 读取并清空返回快照（一次性） */
+export function consumeEditorSnapshot(): EditorSnapshot | null {
+  const raw = sessionStorage.getItem(EDITOR_SNAPSHOT_KEY);
+  if (!raw) return null;
+  sessionStorage.removeItem(EDITOR_SNAPSHOT_KEY);
+  try {
+    const parsed = JSON.parse(raw) as EditorSnapshot;
+    if (parsed && parsed.map && typeof parsed.map === 'object') return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export interface ReturnPayload {
   id?: string;

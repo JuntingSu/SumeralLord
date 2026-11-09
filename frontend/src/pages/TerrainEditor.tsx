@@ -17,7 +17,7 @@ import type {
   TerrainInactivityKind,
   TerrainLogic,
 } from '@dl/shared';
-import { createTerrainAsset, createTerrainVersion, getAsset, publishAsset } from '../api/assets';
+import { createTerrainAsset, createTerrainVersion, getAsset, getAssetVersion, publishAsset } from '../api/assets';
 import { useAuth } from '../stores/auth';
 import { HexCropEditor } from '../components/HexCropEditor';
 import { NeighborEditor } from '../components/NeighborEditor';
@@ -39,10 +39,10 @@ interface Draft {
 }
 
 const CONNECTIVITY_OPTIONS: Array<{ value: TerrainConnectivity; label: string }> = [
-  { value: 'NORMAL', label: '可接' },
-  { value: 'HALF', label: '半断' },
-  { value: 'FULL_LINK', label: '全接' },
-  { value: 'FULL_BREAK', label: '全断' },
+  { value: 'NORMAL', label: '可以通电，也可以断电' },
+  { value: 'HALF', label: '始终断电' },
+  { value: 'FULL_LINK', label: '始终通电' },
+  { value: 'FULL_BREAK', label: '不可进入' },
 ];
 
 const INACTIVITY_OPTIONS: Array<{ value: '' | TerrainInactivityKind; label: string }> = [
@@ -115,6 +115,10 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const fromModes = searchParams.get('from') === 'modes';
+  const fromMapEditor = searchParams.get('from') === 'mapeditor';
+  const versionParam = Number(searchParams.get('version'));
+  const pinnedVersion =
+    Number.isInteger(versionParam) && versionParam > 0 ? versionParam : null;
   const user = useAuth((s) => s.user);
 
   const [draft, setDraft] = useState<Draft>(defaultDraft);
@@ -147,7 +151,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
     }
     setLoading(true);
     setLoadError('');
-    getAsset(assetId)
+    (pinnedVersion ? getAssetVersion(assetId, pinnedVersion) : getAsset(assetId))
       .then((detail) => {
         if (!alive) return;
         if (detail.kind !== 'terrain' || !detail.logic) {
@@ -185,7 +189,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
     return () => {
       alive = false;
     };
-  }, [assetId]);
+  }, [assetId, pinnedVersion]);
 
   // 有未保存修改时，刷新/关闭页面先确认
   useEffect(() => {
@@ -332,7 +336,10 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
           {readOnly ? (
             <button
               type="button"
-              onClick={() => navigate(-1)}
+              onClick={() => {
+                if (fromMapEditor) navigate('/mapeditor');
+                else navigate(-1);
+              }}
               className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600"
             >
               ← 返回

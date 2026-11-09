@@ -14,7 +14,8 @@ import { boardPickValue, ruleOf, type PickKind } from './pick-rules';
 import { canDropNode } from './dnd';
 
 const PHASES = ['PREPARE', 'ACTION', 'ADD_POINT', 'END'];
-const TERRAINS = [0, 1, 3, 4, 5];
+// 内置 + 自定义槽位（64..255）；具体是否已引用由地图校验兜底
+const TERRAINS = [0, 1, 3, 4, 5, ...Array.from({ length: 192 }, (_, i) => 64 + i)];
 const AI_LEVELS = [1, 2, 3, 255];
 const SCREEN_POSITIONS = ['top', 'center', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
 

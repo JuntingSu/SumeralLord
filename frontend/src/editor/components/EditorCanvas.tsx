@@ -1,9 +1,10 @@
 // 主画布：命令式绘制 + 旧编辑器同款鼠标/触摸/滚轮交互。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MapFileData } from '@dl/shared';
-import { OWNER_LABELS, TERRAIN_LABELS } from '../core/constants';
+import { OWNER_LABELS } from '../core/constants';
+import { terrainLabel } from '../core/terrain-display';
 import { computeLayout, pickIndex } from '../canvas/geometry';
-import { draw, onSpriteReady, preloadAllFlags } from '../canvas/renderer';
+import { draw, onSpriteReady, preloadAllFlags, preloadEditorTerrains } from '../canvas/renderer';
 import { useEditorStore } from '../store/editorStore';
 import { useTriggerWorkspace } from '../trigger/workspace-store';
 
@@ -48,8 +49,10 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
     function render(): void {
       const s = useEditorStore.getState();
       if (!s.map || !cssRef.current.w) return;
+      preloadEditorTerrains(s.terrainMeta);
       draw(ctx as CanvasRenderingContext2D, cssRef.current.w, cssRef.current.h, s.map, s.view, {
         hover: s.hover,
+        terrainMeta: s.terrainMeta,
       });
       if (s.hover >= 0 && s.map.battlefield[s.hover]) {
         const tile = s.map.battlefield[s.hover];
@@ -68,7 +71,7 @@ export function EditorCanvas({ children }: { children?: ReactNode }) {
           x: tx,
           y: ty,
           html: `行 ${r + 1} · 列 ${c + 1} · idx ${s.hover}<br>地形：${
-            TERRAIN_LABELS[tile[0]] ?? tile[0]
+            terrainLabel(tile[0], s.terrainMeta)
           }<br>归属：${ownerText}<br>兵力：${tile[2]}`,
         });
       } else {

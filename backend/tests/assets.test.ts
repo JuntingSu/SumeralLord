@@ -714,3 +714,106 @@ describe('创意工坊', () => {
     expect(paged.json().data.workList).toHaveLength(1);
   });
 });
+
+describe('地形引用：版本详情、批量、解析、地图同步与发布门禁', () => {
+  it('按精确版本读取；批量查询返回 items/missing；resolve 支持 owner 草稿', async () => {
+    const alice = await registerAndLogin('alice');
+    const asset = await createAsset(alice.token);
+    const assetId = asset.id as string;
+
+    const versioned = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${assetId}?version=1`,
+      headers: auth(alice.token),
+    });
+    expect(versioned.statusCode).toBe(200);
+    expect(versioned.json().data.version).toBe(1);
+
+    const batch = await app.inject({
+      method: 'POST',
+      url: '/api/assets/batch',
+      headers: auth(alice.token),
+      payload: {
+        refs: [
+          { id: assetId, version: 1 },
+          { id: assetId, version: 99 },
+        ],
+      },
+    });
+    expect(batch.statusCode).toBe(200);
+    expect(batch.json().data.items).toHaveLength(2);
+    expect(batch.json().data.items[0].name).toBe('沼泽');
+    expect(batch.json().data.items[1]).toBeNull();
+    expect(batch.json().data.missing).toEqual([{ id: assetId, version: 99 }]);
+
+    const anonymous = await app.inject({
+      method: 'POST',
+      url: '/api/assets/resolve',
+      payload: { refs: [{ slot: 64, asset_id: assetId, version: 1 }] },
+    });
+    expect(anonymous.statusCode).toBe(200);
+    expect(anonymous.json().data.defs).toHaveLength(0);
+    expect(anonymous.json().data.missing[0].reason).toBe('unpublished');
+
+    const owner = await app.inject({
+      method: 'POST',
+      url: '/api/assets/resolve',
+      headers: auth(alice.token),
+      payload: { refs: [{ slot: 64, asset_id: assetId, version: 1 }], allowDrafts: true },
+    });
+    expect(owner.statusCode).toBe(200);
+    expect(owner.json().data.defs).toHaveLength(1);
+    expect(owner.json().data.defs[0].slot).toBe(64);
+    expect(owner.json().data.missing).toHaveLength(0);
+  });
+
+  it('个人地图保存同步 asset_map_refs；发布拒绝未发布引用；已引用版本不可取消发布', async () => {
+    const alice = await registerAndLogin('alice');
+    const asset = await createAsset(alice.token);
+    const assetId = asset.id as string;
+
+    const map = mapPayload('引用地形');
+    map.terrain_refs = [{ slot: 64, asset_id: assetId, version: 1 }];
+    (map.battlefield as number[][])[0] = [64, 1, 1];
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/user-maps',
+      headers: auth(alice.token),
+      payload: { map },
+    });
+    expect(created.statusCode).toBe(200);
+    const mapId = created.json().data.id as string;
+    expect(
+      app.db.select().from(assetMapRefs).all().filter((r) => r.mapId === mapId),
+    ).toHaveLength(1);
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: `/api/user-maps/${mapId}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json().code).toBe('ASSET_NOT_PUBLISHED');
+
+    const publishedAsset = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${assetId}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(publishedAsset.statusCode).toBe(200);
+    const published = await app.inject({
+      method: 'POST',
+      url: `/api/user-maps/${mapId}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(published.statusCode).toBe(200);
+
+    const unpublish = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${assetId}/unpublish`,
+      headers: auth(alice.token),
+    });
+    expect(unpublish.statusCode).toBe(409);
+  });
+});

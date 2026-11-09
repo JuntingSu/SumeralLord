@@ -1,6 +1,6 @@
 // 与棋盘渲染一致的「兵力变灰」判定，以及前端自动跳过阶段的判定。
 // 变灰集合原来内联在 BoardCanvas；抽出后供 UI 渲染与自动跳过共用，避免两处规则漂移。
-import { isFullBreak, isNeutralOwner, neighborsOf } from '@dl/shared';
+import { TerrainCatalog, isNeutralOwner } from '@dl/shared';
 import type { GameState } from '@dl/shared';
 
 /**
@@ -25,6 +25,8 @@ export function computeDimTiles(board: GameState, viewerSeat: number | null): Se
   };
   const mySide = (owner: number) => viewerSeat !== null && sameSide(owner, viewerSeat);
   const geo = { rows: board.rows, columns: board.columns, cylindrical: board.cylindrical };
+  const terrainCatalog = new TerrainCatalog(board.terrainDefs ?? []);
+  const terrainAt = (index: number) => tiles[index].terrain;
   for (let i = 0; i < tiles.length; i++) {
     const s = tiles[i].soldier;
     if (!s) continue;
@@ -46,12 +48,11 @@ export function computeDimTiles(board: GameState, viewerSeat: number | null): Se
       set.add(i); // 3
       continue;
     }
-    // 4：周围六格全为全断地形/同队兵（仅我方；敌方被围仍按白色渲染）
+    // 4：周围可到达格全为同队兵（自定义地形 reach 也计入；仅我方；敌方被围仍按白色渲染）
     if (viewerSeat === null || !mySide(s.owner)) continue;
     let trapped = true;
-    for (const n of neighborsOf(i, geo)) {
+    for (const n of terrainCatalog.reachableTiles(i, terrainAt, geo)) {
       const t = tiles[n];
-      if (isFullBreak(t.terrain)) continue;
       if (t.soldier && sameSide(t.soldier.owner, s.owner)) continue;
       trapped = false;
       break;

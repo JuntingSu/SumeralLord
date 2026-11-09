@@ -3,7 +3,10 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const ValueEditor = require('../../../mapeditor/js/valueeditor.js') as {
+const ValueEditorModule = require('../../../frontend/src/editor/legacy/valueeditor.js') as {
+  default?: unknown;
+} & Record<string, unknown>;
+const ValueEditor = (ValueEditorModule.default ?? ValueEditorModule) as {
   isComponent: (v: unknown) => boolean;
   depth: (v: unknown) => number;
   isList: (v: unknown) => boolean;

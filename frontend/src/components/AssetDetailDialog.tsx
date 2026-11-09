@@ -12,10 +12,10 @@ interface Props {
 }
 
 const CONNECTIVITY_LABEL: Record<TerrainConnectivity, string> = {
-  FULL_BREAK: '全断',
-  HALF: '半断',
-  NORMAL: '可接',
-  FULL_LINK: '全接',
+  FULL_BREAK: '不可进入',
+  HALF: '始终断电',
+  NORMAL: '可以通电，也可以断电',
+  FULL_LINK: '始终通电',
 };
 
 const INACTIVITY_KIND_LABEL: Record<string, string> = {

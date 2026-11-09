@@ -1,5 +1,5 @@
 // 编辑器 I/O：JSON 导入导出、服务器地图/个人作品、地图码、hash。
-import { stripJsonComments, type MapFileData, type MapFullData, type MapMeta, type UserMapMeta } from '@dl/shared';
+import { normalizeTerrainRefs, stripJsonComments, type MapFileData, type MapFullData, type MapMeta, type UserMapMeta } from '@dl/shared';
 import { getMap, listMaps } from '../../api/map';
 import {
   createUserMap,
@@ -20,6 +20,7 @@ export interface ParseResult {
 export function parseMapJson(text: string): ParseResult {
   try {
     const map = JSON.parse(stripJsonComments(text)) as MapFileData;
+    normalizeTerrainRefs(map);
     return { ok: true, map };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -45,11 +46,17 @@ export function searchMaps(search: string): Promise<MapMeta[]> {
 }
 
 export function loadMap(id: string): Promise<MapFullData> {
-  return getMap(id);
+  return getMap(id).then((map) => {
+    normalizeTerrainRefs(map);
+    return map;
+  });
 }
 
 export function loadUserMap(id: string): Promise<MapFullData> {
-  return getUserMap(id);
+  return getUserMap(id).then((map) => {
+    normalizeTerrainRefs(map);
+    return map;
+  });
 }
 
 export function loadUserMapMeta(id: string): Promise<UserMapMeta> {

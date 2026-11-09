@@ -1,7 +1,7 @@
 // 逐地块迷雾判定（触发器值读取用）。
 // 与前端渲染 computeFog 的 “是否覆盖雾效” 口径一致：explored 仍算有雾。
 // 只依赖 GameState：逐地块强制状态、基础迷雾开关、受控势力与其兵的位置。
-import { neighborsOf } from './coord.js';
+import { TerrainCatalog } from '../terrain-catalog.js';
 import type { GameState } from './types.js';
 
 /** 地块当前是否覆盖迷雾（强制设雾 / 自然迷雾任一来源） */
@@ -25,8 +25,12 @@ export function isTileFogged(state: GameState, tile: number): boolean {
   const ownedByViewer = (index: number) => state.tiles[index]?.soldier?.owner === seat;
   if (ownedByViewer(tile)) return false;
   const geo = { rows: state.rows, columns: state.columns, cylindrical: state.cylindrical };
-  for (const neighbor of neighborsOf(tile, geo)) {
-    if (ownedByViewer(neighbor)) return false;
+  // 自定义地形 reach 参与迷雾；标准六邻始终可见（含全断山地）
+  const catalog = new TerrainCatalog(state.terrainDefs ?? []);
+  const terrainAt = (index: number) => state.tiles[index].terrain;
+  for (let i = 0; i < state.tiles.length; i += 1) {
+    if (!ownedByViewer(i)) continue;
+    if (catalog.visibleTiles(i, terrainAt, geo).includes(tile)) return false;
   }
   return true;
 }

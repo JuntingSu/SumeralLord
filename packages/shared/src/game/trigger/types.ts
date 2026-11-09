@@ -141,6 +141,8 @@ export interface TriggerDef {
   when: TriggerCondition;
   delay?: TriggerDelay;
   effects: TriggerEffect[];
+  /** 内部：地形实例触发器元数据；仅运行时编译产生，不写入地图 JSON */
+  terrain?: { slot: number; tile: number; rule_id: string };
 }
 
 export type TriggerCondition = TriggerComponentBase &
@@ -170,6 +172,9 @@ export type TriggerCondition = TriggerComponentBase &
   | { op: 'turn_start'; turn: TriggerTurnRef }
   // 连锁/历史叶子：两类事务都可使用
   | { op: 'trigger_fired'; trigger_id: TriggerTriggerRef }
+  // 内部：地形实例触发器的兵进入/离开（绝对地块）；地图 JSON 校验拒绝
+  | { op: 'soldier_enter'; tile: number }
+  | { op: 'soldier_leave'; tile: number }
   );
 
 export type TriggerEffect = TriggerComponentBase &
@@ -246,6 +251,8 @@ export interface PendingTrigger {
   filterBindings?: Record<string, TriggerFilterList>;
   /** 排期时解析好的前态标量值（path → value） */
   preStateValues?: Record<string, unknown>;
+  /** 地形实例触发器元数据；普通地图触发器缺省 */
+  terrain?: { slot: number; tile: number; rule_id: string };
 }
 
 /** 触发器运行时状态（仅 triggerMode 下非空） */

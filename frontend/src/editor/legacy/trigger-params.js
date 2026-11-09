@@ -87,7 +87,7 @@ export function createTriggerParamHelpers({
         return v;
       case 'terrain': {
         const n = /^[0-9]+$/.test(v) ? Number(v) : TERRAIN_ALIASES[v];
-        if (!TERRAINS.includes(n)) throw new Error(`「${param.label}」需为 0/1/3/4/5 或 虚空/平原/海洋/山地/据点`);
+        if (!TERRAINS.includes(n)) throw new Error(`「${param.label}」需为 0/1/3/4/5 或已引用地形槽位，或 虚空/平原/海洋/山地/据点`);
         return n;
       }
       case 'compare':

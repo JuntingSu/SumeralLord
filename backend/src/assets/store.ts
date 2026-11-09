@@ -9,10 +9,12 @@ import path from 'node:path';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { validateTerrainDraft, normalizeTerrainLogic } from '@dl/shared';
 import type {
+  AssetBatchResult,
   AssetDetail,
   AssetKind,
   AssetListResult,
   AssetMeta,
+  AssetRefKey,
   AssetScope,
   AssetSort,
   AssetVersionMeta,
@@ -21,11 +23,15 @@ import type {
   ErrorCode,
   TerrainAssetInput,
   TerrainLogic,
+  TerrainRef,
+  TerrainResolveMissing,
+  TerrainResolveResult,
+  TerrainRuntimeDef,
   WorkshopFilter,
   WorkshopSort,
 } from '@dl/shared';
 import type { Db } from '../db/client.js';
-import { assetSubscriptions, assetVersions, assets } from '../db/schema.js';
+import { assetMapRefs, assetSubscriptions, assetVersions, assets, userMaps } from '../db/schema.js';
 import type { AssetRow, AssetSubscriptionRow, AssetVersionRow } from '../db/schema.js';
 import { decodePngDataUrlSized } from '../skin.js';
 
@@ -323,6 +329,13 @@ export class AssetStore {
     this.requireOwned(userId, id);
     const current = this.currentVersionRow(id);
     if (!current) throw new AssetError(404, 'ASSET_NOT_FOUND', '素材不存在');
+    if (current.published && this.isVersionReferenced(id, current.version)) {
+      throw new AssetError(
+        409,
+        'INVALID_PARAMS',
+        '当前版本已被已发布地图引用，不能取消发布；请先移除地图引用',
+      );
+    }
     this.db
       .update(assetVersions)
       .set({ published: 0 })
@@ -656,6 +669,159 @@ export class AssetStore {
       logic: parseLogic(display.logic),
       versions: visibleVersions.map((v) => this.versionMeta(id, v)),
     };
+  }
+
+  /** 按精确版本取详情：owner 可看未发布版本，其他人只能看已发布版本 */
+  versionDetail(id: string, version: number, userId: number | undefined): AssetDetail | null {
+    const asset = this.assetRow(id);
+    if (!asset) return null;
+    const display = this.versionRow(id, version);
+    if (!display) return null;
+    const isOwner = userId !== undefined && asset.ownerId === userId;
+    if (!isOwner && !display.published) return null;
+    const latestPublished = this.latestPublishedVersion(id);
+    const subscription = userId !== undefined ? this.subscriptionRow(userId, id) : undefined;
+    const allVersions = this.db
+      .select()
+      .from(assetVersions)
+      .where(eq(assetVersions.assetId, id))
+      .orderBy(desc(assetVersions.version))
+      .all();
+    const visibleVersions = isOwner ? allVersions : allVersions.filter((v) => !!v.published);
+    const meta = this.buildMeta(
+      asset,
+      display,
+      latestPublished,
+      subscription,
+      this.refCount(id),
+    );
+    return {
+      ...meta,
+      logic: parseLogic(display.logic),
+      versions: visibleVersions.map((v) => this.versionMeta(id, v)),
+    };
+  }
+
+  /** 批量查询素材元数据；不可见/不存在的项在 items 中为 null，并列入 missing */
+  batchMeta(keys: readonly AssetRefKey[], userId: number | undefined): AssetBatchResult {
+    const items: Array<AssetMeta | null> = [];
+    const missing: AssetRefKey[] = [];
+    for (const key of keys) {
+      const asset = this.assetRow(key.id);
+      const version = asset ? this.versionRow(key.id, key.version) : undefined;
+      const isOwner = asset !== undefined && userId !== undefined && asset.ownerId === userId;
+      if (!asset || !version || (!version.published && !isOwner)) {
+        items.push(null);
+        missing.push({ id: key.id, version: key.version });
+        continue;
+      }
+      const latestPublished = this.latestPublishedVersion(key.id);
+      const subscription = userId !== undefined ? this.subscriptionRow(userId, key.id) : undefined;
+      items.push(
+        this.buildMeta(asset, version, latestPublished, subscription, this.refCount(key.id)),
+      );
+    }
+    return { items, missing };
+  }
+
+  /**
+   * 把地图 terrain_refs 解析成运行时地形定义。
+   * 默认只接受已发布版本；allowUnpublishedOwner=true 供本地 PVE 测试读取自己的草稿。
+   */
+  resolveTerrainRefs(
+    refs: readonly TerrainRef[],
+    userId: number | undefined,
+    opts: { allowUnpublishedOwner?: boolean } = {},
+  ): TerrainResolveResult {
+    const defs: TerrainRuntimeDef[] = [];
+    const missing: TerrainResolveMissing[] = [];
+    const sorted = [...refs].sort((a, b) => a.slot - b.slot);
+    for (const ref of sorted) {
+      const asset = this.assetRow(ref.asset_id);
+      const version = asset ? this.versionRow(ref.asset_id, ref.version) : undefined;
+      if (!asset || !version) {
+        missing.push({
+          id: ref.asset_id,
+          version: ref.version,
+          slot: ref.slot,
+          reason: 'missing',
+        });
+        continue;
+      }
+      const isOwner = userId !== undefined && asset.ownerId === userId;
+      if (!version.published && !(opts.allowUnpublishedOwner && isOwner)) {
+        missing.push({
+          id: ref.asset_id,
+          version: ref.version,
+          slot: ref.slot,
+          reason: 'unpublished',
+        });
+        continue;
+      }
+      if (asset.kind !== 'terrain') {
+        missing.push({
+          id: ref.asset_id,
+          version: ref.version,
+          slot: ref.slot,
+          reason: 'not_terrain',
+        });
+        continue;
+      }
+      const logic = parseLogic(version.logic);
+      if (!logic) {
+        missing.push({
+          id: ref.asset_id,
+          version: ref.version,
+          slot: ref.slot,
+          reason: 'missing',
+        });
+        continue;
+      }
+      defs.push({
+        slot: ref.slot,
+        asset_id: asset.id,
+        version: version.version,
+        name: version.name,
+        author: asset.author,
+        logic,
+        textureUrl: this.fileUrl(asset.id, version.textureFile),
+        previewUrl: this.fileUrl(asset.id, version.previewFile),
+      });
+    }
+    return { defs, missing };
+  }
+
+  /** 地图发布前校验：所有引用版本必须已发布 */
+  unpublishedRefs(refs: readonly TerrainRef[]): TerrainRef[] {
+    const missing: TerrainRef[] = [];
+    for (const ref of refs) {
+      const version = this.versionRow(ref.asset_id, ref.version);
+      if (!version || !version.published) missing.push(ref);
+    }
+    return missing;
+  }
+
+  /** 该素材版本是否被任一已发布地图引用（用于保护 unpublish） */
+  isVersionReferenced(assetId: string, version: number): boolean {
+    const row = this.db.get<{ n: number }>(sql`
+      SELECT COUNT(*) AS n
+      FROM asset_map_refs r
+      JOIN user_maps m ON m.id = r.map_id
+      WHERE r.asset_id = ${assetId} AND r.version = ${version} AND m.published = 1
+    `);
+    return (row?.n ?? 0) > 0;
+  }
+
+  /** 同步地图引用表：先删旧行，再按 refs 插入 */
+  syncMapRefs(mapId: string, refs: readonly TerrainRef[] | undefined): void {
+    this.db.transaction((tx) => {
+      tx.delete(assetMapRefs).where(eq(assetMapRefs.mapId, mapId)).run();
+      for (const ref of refs ?? []) {
+        tx.insert(assetMapRefs)
+          .values({ mapId, slot: ref.slot, assetId: ref.asset_id, version: ref.version })
+          .run();
+      }
+    });
   }
 
   // ---------- 内部 ----------
