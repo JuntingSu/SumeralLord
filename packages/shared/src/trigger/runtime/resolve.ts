@@ -10,7 +10,7 @@ import type {
   ResolvedParams,
   TypeId,
 } from '../model.js';
-import { findParam, flattenParamValues, isAnyLiteral, isParamActive } from '../params.js';
+import { anyElementOf, findParam, flattenParamValues, isAnyLiteral, isParamActive } from '../params.js';
 import { fillStatePath } from '../state-paths.js';
 import { parseGenericTypeId } from '../types/catalog.js';
 import { paramSelectedType } from '../types/param-type.js';
@@ -36,7 +36,10 @@ function resolveParamValue(
 ): ParamRequirement {
   if (value.kind === 'modifier') return { kind: 'modifier', modifier: value.modifier };
   if (value.kind === 'literal') {
-    if (isAnyLiteral(value)) return { kind: 'any', type: value.type as TypeId };
+    if (isAnyLiteral(value)) {
+      const element = anyElementOf(value);
+      return element ? { kind: 'any', type: element } : { kind: 'none' };
+    }
     if (Array.isArray(value.value)) return { kind: 'list', values: value.value };
     return { kind: 'scalar', value: value.value };
   }

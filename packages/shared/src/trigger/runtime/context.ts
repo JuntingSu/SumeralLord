@@ -74,6 +74,8 @@ export interface TriggerEvalContext {
   beforeState: GameState;
   delta?: TriggerDeltaV4;
   transition?: WorldTransitionV4;
+  /** 本步骤内已触发的 trigger id */
+  fired?: ReadonlySet<string>;
   host: TriggerHost;
   terrain: TerrainCatalog;
   anchor?: number;

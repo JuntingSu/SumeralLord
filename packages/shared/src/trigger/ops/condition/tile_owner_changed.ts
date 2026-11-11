@@ -1,6 +1,19 @@
-// 地块归属变化（§6.2）：变化类叶子，tile 支持 Any<tile>，from/to 支持 Any<owner>。
-import type { ConditionDef } from '../../model.js';
-import { anyParam, display, notImplementedEvaluate, p, text } from '../spec-helpers.js';
+// 地块归属变化（§6.2）：读取 delta 中的地块归属增量。
+import type { ConditionDef, ResolvedParam } from '../../model.js';
+import { asInt, isAny } from '../helpers.js';
+import { anyParam, display, p, text } from '../spec-helpers.js';
+
+function ownerOf(soldier: { owner: number } | null): number | null {
+  return soldier ? soldier.owner : null;
+}
+
+function ownerMatches(requirement: ResolvedParam | undefined, owner: number | null): boolean {
+  if (!requirement) return false;
+  if (isAny(requirement)) return true;
+  if (requirement.kind !== 'value') return false;
+  if (requirement.value === null) return owner === null || owner === 0 || owner === 255;
+  return typeof requirement.value === 'number' && requirement.value === owner;
+}
 
 export const tileOwnerChanged: ConditionDef = {
   op: 'tile_owner_changed',
@@ -21,5 +34,24 @@ export const tileOwnerChanged: ConditionDef = {
     text(' 变为 '),
     p('to'),
   ]),
-  evaluate: notImplementedEvaluate('tile_owner_changed'),
+  evaluate(ctx, params) {
+    const delta = ctx.delta;
+    if (!delta) return false;
+    const from = params.from;
+    const to = params.to;
+    if (!from || !to) return false;
+
+    const matches = (tile: (typeof delta.tiles)[number]): boolean => {
+      const before = ownerOf(tile.before.soldier);
+      const after = ownerOf(tile.after.soldier);
+      if (before === after) return false;
+      return ownerMatches(from, before) && ownerMatches(to, after);
+    };
+
+    if (isAny(params.tile)) return delta.tiles.some(matches);
+    const index = asInt(params.tile);
+    if (index === null) return false;
+    const tile = delta.tiles.find((entry) => entry.index === index);
+    return tile ? matches(tile) : false;
+  },
 };

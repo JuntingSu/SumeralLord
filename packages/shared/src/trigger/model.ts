@@ -319,6 +319,8 @@ export interface ConditionContext {
   readonly transition?: WorldTransitionV4;
   readonly mode: 'producer' | 'consumer';
   readonly anchor?: number;
+  /** 本步骤内已触发的 trigger id（trigger_fired） */
+  readonly fired?: ReadonlySet<string>;
 }
 
 export interface ValueContext {

@@ -439,8 +439,10 @@ function toResolvedParams(flat: Record<string, ParamValue>): ResolvedParams {
   const values: ResolvedParams = {};
   for (const [key, value] of Object.entries(flat)) {
     if (value.kind === 'literal') {
-      if (isAnyLiteral(value)) values[key] = { kind: 'any', type: value.type as TypeId };
-      else if (Array.isArray(value.value)) values[key] = { kind: 'list', values: value.value };
+      if (isAnyLiteral(value)) {
+        const element = anyElementOf(value);
+        if (element) values[key] = { kind: 'any', type: element };
+      } else if (Array.isArray(value.value)) values[key] = { kind: 'list', values: value.value };
       else values[key] = { kind: 'value', value: value.value };
     } else if (value.kind === 'modifier') {
       values[key] = value;
