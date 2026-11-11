@@ -1,7 +1,7 @@
 // 新触发器编辑器的 React 状态：草稿、文件夹、吸附、对话框。
 // 构建/校验/文件夹/值组件全部调用 legacy 下已抽出的纯模块，不重写判定。
 import { create } from 'zustand';
-import { defOf, defOfOp } from '../legacy/catalog';
+import { defOf } from '../legacy/catalog';
 import { createTriggerBuild } from '../legacy/trigger-build';
 import { createTriggerFolders } from '../legacy/trigger-folders';
 import { createTriggerModel, type TriggerDraftNode } from '../legacy/trigger-model';
@@ -9,7 +9,7 @@ import { createTriggerParamHelpers } from '../legacy/trigger-params';
 import * as ValueModel from '../legacy/trigger-value-model';
 import StatePaths from '../legacy/statepaths';
 import { useEditorStore } from '../store/editorStore';
-import { defaultPathArg, mapStateCtx, patchDefaultValue, patchParamsOf, specialComponentPath, specialPathComponent } from './helpers';
+import { defaultPathArg, mapStateCtx, patchDefaultValue, patchParamsOf, relaxedBuildCtx, specialComponentPath, specialPathComponent } from './helpers';
 import { boardPickValue, ruleOf, type PickKind } from './pick-rules';
 import { canDropNode } from './dnd';
 
@@ -55,7 +55,17 @@ function resetCids(seed?: unknown): void {
     if (typeof o.cid === 'string' && o.cid) usedCids.add(o.cid);
     if (Array.isArray(o.items)) o.items.forEach(walk);
     if (Array.isArray(o.effects)) o.effects.forEach(walk);
+    if (Array.isArray(o.then)) o.then.forEach(walk);
+    if (Array.isArray(o.else)) o.else.forEach(walk);
     if (o.item) walk(o.item);
+    if (o.args && typeof o.args === 'object') Object.values(o.args).forEach(walk);
+    if (o.refs && typeof o.refs === 'object') {
+      for (const ref of Object.values(o.refs)) {
+        if (ref && typeof ref === 'object' && 'condition' in (ref as Record<string, unknown>)) {
+          walk((ref as Record<string, unknown>).condition);
+        }
+      }
+    }
   };
   walk(seed);
 }
@@ -133,6 +143,18 @@ const folders = createTriggerFolders({
   getMapId: () => useEditorStore.getState().editorId,
 });
 
+export type BoolEditorOwner =
+  | { kind: 'node'; uid: number; key: string }
+  | { kind: 'free'; index: number }
+  | { kind: 'root' };
+
+export interface BoolEditorState {
+  owner: BoolEditorOwner;
+  comp: Record<string, unknown>;
+  /** boolCond 打开时创建的临时内联条件根 */
+  rootUid?: number;
+}
+
 export interface WorkspaceState {
   version: number;
   folderMapId: string | null;
@@ -143,6 +165,13 @@ export interface WorkspaceState {
   eff: TriggerDraftNode[];
   free: TriggerDraftNode[];
   freeValues: Array<Record<string, unknown>>;
+  /** 内联条件编辑期的临时根节点；不参与 submit 序列化 */
+  inline: TriggerDraftNode[];
+  boolEditor: BoolEditorState | null;
+  openBoolEditor: (owner: BoolEditorOwner, comp: Record<string, unknown>) => void;
+  closeBoolEditor: () => void;
+  commitBoolEditor: (comp: Record<string, unknown>) => void;
+  buildInlineCondition: (root: TriggerDraftNode) => Record<string, unknown>;
   pick: PickState | null;
   dialog: DialogState | null;
   ctxMenu: { x: number; y: number; triggerId?: string; nodeUid?: number } | null;
@@ -166,10 +195,20 @@ export interface WorkspaceState {
   toggleFolder: (folderId: string) => void;
   moveTriggerToFolder: (triggerId: string, folderId: string) => void;
   moveTriggerToTrigger: (triggerId: string, targetFolderId: string, targetId: string, before: boolean) => void;
-  addNode: (kind: 'condition' | 'effect', op: string, target: 'cond' | 'eff' | 'free' | 'group', groupUid?: number) => void;
+  addNode: (
+    kind: 'condition' | 'effect',
+    op: string,
+    target: 'cond' | 'eff' | 'free' | 'group' | 'ifThen' | 'ifElse',
+    groupUid?: number,
+  ) => void;
   removeNode: (uid: number) => void;
   copyNode: (uid: number) => void;
-  moveNode: (uid: number, target: 'cond' | 'eff' | 'free' | 'group', index: number, groupUid?: number) => void;
+  moveNode: (
+    uid: number,
+    target: 'cond' | 'eff' | 'free' | 'group' | 'ifThen' | 'ifElse',
+    index: number,
+    groupUid?: number,
+  ) => void;
   updateNode: (uid: number, fn: (node: TriggerDraftNode) => void) => void;
   updateParam: (uid: number, key: string, value: string) => void;
   setPatchKey: (uid: number, key: string) => void;
@@ -313,11 +352,15 @@ function renameConditionRefs(
   if (!cond || typeof cond !== 'object') return;
   if ((cond.op === 'and' || cond.op === 'or') && Array.isArray(cond.items)) {
     cond.items.forEach((item: Record<string, any>) => renameConditionRefs(item, oldId, newId));
-    return;
-  }
-  if (cond.op === 'not') {
+  } else if (cond.op === 'not') {
     renameConditionRefs(cond.item, oldId, newId);
-    return;
+  } else if (cond.op === 'if') {
+    renameConditionRefs(cond.then, oldId, newId);
+    if (cond.else) renameConditionRefs(cond.else, oldId, newId);
+  }
+  for (const ref of Object.values(cond.refs || {})) {
+    const r = ref as Record<string, any>;
+    if (r && typeof r === 'object' && r.condition) renameConditionRefs(r.condition, oldId, newId);
   }
   if (cond.op === 'trigger_fired' && cond.trigger_id === oldId) {
     cond.trigger_id = newId;
@@ -331,14 +374,28 @@ function renameEffectRefs(
   oldId: string,
   newId: string,
 ): void {
-  if (effect && effect.op === 'show_text' && typeof effect.text === 'string') {
+  if (!effect || typeof effect !== 'object') return;
+  if (effect.op === 'show_text' && typeof effect.text === 'string') {
     effect.text = replaceTriggerTextRefs(effect.text, oldId, newId);
+  }
+  if (effect.op === 'if') {
+    for (const child of effect.then || []) renameEffectRefs(child, oldId, newId);
+    for (const child of effect.else || []) renameEffectRefs(child, oldId, newId);
+  }
+  for (const ref of Object.values(effect.refs || {})) {
+    const r = ref as Record<string, any>;
+    if (r && typeof r === 'object' && r.condition) renameConditionRefs(r.condition, oldId, newId);
   }
 }
 
 function renameDraftNodeRefs(node: TriggerDraftNode | null | undefined, oldId: string, newId: string): void {
   if (!node) return;
   for (const child of node.children || []) renameDraftNodeRefs(child, oldId, newId);
+  for (const child of node.elseChildren || []) renameDraftNodeRefs(child, oldId, newId);
+  for (const ref of Object.values(node.refs || {})) {
+    const r = ref as Record<string, any>;
+    if (r && typeof r === 'object' && r.condition) renameConditionRefs(r.condition, oldId, newId);
+  }
   const p = node.params;
   if (!p) return;
   if (node.op === 'trigger_fired' && p.trigger_id === oldId) {
@@ -396,6 +453,7 @@ function bumpNodeIds(node: TriggerDraftNode, recurse = true): void {
     if (ref?.mode !== 'condition' && ref?.path) ref.path = bumpPathId(String(ref.path));
   }
   for (const child of node.children || []) if (recurse) bumpNodeIds(child);
+  for (const child of node.elseChildren || []) if (recurse) bumpNodeIds(child);
 }
 
 function cloneValue<T>(value: T): T {
@@ -432,23 +490,74 @@ function cloneNodeDeep(node: TriggerDraftNode, cidRemap: Map<string, string>): T
   if (node.patchKey) copy.patchKey = node.patchKey;
   if (node.textIdOrigin) copy.textIdOrigin = node.textIdOrigin;
   copy.children = (node.children || []).map((child) => cloneNodeDeep(child, cidRemap));
+  copy.elseChildren = (node.elseChildren || []).map((child) => cloneNodeDeep(child, cidRemap));
   bumpNodeIds(copy, false);
+  if (copy.refs) {
+    for (const ref of Object.values(copy.refs)) {
+      const r = ref as Record<string, any>;
+      if (r && r.mode === 'boolCond') delete r.rootUid;
+    }
+  }
   if (copy.op === 'show_text' || copy.op === 'show_choice_text') {
     copy.textIdOrigin = String(copy.params.text_id ?? '');
   }
   return copy;
 }
 
+/** 复制 B 值组件时重映射其内联条件 DSL 里的 cid，避免 cid 冲突 */
+function remapConditionDslCids(cond: Record<string, any>, cidRemap: Map<string, string>): void {
+  if (!cond || typeof cond !== 'object') return;
+  if (typeof cond.cid === 'string' && cond.cid) {
+    let next = cidRemap.get(cond.cid);
+    if (!next) {
+      next = nextCid();
+      cidRemap.set(cond.cid, next);
+    }
+    cond.cid = next;
+  }
+  if ((cond.op === 'and' || cond.op === 'or') && Array.isArray(cond.items)) {
+    for (const item of cond.items) remapConditionDslCids(item, cidRemap);
+  } else if (cond.op === 'not') {
+    remapConditionDslCids(cond.item, cidRemap);
+  } else if (cond.op === 'if') {
+    remapConditionDslCids(cond.then, cidRemap);
+    if (cond.else) remapConditionDslCids(cond.else, cidRemap);
+  }
+  for (const ref of Object.values(cond.refs || {})) {
+    const r = ref as Record<string, any>;
+    if (!r || typeof r !== 'object') continue;
+    if (typeof r.ref_bool === 'string' && cidRemap.has(r.ref_bool)) {
+      r.ref_bool = cidRemap.get(r.ref_bool);
+    }
+    if (typeof r.ref === 'string' && cidRemap.has(r.ref)) {
+      r.ref = cidRemap.get(r.ref);
+    }
+    if (r.condition) remapConditionDslCids(r.condition, cidRemap);
+  }
+  if (cond.op === 'state_assert' && cond.args && typeof cond.args === 'object') {
+    for (const arg of Object.values(cond.args)) {
+      const a = arg as Record<string, any>;
+      if (a && typeof a === 'object' && a.condition) remapConditionDslCids(a.condition, cidRemap);
+    }
+  }
+}
+
 function remapNodeCidRefs(node: TriggerDraftNode, cidRemap: Map<string, string>): void {
   for (const raw of Object.values(node.refs || {})) {
     const ref = raw as Record<string, any>;
-    if (ref?.mode === 'condition' && cidRemap.has(ref.cid)) ref.cid = cidRemap.get(ref.cid);
+    if (!ref || typeof ref !== 'object') continue;
+    if (ref.mode === 'condition' && cidRemap.has(ref.cid)) ref.cid = cidRemap.get(ref.cid);
+    if (ref.mode === 'boolRef' && cidRemap.has(ref.cid)) ref.cid = cidRemap.get(ref.cid);
+    if (ref.mode === 'boolCond' && ref.dsl) remapConditionDslCids(ref.dsl, cidRemap);
   }
   for (const raw of Object.values(node.filterArgs || {})) {
     const arg = raw as Record<string, any>;
     if (arg?.mode === 'condition' && cidRemap.has(arg.cid)) arg.cid = cidRemap.get(arg.cid);
+    if (arg?.mode === 'boolRef' && cidRemap.has(arg.cid)) arg.cid = cidRemap.get(arg.cid);
+    if (arg?.mode === 'boolCond' && arg.dsl) remapConditionDslCids(arg.dsl, cidRemap);
   }
   (node.children || []).forEach((child) => remapNodeCidRefs(child, cidRemap));
+  (node.elseChildren || []).forEach((child) => remapNodeCidRefs(child, cidRemap));
 }
 
 export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
@@ -461,6 +570,8 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
   eff: [],
   free: [],
   freeValues: [],
+  inline: [],
+  boolEditor: null,
   pick: null,
   dialog: null,
   ctxMenu: null,
@@ -470,6 +581,70 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
 
   bump: () => set((s) => ({ version: s.version + 1 })),
   setHint: (text, isError = false) => set({ hint: text, hintError: isError }),
+
+  openBoolEditor: (owner, comp) => {
+    if (get().boolEditor) {
+      set({ hint: '请先关闭当前布尔值编辑器', hintError: true });
+      return;
+    }
+    if (comp.mode === 'boolRef') {
+      set({ boolEditor: { owner, comp: cloneValue(comp) }, version: get().version + 1 });
+      return;
+    }
+    if (comp.mode !== 'boolCond') return;
+    const dsl =
+      comp.dsl && typeof comp.dsl === 'object'
+        ? (comp.dsl as Record<string, unknown>)
+        : { op: 'state_assert', path: 'gamestate.finished', cmp: '=', value: true };
+    const root = model.dslToNode(
+      dsl.op === 'and' ? dsl : { op: 'and', items: [dsl] },
+      'condition',
+    );
+    set({
+      inline: [...get().inline, root],
+      boolEditor: { owner, comp: cloneValue(comp), rootUid: root.uid },
+      version: get().version + 1,
+    });
+  },
+  closeBoolEditor: () => {
+    const ed = get().boolEditor;
+    if (!ed) return;
+    set({
+      inline:
+        ed.rootUid !== undefined
+          ? get().inline.filter((node) => node.uid !== ed.rootUid)
+          : get().inline,
+      boolEditor: null,
+      version: get().version + 1,
+    });
+  },
+  commitBoolEditor: (comp) => {
+    const ed = get().boolEditor;
+    if (!ed) return;
+    const next = cloneValue(comp);
+    if (ed.owner.kind === 'node') {
+      get().setNodeRef(ed.owner.uid, ed.owner.key, next);
+    } else if (ed.owner.kind === 'free') {
+      get().updateFreeValue(ed.owner.index, next);
+    }
+    set({
+      inline:
+        ed.rootUid !== undefined
+          ? get().inline.filter((node) => node.uid !== ed.rootUid)
+          : get().inline,
+      boolEditor: null,
+      version: get().version + 1,
+    });
+  },
+  buildInlineCondition: (root) => {
+    const map = currentMap();
+    const ctx = map ? build.ctxOf(map as never) : relaxedBuildCtx();
+    let dsl = build.buildCondition(root, ctx as never) as Record<string, unknown>;
+    if (dsl && dsl.op === 'and' && Array.isArray(dsl.items) && dsl.items.length === 1) {
+      dsl = dsl.items[0] as Record<string, unknown>;
+    }
+    return dsl;
+  },
 
   initForMap: () => {
     const map = currentMap();
@@ -488,6 +663,8 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       eff: [],
       free: [],
       freeValues: [],
+      inline: [],
+      boolEditor: null,
       pick: null,
       version: s.version + 1,
     });
@@ -525,6 +702,8 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       eff: [],
       free: [],
       freeValues: [],
+      inline: [],
+      boolEditor: null,
       pick: null,
       hint: `正在编辑「${id}」`,
       hintError: false,
@@ -542,8 +721,8 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     if (!trigger) return;
     const src = JSON.parse(JSON.stringify(trigger)) as Record<string, unknown>;
     resetCids(src);
-    const cond = [model.dslToNode(src.when)];
-    const eff = ((src.effects || []) as unknown[]).map((e) => model.dslToNode(e));
+    const cond = [model.dslToNode(src.when, 'condition')];
+    const eff = ((src.effects || []) as unknown[]).map((e) => model.dslToNode(e, 'effect'));
     const folder = folders.folderOfTrigger(id);
     const s = get();
     set({
@@ -560,6 +739,8 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       eff,
       free: [],
       freeValues: [],
+      inline: [],
+      boolEditor: null,
       pick: null,
       hint: `正在编辑「${id}」`,
       hintError: false,
@@ -571,7 +752,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
 
   cancelEdit: () => {
     const s = get();
-    set({ editing: null, cond: [], eff: [], free: [], freeValues: [], pick: null, hint: '', errorCid: null, version: s.version + 1 });
+    set({ editing: null, cond: [], eff: [], free: [], freeValues: [], inline: [], boolEditor: null, pick: null, hint: '', errorCid: null, version: s.version + 1 });
     useEditorStore.getState().setTool('paint');
   },
 
@@ -610,6 +791,8 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
         eff: [],
         free: [],
         freeValues: [],
+        inline: [],
+        boolEditor: null,
         pick: null,
         hint: `已提交触发器「${editing.id}」`,
         hintError: false,
@@ -776,17 +959,22 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     if (!def) return;
     const node = model.newNode(op, kind);
     const s = get();
-    if (target === 'group' && groupUid !== undefined) {
-      const parent = findNodeByUid(groupUid);
+    if (target === 'group' || target === 'ifThen' || target === 'ifElse') {
+      const parent = groupUid !== undefined ? findNodeByUid(groupUid) : null;
       if (!parent) return;
-      const check = canDropNode('group', { uid: node.uid, kind }, parent as never, (uid, group) =>
+      const check = canDropNode(target, { uid: node.uid, kind }, parent as never, (uid, group) =>
         model.isAncestor(uid, group as never),
       );
       if (!check.ok) {
-        set({ hint: check.reason || '不能放入该条件组', hintError: true });
+        set({ hint: check.reason || '不能放入该区域', hintError: true });
         return;
       }
-      parent.children.push(node);
+      if (target === 'ifElse') {
+        parent.elseChildren = parent.elseChildren || [];
+        parent.elseChildren.push(node);
+      } else {
+        parent.children.push(node);
+      }
     } else if (target === 'cond') {
       s.cond.push(node);
     } else if (target === 'eff') {
@@ -801,6 +989,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     if (!found) return;
     found.list.splice(found.index, 1);
     for (const child of found.node.children || []) get().free.push(child);
+    for (const child of found.node.elseChildren || []) get().free.push(child);
     const s = get();
     set({ version: s.version + 1 });
   },
@@ -819,7 +1008,20 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     if (!found) return;
     const s = get();
     let group: TriggerDraftNode | null = null;
-    if (target === 'group' && groupUid !== undefined) group = findNodeByUid(groupUid);
+    if (
+      (target === 'group' || target === 'ifThen' || target === 'ifElse') &&
+      groupUid !== undefined
+    ) {
+      group = findNodeByUid(groupUid);
+    }
+    if (
+      (target === 'ifThen' || target === 'ifElse') &&
+      group &&
+      model.isAncestor(group.uid, found.node as never)
+    ) {
+      set({ hint: '不能放入自己的子节点', hintError: true });
+      return;
+    }
     const check = canDropNode(target, { uid: found.node.uid, kind: found.node.kind }, group as never, (u, g) =>
       model.isAncestor(u, g as never),
     );
@@ -827,14 +1029,19 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
       set({ hint: check.reason || '不能放入该区域', hintError: true });
       return;
     }
+    if (target === 'ifElse' && group) group.elseChildren = group.elseChildren || [];
     const targetList =
       target === 'group' && group
         ? group.children
-        : target === 'cond'
-          ? s.cond
-          : target === 'eff'
-            ? s.eff
-            : s.free;
+        : target === 'ifThen' && group
+          ? group.children
+          : target === 'ifElse' && group
+            ? group.elseChildren!
+            : target === 'cond'
+              ? s.cond
+              : target === 'eff'
+                ? s.eff
+                : s.free;
     const sameList = found.list === targetList;
     const insertIndex = sameList && found.index < index ? index - 1 : index;
     found.list.splice(found.index, 1);
@@ -852,7 +1059,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
     const node = findNodeByUid(uid);
     if (!node) return;
     node.params[key] = value;
-    const def = defOfOp(node.op);
+    const def = defOf(node.kind, node.op);
     const param = def?.params?.find((p) => p.key === key);
     if (param?.patch) node.patchKey = key;
     const s = get();
@@ -861,7 +1068,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
   setPatchKey: (uid, key) => {
     const node = findNodeByUid(uid);
     if (!node) return;
-    const def = defOfOp(node.op);
+    const def = defOf(node.kind, node.op);
     const patchParams = patchParamsOf(def);
     if (!patchParams.some((p) => p.key === key)) return;
     // 同一时间只改一项：其余 patch 项恢复默认（通常是 unchanged）。

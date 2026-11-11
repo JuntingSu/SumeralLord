@@ -8,6 +8,7 @@ describe('legacy 触发器目录契约', () => {
       'and',
       'or',
       'not',
+      'if',
       'tile_owner_changed',
       'force_gone',
       'state_assert',
@@ -22,7 +23,7 @@ describe('legacy 触发器目录契约', () => {
     const legacy = CATALOG.effect.map((d) => d.op).sort();
     const shared = Object.keys(EFFECT_PARAM_SPECS).sort();
     expect(legacy).toEqual(shared);
-    expect(legacy).toHaveLength(19);
+    expect(legacy).toHaveLength(20);
   });
 
   it('目录项保留 kind 与参数声明', () => {

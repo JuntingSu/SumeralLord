@@ -618,6 +618,7 @@ export function TriggerParamControl({ node, param }: { node: TriggerDraftNode; p
         allowed={null}
         allowAny={!!param.any}
         allowList={allowList}
+        owner={{ kind: 'node', uid: node.uid, key: param.key }}
         literal={
           <>
             <span className={isSentinel ? 'tws-disabled' : ''}>{input}</span>

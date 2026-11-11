@@ -17,6 +17,7 @@ export function createTriggerModel({
   function newNode(op, kind) {
     const def = defOf(kind, op);
     const node = { uid: nextUid(), cid: nextCid(), kind, op, params: {}, children: [] };
+    if (def?.branches) node.elseChildren = [];
     if (def) {
       for (const p of def.params || []) node.params[p.key] = p.def ?? '';
     }
@@ -85,6 +86,7 @@ export function createTriggerModel({
           out.add(String(n.params.text_id));
         }
         if (n.children) walk(n.children);
+        if (n.elseChildren) walk(n.elseChildren);
       }
     };
     walk(getState().cond);
@@ -108,6 +110,7 @@ export function createTriggerModel({
       for (const n of list) {
         if (n.op === 'declare' && n.params?.var_id) out.add(String(n.params.var_id));
         if (n.children) walk(n.children);
+        if (n.elseChildren) walk(n.elseChildren);
       }
     };
     walk(getState().cond);
@@ -210,9 +213,32 @@ export function createTriggerModel({
   }
 
   /** DSL → 编辑节点 */
-  function dslToNode(obj) {
-    const def = defOfOp(obj.op);
+  function dslToNode(obj, kind = 'condition') {
+    if (!obj || typeof obj !== 'object') return newNode('and', 'condition');
+    const def = defOf(kind, obj.op);
     if (!def) return newNode('and', 'condition');
+    if (def.branches) {
+      const node = newNode(obj.op, kind);
+      if (obj.cid) {
+        node.cid = String(obj.cid);
+        registerCid(obj.cid);
+      }
+      node.params.test = obj.test === false ? 'false' : 'true';
+      if (obj.refs && obj.refs.test && typeof obj.refs.test === 'object') {
+        node.refs = { test: ValueEditor.refToComponent(obj.refs.test) };
+      }
+      const toBranch = (raw) =>
+        kind === 'condition'
+          ? raw
+            ? [dslToNode(raw, 'condition')]
+            : []
+          : Array.isArray(raw)
+            ? raw.map((item) => dslToNode(item, 'effect'))
+            : [];
+      node.children = toBranch(obj.then);
+      node.elseChildren = toBranch(obj.else);
+      return node;
+    }
     if (def.group) {
       const node = {
         uid: nextUid(),
@@ -222,10 +248,11 @@ export function createTriggerModel({
         params: {},
         children: [],
       };
+      if (obj.cid) registerCid(obj.cid);
       if (obj.op === 'not') {
-        if (obj.item) node.children = [dslToNode(obj.item)];
+        if (obj.item) node.children = [dslToNode(obj.item, 'condition')];
       } else {
-        node.children = (obj.items || []).map(dslToNode);
+        node.children = (obj.items || []).map((item) => dslToNode(item, 'condition'));
       }
       return node;
     }
@@ -304,9 +331,14 @@ export function createTriggerModel({
             continue;
           }
         }
-        if (typeof ref.ref === 'string' || typeof ref.gamestate === 'string' || Array.isArray(ref.list)) {
-          node.refs[key] = ValueEditor.refToComponent(ref);
-        } else if ('assert' in ref && ref.assert && typeof ref.assert === 'object') {
+        if (
+          typeof ref.ref === 'string' ||
+          typeof ref.ref_bool === 'string' ||
+          typeof ref.gamestate === 'string' ||
+          Array.isArray(ref.list) ||
+          (ref.condition && typeof ref.condition === 'object') ||
+          ('assert' in ref && ref.assert && typeof ref.assert === 'object')
+        ) {
           node.refs[key] = ValueEditor.refToComponent(ref);
         }
       }
@@ -342,12 +374,16 @@ export function createTriggerModel({
     for (let i = 0; i < list.length; i++) {
       if (fn(list[i], list, i)) return true;
       if (list[i].children && list[i].children.length && walk(list[i].children, fn)) return true;
+      if (list[i].elseChildren && list[i].elseChildren.length && walk(list[i].elseChildren, fn)) {
+        return true;
+      }
     }
     return false;
   }
   function findEntry(uid) {
     let found = null;
-    for (const list of [getState().cond, getState().eff, getState().free]) {
+    const roots = [getState().cond, getState().eff, getState().free, getState().inline || []];
+    for (const list of roots) {
       walk(list, (node, l, i) => {
         if (node.uid === uid) {
           found = { node, list: l, index: i };

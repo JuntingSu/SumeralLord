@@ -22,6 +22,12 @@ export const CATALOG = {
       { op: 'or', group: true, label: '任一满足' },
       { op: 'not', group: true, single: true, label: '不满足' },
       {
+        op: 'if', label: '条件分支',
+        text: '如果 {test}',
+        branches: { then: 'condition', else: 'condition' },
+        params: [P('test', 'bool', '条件', { def: 'true' })],
+      },
+      {
         op: 'tile_owner_changed', label: '地块归属变化',
         text: '地块 {tile} 归属由 {from} 变为 {to}',
         params: [
@@ -212,6 +218,12 @@ export const CATALOG = {
         text: '游戏结束，获胜队伍 {winning_team}',
         params: [P('winning_team', 'team', '获胜队伍')],
       },
+      {
+        op: 'if', label: '条件效果',
+        text: '如果 {test}',
+        branches: { then: 'effect', else: 'effect' },
+        params: [P('test', 'bool', '条件', { def: 'true' })],
+      },
     ],
   };
 
@@ -221,6 +233,8 @@ export const FREE_VALUE_OPTIONS = [
     { mode: 'before', label: '前态值' },
     { mode: 'variable', label: '变量' },
     { mode: 'condition', label: '引用值' },
+    { mode: 'boolRef', label: '布尔引用' },
+    { mode: 'boolCond', label: '内联条件' },
     { mode: 'list', label: '列表值' },
     { mode: 'assert', label: '条件列表值' },
     { mode: 'any', label: '任意' },

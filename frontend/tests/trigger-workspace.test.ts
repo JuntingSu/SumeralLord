@@ -282,4 +282,26 @@ describe('trigger workspace', () => {
     expect(copy.cid).not.toBe(originalCid);
     expect(copy.children[0].params.trigger_id).toBe('target1');
   });
+
+  it('if 分支支持 then/else 拖放，删除时两侧子组件回到游离区', () => {
+    setMap([]);
+    const store = useTriggerWorkspace.getState();
+    store.startNewTrigger(null);
+    store.addNode('condition', 'if', 'cond');
+    const ifNode = useTriggerWorkspace.getState().cond[0];
+    expect(ifNode.elseChildren).toEqual([]);
+
+    store.addNode('condition', 'turn_start', 'ifThen', ifNode.uid);
+    const withThen = useTriggerWorkspace.getState().cond[0];
+    expect(withThen.children).toHaveLength(1);
+    const child = withThen.children[0];
+
+    store.moveNode(child.uid, 'ifElse', 0, ifNode.uid);
+    const moved = useTriggerWorkspace.getState().cond[0];
+    expect(moved.children).toHaveLength(0);
+    expect(moved.elseChildren).toHaveLength(1);
+
+    store.removeNode(ifNode.uid);
+    expect(useTriggerWorkspace.getState().free.some((node) => node.uid === child.uid)).toBe(true);
+  });
 });

@@ -1,6 +1,7 @@
 // React 内联值组件槽：摘要 chip + 内联删除 + 拖入游离值；配置复用老版 openConfig。
 import type { DragEvent, ReactNode } from 'react';
 import * as ValueModel from '../../legacy/trigger-value-model';
+import type { BoolEditorOwner } from '../workspace-store';
 import { useWorkspace, useWorkspaceStore } from '../workspace-context';
 import {
   openLegacyValueConfig,
@@ -27,6 +28,8 @@ export interface ValueSlotProps {
   freeKindFilter?: boolean;
   listKindChoices?: Array<[string, string]>;
   literalArgs?: boolean;
+  /** 值组件所属的参数槽；bool 值组件配置需要它 */
+  owner?: BoolEditorOwner;
   onChange: (comp: Record<string, unknown> | undefined) => void;
 }
 
@@ -41,14 +44,23 @@ export function ValueSlot({
   freeKindFilter,
   listKindChoices,
   literalArgs,
+  owner,
   onChange,
 }: ValueSlotProps) {
   const store = useWorkspaceStore();
   const setHint = useWorkspace((s) => s.setHint);
 
   const configure = (comp: Record<string, unknown>): void => {
-    // 「任意」/「参数」无可配置内容：点击不展开弹窗
     const mode = ValueModel.modeOf(comp);
+    if (mode === 'boolRef' || mode === 'boolCond') {
+      if (!owner) {
+        setHint('请在参数槽中配置布尔值组件', true);
+        return;
+      }
+      store.getState().openBoolEditor(owner, comp);
+      return;
+    }
+    // 「任意」/「参数」无可配置内容：点击不展开弹窗
     if (mode === 'any' || mode === 'param') return;
     const opts: OpenLegacyValueConfigOptions = {
       value: comp,

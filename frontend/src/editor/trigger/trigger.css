@@ -1040,3 +1040,80 @@ body.tws-picking .new-map-editor .trg-value-overlay {
 .new-map-editor .tws-order-name {
   flex: 1;
 }
+
+/* if 条件/效果分支 */
+.new-map-editor .tws-if-test {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+.new-map-editor .tws-if-label {
+  color: #9aa3b2;
+  flex: none;
+}
+.new-map-editor .tws-if-branches {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 8px 8px;
+}
+.new-map-editor .tws-if-branch {
+  border-left: 2px solid #3a4050;
+  padding-left: 8px;
+}
+.new-map-editor .tws-if-branch-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #9aa3b2;
+  font-size: 12px;
+}
+.new-map-editor .tws-if-branch-list {
+  min-height: 28px;
+}
+
+/* 布尔值组件弹窗 */
+.tws-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.tws-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 92vw);
+  max-height: 86vh;
+  color: #e6e8ee;
+  background: #1b1f27;
+  border: 1px solid #3a4050;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.tws-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid #2c313c;
+}
+.tws-modal-body {
+  padding: 12px;
+  overflow: auto;
+}
+.tws-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid #2c313c;
+}
+.tws-inline-cond {
+  padding: 8px;
+  border: 1px solid #2c313c;
+  border-radius: 6px;
+}

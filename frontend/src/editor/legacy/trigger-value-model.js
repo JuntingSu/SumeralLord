@@ -1,6 +1,6 @@
 // 值组件纯模型：DSL ↔ 编辑器组件树、类型门禁、默认值。
 // DOM 渲染/配置浮层保留在 valueeditor.js。
-const MODES = new Set(['state', 'before', 'variable', 'condition', 'ref', 'list', 'any', 'assert', 'param']);
+const MODES = new Set(['state', 'before', 'variable', 'condition', 'ref', 'boolRef', 'boolCond', 'list', 'any', 'assert', 'param']);
 
 export const MAX_DEPTH = 5;
 
@@ -67,6 +67,8 @@ export function argToDsl(v) {
     const mode = modeOf(v);
     if (mode === 'any') return { any: true };
     if (mode === 'param') return { param: v.paramId };
+    if (mode === 'boolRef') return { ref_bool: v.cid };
+    if (mode === 'boolCond') return { condition: v.dsl };
     if (mode === 'condition') return { ref: v.cid };
     if (mode === 'assert') return assertToDsl(v);
     if (mode === 'list') return { list: (v.items || []).map(exprToDsl) };
@@ -89,6 +91,8 @@ export function refToDsl(v) {
     if (!isComponent(v)) throw new Error('值组件非法');
     const mode = modeOf(v);
     if (mode === 'param') return { param: v.paramId };
+    if (mode === 'boolRef') return { ref_bool: v.cid };
+    if (mode === 'boolCond') return { condition: v.dsl };
     if (mode === 'condition') return { ref: v.cid };
     if (mode === 'assert') return assertToDsl(v);
     if (mode === 'list') return { list: (v.items || []).map(exprToDsl) };
@@ -120,6 +124,12 @@ export function dslArgToComponent(v) {
     if (!v || typeof v !== 'object') return v;
     if ('any' in v && v.any === true) return { mode: 'any' };
     if ('param' in v && typeof v.param === 'string') return { mode: 'param', paramId: v.param };
+    if ('ref_bool' in v && typeof v.ref_bool === 'string') {
+      return { mode: 'boolRef', cid: v.ref_bool };
+    }
+    if ('condition' in v && v.condition && typeof v.condition === 'object') {
+      return { mode: 'boolCond', dsl: v.condition };
+    }
     if ('ref' in v && typeof v.ref === 'string') return { mode: 'condition', cid: v.ref };
     if ('assert' in v && v.assert && typeof v.assert === 'object') {
       return dslAssertToComponent(v.assert);
@@ -143,6 +153,12 @@ export function dslArgToComponent(v) {
 export function dslRefToComponent(v) {
     if (!v || typeof v !== 'object') return v;
     if ('param' in v && typeof v.param === 'string') return { mode: 'param', paramId: v.param };
+    if ('ref_bool' in v && typeof v.ref_bool === 'string') {
+      return { mode: 'boolRef', cid: v.ref_bool };
+    }
+    if ('condition' in v && v.condition && typeof v.condition === 'object') {
+      return { mode: 'boolCond', dsl: v.condition };
+    }
     if ('ref' in v && typeof v.ref === 'string') return { mode: 'condition', cid: v.ref };
     if ('assert' in v && v.assert && typeof v.assert === 'object') {
       return dslAssertToComponent(v.assert);
@@ -169,9 +185,33 @@ export function dslExprToComponent(v) {
 
   // ---------- 结构与类型 ----------
 
+  /** 内联条件 DSL 的深度（粗粒度，用于编辑器 MAX_DEPTH 门禁） */
+function conditionDslDepth(c, depth = 0) {
+    if (!c || typeof c !== 'object' || depth > MAX_DEPTH) return depth;
+    let max = depth;
+    if (c.op === 'and' || c.op === 'or') {
+      for (const item of c.items || []) max = Math.max(max, conditionDslDepth(item, depth + 1));
+    } else if (c.op === 'not') {
+      max = Math.max(max, conditionDslDepth(c.item, depth + 1));
+    } else if (c.op === 'if') {
+      max = Math.max(max, conditionDslDepth(c.then, depth + 1));
+      if (c.else) max = Math.max(max, conditionDslDepth(c.else, depth + 1));
+    }
+    for (const ref of Object.values(c.refs || {})) {
+      if (ref && typeof ref === 'object' && ref.condition) {
+        max = Math.max(max, conditionDslDepth(ref.condition, depth + 1));
+      } else {
+        max = Math.max(max, depth + 1);
+      }
+    }
+    return max;
+  }
+
 export function depth(v) {
     if (!isComponent(v)) return 0;
     const mode = modeOf(v);
+    if (mode === 'boolRef') return 1;
+    if (mode === 'boolCond') return 1 + conditionDslDepth(v.dsl);
     if (mode === 'list') return 1 + Math.max(0, ...(v.items || []).map(depth));
     if (mode === 'assert') {
       return 1 + Math.max(0, ...Object.values(v.args || {}).map(depth));
@@ -185,6 +225,7 @@ export function depth(v) {
 export function isList(v) {
     if (!isComponent(v)) return false;
     const mode = modeOf(v);
+    if (mode === 'boolRef' || mode === 'boolCond') return false;
     if (mode === 'condition' || mode === 'list' || mode === 'assert') return true;
     if (mode === 'state' || mode === 'before') {
       return Object.values(v.args || {}).some((a) => {
@@ -203,6 +244,8 @@ export function summary(v, data) {
       return `参数 ${name || '?'}`;
     }
     if (mode === 'condition') return `引用 ${v.cid || '?'}`;
+    if (mode === 'boolRef') return `布尔引用 ${v.cid || '?'}`;
+    if (mode === 'boolCond') return '内联条件';
     if (mode === 'list') return `列表(${(v.items || []).length})`;
     if (mode === 'variable') return `变量 ${v.varId || '?'}`;
     if (mode === 'any') return '任意';
@@ -270,6 +313,7 @@ export function availableTypes(kind, opts, data) {
       out.push('state', 'before');
     }
     if (data.stateKindOk('int', target)) out.push('variable');
+    if (data.stateKindOk && data.stateKindOk('bool', target)) out.push('boolRef', 'boolCond');
     if (data.filterType(kind) && opts.allowList !== false) out.push('condition', 'list', 'assert');
     if (opts.allowAny) out.push('any');
     if (opts.allowed) return out.filter((t) => opts.allowed.includes(t));
@@ -288,6 +332,16 @@ export function createDefault(type, kind, opts, data) {
     if (type === 'variable') {
       const vars = data.vars() || [];
       return vars.length ? { mode: 'variable', varId: vars[0] } : null;
+    }
+    if (type === 'boolRef') {
+      const candidates = data.boolConditionCandidates ? data.boolConditionCandidates() : [];
+      return candidates.length ? { mode: 'boolRef', cid: candidates[0].cid } : null;
+    }
+    if (type === 'boolCond') {
+      return {
+        mode: 'boolCond',
+        dsl: { op: 'state_assert', path: 'gamestate.finished', cmp: '=', value: true },
+      };
     }
     if (type === 'condition') {
       const filterType = data.filterType(kind);
@@ -358,6 +412,14 @@ export function canUse(comp, kind, opts, data) {
     // 组合参数：类型兼容即可放入，不进入普通值组件的创建菜单
     if (type === 'param') {
       return !!(data && data.paramTypeOk && data.paramTypeOk(comp.paramId, kind));
+    }
+    if (type === 'boolRef') {
+      if (kind !== 'bool' || typeof comp.cid !== 'string' || !comp.cid) return false;
+      const candidates = data && data.boolConditionCandidates ? data.boolConditionCandidates() : null;
+      return !candidates || candidates.some((n) => n.cid === comp.cid);
+    }
+    if (type === 'boolCond') {
+      return kind === 'bool' && !!comp.dsl && typeof comp.dsl.op === 'string';
     }
     if (!availableTypes(kind, opts, data).includes(type)) return false;
     const target = targetKind(kind, data);

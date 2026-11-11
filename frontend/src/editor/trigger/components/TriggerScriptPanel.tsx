@@ -42,7 +42,7 @@ function dropIndexAt(event: DragEvent<HTMLElement>, container: HTMLElement): num
   return items.length;
 }
 
-function GroupCard({ node }: { node: TriggerDraftNode }) {
+function GroupCard({ node, rootMode }: { node: TriggerDraftNode; rootMode?: boolean }) {
   const def = defOf('condition', node.op);
   const moveNode = useWorkspace((s) => s.moveNode);
   const removeNode = useWorkspace((s) => s.removeNode);
@@ -71,12 +71,16 @@ function GroupCard({ node }: { node: TriggerDraftNode }) {
         </span>
         <span className="tws-op">{def?.label || node.op}</span>
         <span className="tws-cid">{node.cid}</span>
-        <button type="button" className="tws-mini" title="复制组件" onClick={() => copyNode(node.uid)}>
-          ⧉
-        </button>
-        <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
-          ×
-        </button>
+        {rootMode ? null : (
+          <>
+            <button type="button" className="tws-mini" title="复制组件" onClick={() => copyNode(node.uid)}>
+              ⧉
+            </button>
+            <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
+              ×
+            </button>
+          </>
+        )}
       </div>
       <div
         className="tws-children"
@@ -108,6 +112,127 @@ function GroupCard({ node }: { node: TriggerDraftNode }) {
         {node.children.length === 0 && overIndex === null ? (
           <span className="tws-empty">拖动条件到这里</span>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+function BranchDrop({
+  parent,
+  target,
+  items,
+  label,
+}: {
+  parent: TriggerDraftNode;
+  target: 'ifThen' | 'ifElse';
+  items: TriggerDraftNode[];
+  label: string;
+}) {
+  const moveNode = useWorkspace((s) => s.moveNode);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+  return (
+    <div
+      className="tws-children tws-if-branch-list"
+      data-drop={target}
+      data-group-uid={parent.uid}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOverIndex(dropIndexAt(e, e.currentTarget));
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverIndex(null);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const uid = Number(e.dataTransfer.getData('text/plain'));
+        const index = overIndex ?? items.length;
+        setOverIndex(null);
+        if (Number.isInteger(uid) && uid > 0) moveNode(uid, target, index, parent.uid);
+      }}
+    >
+      {items.map((child, index) => (
+        <Fragment key={child.uid}>
+          {overIndex === index ? <div className="tws-insert-line" /> : null}
+          <ComponentCard node={child} />
+        </Fragment>
+      ))}
+      {overIndex === items.length ? <div className="tws-insert-line" /> : null}
+      {items.length === 0 && overIndex === null ? <span className="tws-empty">{label}</span> : null}
+    </div>
+  );
+}
+
+function IfCard({ node, rootMode }: { node: TriggerDraftNode; rootMode?: boolean }) {
+  const def = defOf(node.kind, node.op);
+  const addNode = useWorkspace((s) => s.addNode);
+  const removeNode = useWorkspace((s) => s.removeNode);
+  const copyNode = useWorkspace((s) => s.copyNode);
+  const testParam = def?.params?.find((p) => p.key === 'test');
+  const defaultOp = (CATALOG[node.kind] || []).find((d) => !d.group && !d.branches)?.op;
+  const addBranch = (branch: 'ifThen' | 'ifElse'): void => {
+    if (defaultOp) addNode(node.kind, defaultOp, branch, node.uid);
+  };
+  return (
+    <div className="tws-comp tws-group tws-if" data-op="if" data-node-uid={node.uid}>
+      <div className="tws-comp-head">
+        <span
+          className="tws-grip"
+          draggable
+          title="拖动调整位置/嵌套"
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(node.uid));
+          }}
+        >
+          ⠿
+        </span>
+        <span className="tws-op">{def?.label || '条件分支'}</span>
+        <span className="tws-cid">{node.cid}</span>
+        {rootMode ? null : (
+          <>
+            <button type="button" className="tws-mini" title="复制组件" onClick={() => copyNode(node.uid)}>
+              ⧉
+            </button>
+            <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
+              ×
+            </button>
+          </>
+        )}
+      </div>
+      <div className="tws-if-test">
+        <span className="tws-if-label">如果</span>
+        {testParam ? <TriggerParamControl node={node} param={testParam} /> : null}
+      </div>
+      <div className="tws-if-branches">
+        <div className="tws-if-branch">
+          <div className="tws-if-branch-head">
+            <span>则</span>
+            <button type="button" className="tws-mini" title="添加分支组件" onClick={() => addBranch('ifThen')}>
+              ＋
+            </button>
+          </div>
+          <BranchDrop
+            parent={node}
+            target="ifThen"
+            items={node.children || []}
+            label={node.kind === 'condition' ? '拖动条件到这里' : '拖动效果到这里'}
+          />
+        </div>
+        <div className="tws-if-branch">
+          <div className="tws-if-branch-head">
+            <span>否则</span>
+            <button type="button" className="tws-mini" title="添加分支组件" onClick={() => addBranch('ifElse')}>
+              ＋
+            </button>
+          </div>
+          <BranchDrop
+            parent={node}
+            target="ifElse"
+            items={node.elseChildren || []}
+            label={node.kind === 'condition' ? '拖动条件到这里' : '拖动效果到这里'}
+          />
+        </div>
       </div>
     </div>
   );
@@ -170,14 +295,15 @@ function VarValueControl({ node, op }: { node: TriggerDraftNode; op: 'declare' |
   );
 }
 
-export function ComponentCard({ node }: { node: TriggerDraftNode }) {
+export function ComponentCard({ node, rootMode }: { node: TriggerDraftNode; rootMode?: boolean }) {
   const def = defOf(node.kind, node.op);
   const runtime = useWorkspaceRuntime();
   const removeNode = useWorkspace((s) => s.removeNode);
   const copyNode = useWorkspace((s) => s.copyNode);
   const errorCid = useWorkspace((s) => s.errorCid);
   if (!def) return null;
-  if (def.group) return <GroupCard node={node} />;
+  if (def.branches) return <IfCard node={node} rootMode={rootMode} />;
+  if (def.group) return <GroupCard node={node} rootMode={rootMode} />;
   const isErrorCard = !!errorCid && node.cid === errorCid;
 
   const params = def.params || [];
@@ -255,12 +381,16 @@ export function ComponentCard({ node }: { node: TriggerDraftNode }) {
         })}
         {reuseText ? <span className="tws-summary">（引用已有文本）</span> : null}
         <span className="tws-cid">{node.cid}</span>
-        <button type="button" className="tws-mini" title="复制组件" onClick={() => copyNode(node.uid)}>
-          ⧉
-        </button>
-        <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
-          ×
-        </button>
+        {rootMode ? null : (
+          <>
+            <button type="button" className="tws-mini" title="复制组件" onClick={() => copyNode(node.uid)}>
+              ⧉
+            </button>
+            <button type="button" className="tws-mini" title="删除组件" onClick={() => removeNode(node.uid)}>
+              ×
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

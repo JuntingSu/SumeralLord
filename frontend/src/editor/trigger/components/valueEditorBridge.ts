@@ -248,6 +248,8 @@ export function valueEditorData(excludeFreeIndex?: number): Record<string, unkno
       (build.collectEditorConditions() as Array<Record<string, unknown>>).filter(
         (node) => node.cid && build.editorConditionFilterType(node),
       ),
+    boolConditionCandidates: () =>
+      (build.boolConditionCandidates() as Array<Record<string, unknown>>).filter((node) => node.cid),
     conditionTypeOf: (cid: string) => {
       const node = (build.collectEditorConditions() as Array<Record<string, unknown>>).find(
         (n) => n.cid === cid,
@@ -350,6 +352,10 @@ export function openFreeValueConfig(index: number): void {
   const mode = ValueModel.modeOf(comp) || 'state';
   // 参数占位不可在值编辑器里配置；名称/类型/映射都在第三区维护
   if (mode === 'param') return;
+  if (mode === 'boolRef' || mode === 'boolCond') {
+    workspace.openBoolEditor({ kind: 'free', index }, comp);
+    return;
+  }
   openLegacyValueConfig({
     value: comp,
     excludeFreeIndex: index,
@@ -390,6 +396,8 @@ export function createFreeValue(mode: string): Record<string, unknown> | null {
       WORKSPACE().setHint('该触发器没有数字变量', true);
       return null;
     }
+  } else if (mode === 'boolRef' || mode === 'boolCond') {
+    kind = 'bool';
   }
   const comp = ValueModel.createDefault(
     mode,

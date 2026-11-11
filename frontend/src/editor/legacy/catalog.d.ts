@@ -23,6 +23,8 @@ export interface CatalogNode {
   text?: string;
   group?: boolean;
   single?: boolean;
+  /** if 组件：then/else 子列表的组件类型 */
+  branches?: { then: 'condition' | 'effect'; else: 'condition' | 'effect' };
   params?: CatalogParam[];
 }
 

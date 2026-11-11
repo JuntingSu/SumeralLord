@@ -50,8 +50,8 @@ describe('触发器目录契约', () => {
     expect(fixture.effect.map((d) => d.op).sort()).toEqual(
       CATALOG.effect.map((d) => d.op).sort(),
     );
-    expect(fixture.condition).toHaveLength(10);
-    expect(fixture.effect).toHaveLength(19);
+    expect(fixture.condition).toHaveLength(11);
+    expect(fixture.effect).toHaveLength(20);
   });
 
   it('每个 op 的参数 key 无重复', () => {

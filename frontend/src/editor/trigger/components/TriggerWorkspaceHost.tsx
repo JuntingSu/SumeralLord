@@ -6,6 +6,7 @@ import { pickZoneOf } from '../pick-rules';
 import { triggerRuntime, useTriggerWorkspace } from '../workspace-store';
 import { setActiveTriggerEnv } from './valueEditorBridge';
 import { TriggerDialogs } from './TriggerDialogs';
+import { BoolValueEditorHost } from './BoolValueEditorHost';
 import '../trigger.css';
 
 export function TriggerWorkspaceHost() {
@@ -155,6 +156,7 @@ export function TriggerWorkspaceHost() {
   return (
     <>
       <TriggerDialogs />
+      <BoolValueEditorHost />
       {ctxMenu ? (
         <div className="tws-ctx" style={{ left: ctxMenu.x, top: ctxMenu.y }}>
           {ctxMenu.triggerId ? (

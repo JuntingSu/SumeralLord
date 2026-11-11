@@ -35,4 +35,24 @@ describe('触发器拖拽/嵌套契约', () => {
       reason: '「不满足」只能包含一个条件',
     });
   });
+
+  it('if 分支只接受同类型组件，且不能放入自身', () => {
+    const ifGroup = {
+      op: 'if',
+      uid: 20,
+      kind: 'condition' as const,
+      children: [],
+      elseChildren: [],
+    };
+    expect(canDropNode('ifThen', cond, ifGroup).ok).toBe(true);
+    expect(canDropNode('ifElse', cond, ifGroup).ok).toBe(true);
+    expect(canDropNode('ifThen', eff, ifGroup)).toMatchObject({
+      ok: false,
+      reason: '条件分支只能放条件组件',
+    });
+    expect(canDropNode('ifThen', { uid: 20, kind: 'condition' }, ifGroup)).toMatchObject({
+      ok: false,
+      reason: '不能放入自身',
+    });
+  });
 });

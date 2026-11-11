@@ -23,6 +23,20 @@
       "params": []
     },
     {
+      "op": "if",
+      "kind": "condition",
+      "label": "条件分支",
+      "text": "如果 {test}",
+      "params": [
+        {
+          "key": "test",
+          "type": "bool",
+          "label": "条件",
+          "def": "true"
+        }
+      ]
+    },
+    {
       "op": "tile_owner_changed",
       "kind": "condition",
       "label": "地块归属变化",
@@ -643,6 +657,20 @@
           "key": "winning_team",
           "type": "team",
           "label": "获胜队伍"
+        }
+      ]
+    },
+    {
+      "op": "if",
+      "kind": "effect",
+      "label": "条件效果",
+      "text": "如果 {test}",
+      "params": [
+        {
+          "key": "test",
+          "type": "bool",
+          "label": "条件",
+          "def": "true"
         }
       ]
     }

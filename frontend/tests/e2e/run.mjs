@@ -117,8 +117,8 @@ async function main() {
     const allOpsId = await page.locator('.tws-trigger').last().getAttribute('data-trigger-id');
     await page.locator(`.tws-trigger[data-trigger-id="${allOpsId}"] .tws-mini`, { hasText: '编辑' }).click();
     const ops = {
-      condition: ['and','or','not','tile_owner_changed','force_gone','state_assert','phase_start','phase_end','turn_start','trigger_fired'],
-      effect: ['spawn_soldier','update_soldier','remove_soldier','set_terrain','update_force','clear_force','transfer_control','set_turn_order','set_fog','set_tile_fog','show_text','show_choice_text','hide_text','declare','change','insert_move_intent','insert_attack_intent','insert_add_point_intent','end_game'],
+      condition: ['and','or','not','if','tile_owner_changed','force_gone','state_assert','phase_start','phase_end','turn_start','trigger_fired'],
+      effect: ['spawn_soldier','update_soldier','remove_soldier','set_terrain','update_force','clear_force','transfer_control','set_turn_order','set_fog','set_tile_fog','show_text','show_choice_text','hide_text','declare','change','insert_move_intent','insert_attack_intent','insert_add_point_intent','end_game','if'],
     };
     for (const kind of ['condition', 'effect']) {
       await page.selectOption('#trg-kind', kind);
@@ -127,7 +127,7 @@ async function main() {
         await page.locator('#btn-trg-add').click();
       }
     }
-    assert.equal(await page.locator('.tws-comp').count(), 29);
+    assert.equal(await page.locator('.tws-comp').count(), 31);
     const groupBox = await page
       .locator('.tws-comp[data-op="and"] .tws-children')
       .first()

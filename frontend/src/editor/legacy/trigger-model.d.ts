@@ -5,6 +5,7 @@ export interface TriggerDraftNode {
   op: string;
   params: Record<string, string>;
   children: TriggerDraftNode[];
+  elseChildren?: TriggerDraftNode[];
   patchKey?: string;
   refs?: Record<string, unknown>;
   filterArgs?: Record<string, unknown>;
@@ -23,7 +24,7 @@ export function createTriggerModel(deps: Record<string, unknown>): {
   findTextDefinition: (textId: unknown, excludeNode?: TriggerDraftNode) => unknown;
   findChoiceTextDefinition: (textId: unknown, excludeNode?: TriggerDraftNode) => unknown;
   encodePlacement: (placement: unknown) => string;
-  dslToNode: (obj: unknown) => TriggerDraftNode;
+  dslToNode: (obj: unknown, kind?: 'condition' | 'effect') => TriggerDraftNode;
   walk: (list: TriggerDraftNode[], fn: (node: TriggerDraftNode, list: TriggerDraftNode[], index: number) => boolean) => boolean;
   findEntry: (uid: number) => { node: TriggerDraftNode; list: TriggerDraftNode[]; index: number } | null;
   isAncestor: (uid: number, node: TriggerDraftNode) => boolean;

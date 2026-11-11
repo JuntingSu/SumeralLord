@@ -13,6 +13,8 @@ const ValueEditor = (() => {
     before: '前态值',
     variable: '变量',
     condition: '引用值',
+    boolRef: '布尔引用',
+    boolCond: '内联条件',
     list: '列表值',
     any: '任意',
     assert: '条件列表值',

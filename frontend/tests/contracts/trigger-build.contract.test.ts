@@ -105,6 +105,17 @@ function fillNode(defOp: string, kind: 'condition' | 'effect') {
     node.params.placement = 'screen:top-right';
     if (def.op === 'show_choice_text') node.choiceOptions = ['A'];
   }
+  if (def.branches) {
+    if (kind === 'condition') {
+      const child = env.model.newNode('turn_start', 'condition');
+      child.params.turn = 'any';
+      node.children = [child];
+    } else {
+      const child = env.model.newNode('remove_soldier', 'effect');
+      child.params.tile = '2';
+      node.children = [child];
+    }
+  }
   const patchParams = (def.params || []).filter((p) => p.patch);
   if (patchParams.length) {
     node.patchKey = patchParams[0].key;

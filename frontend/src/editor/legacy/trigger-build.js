@@ -1,7 +1,7 @@
 // 触发器判定与 DSL 构建：从 scripteditor.js 原样抽出，规则/文案不变。
 import ValueEditor from './valueeditor.js';
 import StatePaths from './statepaths.js';
-import { defOfOp } from './catalog.js';
+import { defOf, defOfOp } from './catalog.js';
 
 export function createTriggerBuild({
   getState,
@@ -52,6 +52,9 @@ export function createTriggerBuild({
     for (let i = 0; i < list.length; i++) {
       if (fn(list[i], list, i)) return true;
       if (list[i].children && list[i].children.length && walk(list[i].children, fn)) return true;
+      if (list[i].elseChildren && list[i].elseChildren.length && walk(list[i].elseChildren, fn)) {
+        return true;
+      }
     }
     return false;
   }
@@ -71,6 +74,15 @@ export function createTriggerBuild({
     if (node.uid && seen.has(node.uid)) return null;
     if (node.uid) seen.add(node.uid);
     if (node.op === 'not') return null;
+    if (node.op === 'if') {
+      const thenType = (node.children || []).length === 1
+        ? editorConditionFilterType(node.children[0], seen)
+        : null;
+      const elseType = (node.elseChildren || []).length === 1
+        ? editorConditionFilterType(node.elseChildren[0], seen)
+        : null;
+      return thenType && elseType && thenType === elseType ? thenType : null;
+    }
     if (node.op === 'and' || node.op === 'or') {
       const types = [];
       for (const child of node.children || []) {
@@ -94,7 +106,7 @@ export function createTriggerBuild({
       }
       return null;
     }
-    const def = defOfOp(node.op);
+    const def = defOf('condition', node.op);
     for (const [key, ref] of Object.entries(node.refs || {})) {
       if (ref.mode === 'assert') {
         const type = ValueEditor.assertListType(ref, valueEditorData());
@@ -113,6 +125,15 @@ export function createTriggerBuild({
     return collectEditorConditions().filter(
       (n) => n.cid && editorConditionFilterType(n) === type,
     );
+  }
+
+  /** 所有带 cid 的条件：布尔引用不要求产出列表 */
+  function allConditionCandidates() {
+    return collectEditorConditions().filter((n) => n.cid);
+  }
+
+  function boolConditionCandidates() {
+    return allConditionCandidates();
   }
 
   /** 把编辑器里的值组件校验并转成 DSL refs */
@@ -148,7 +169,18 @@ export function createTriggerBuild({
         throw new Error(`参数「${param.label}」需要列表值`);
       }
       const mode = ref.mode === 'ref' ? 'condition' : ref.mode;
-      if (mode === 'condition') {
+      if (mode === 'boolRef') {
+        if (kind !== 'bool') throw new Error(`参数「${param.label}」只能接收布尔值`);
+        const target = allConditionCandidates().find((n) => n.cid === ref.cid);
+        if (!target) {
+          throw new Error(`「${param.label}」引用的条件「${ref.cid}」不存在`);
+        }
+      } else if (mode === 'boolCond') {
+        if (kind !== 'bool') throw new Error(`参数「${param.label}」只能接收布尔值`);
+        if (!ref.dsl || typeof ref.dsl !== 'object' || typeof ref.dsl.op !== 'string') {
+          throw new Error(`「${param.label}」的内联条件不完整`);
+        }
+      } else if (mode === 'condition') {
         const type = refFilterType(kind);
         if (!type) throw new Error(`参数「${param.label}」不能接收筛选列表`);
         const target = conditionCandidates(type).find((n) => n.cid === ref.cid);
@@ -195,8 +227,8 @@ export function createTriggerBuild({
   }
 
   function buildLeafInner(node, ctx) {
-    const def = defOfOp(node.op);
-    if (!def || def.group) throw new Error('组件不存在');
+    const def = defOf(node.kind, node.op);
+    if (!def || def.group || def.branches) throw new Error('组件不存在');
     const meta = {};
     if (node.cid) meta.cid = String(node.cid);
     const refs = node.op === 'state_assert' ? {} : buildNodeRefs(node, def, ctx);
@@ -533,9 +565,18 @@ export function createTriggerBuild({
 
   function buildConditionInner(node, ctx) {
     if (node.kind !== 'condition') throw new Error('条件区只能放条件组件');
-    const def = defOfOp(node.op);
+    const def = defOf('condition', node.op);
     if (!def) throw new Error('未知条件组件');
     const meta = node.cid ? { cid: String(node.cid) } : {};
+    if (def.branches) {
+      const refs = buildNodeRefs(node, def, ctx);
+      const out = { op: 'if', ...meta, test: node.params.test !== 'false' };
+      if (Object.keys(refs).length) out.refs = refs;
+      out.then = buildConditionBranch(node.children || [], ctx, '则');
+      const elseCond = buildConditionBranch(node.elseChildren || [], ctx, null);
+      if (elseCond) out.else = elseCond;
+      return out;
+    }
     if (def.group) {
       if (node.op === 'not') {
         if (node.children.length !== 1) throw new Error('「不满足」需要且只能包含 1 个条件');
@@ -547,6 +588,37 @@ export function createTriggerBuild({
     return buildLeaf(node, ctx);
   }
 
+  function buildConditionBranch(list, ctx, label) {
+    if (!list.length) {
+      if (label) throw new Error(`「${label}」分支至少需要 1 个条件`);
+      return undefined;
+    }
+    if (list.length === 1) return buildCondition(list[0], ctx);
+    return { op: 'and', items: list.map((item) => buildCondition(item, ctx)) };
+  }
+
+  function buildEffect(node, ctx) {
+    try {
+      const def = defOf('effect', node.op);
+      if (!def) throw new Error('未知效果组件');
+      if (!def.branches) return buildLeaf(node, ctx);
+      if (node.kind !== 'effect') throw new Error('效果区只能放效果组件');
+      const refs = buildNodeRefs(node, def, ctx);
+      const meta = node.cid ? { cid: String(node.cid) } : {};
+      const out = { op: 'if', ...meta, test: node.params.test !== 'false' };
+      if (Object.keys(refs).length) out.refs = refs;
+      out.then = (node.children || []).map((child) => buildEffect(child, ctx));
+      const elseEffects = (node.elseChildren || []).map((child) => buildEffect(child, ctx));
+      if (elseEffects.length) out.else = elseEffects;
+      if (!out.then.length && !elseEffects.length) {
+        throw new Error('条件效果至少需要一侧分支');
+      }
+      return out;
+    } catch (error) {
+      throw withNodeCid(node, error);
+    }
+  }
+
   function buildTrigger() {
     if (!getState().editing) throw new Error('没有正在编辑的触发器');
     const map = getMap();
@@ -556,7 +628,7 @@ export function createTriggerBuild({
     if (!getState().eff.length) throw new Error('请至少添加一个效果');
     const cond = getState().cond.map((n) => buildCondition(n, ctx));
     const when = cond.length === 1 ? cond[0] : { op: 'and', items: cond };
-    const effects = getState().eff.map((n) => buildLeaf(n, ctx));
+    const effects = getState().eff.map((n) => buildEffect(n, ctx));
     const ed = getState().editing;
     const base = ed.src ? JSON.parse(JSON.stringify(ed.src)) : {};
     delete base.class; // 旧地图的 class 字段在重新提交时去掉
@@ -615,6 +687,15 @@ export function createTriggerBuild({
       applyTextIdRenamesToCondition(cond.item, renames);
       return;
     }
+    if (cond.op === 'if') {
+      applyTextIdRenamesToCondition(cond.then, renames);
+      if (cond.else) applyTextIdRenamesToCondition(cond.else, renames);
+    }
+    for (const ref of Object.values(cond.refs || {})) {
+      if (ref && typeof ref === 'object' && ref.condition) {
+        applyTextIdRenamesToCondition(ref.condition, renames);
+      }
+    }
     if (cond.op === 'state_assert' && typeof cond.path === 'string') {
       const prefix = 'gamestate.texts.';
       const suffix = cond.path.endsWith('.option') ? '.option' : cond.path.endsWith('.visible') ? '.visible' : '';
@@ -643,6 +724,15 @@ export function createTriggerBuild({
         effect.options = effect.options.map((o) => renameTextToken(o, renames));
       }
     }
+    if (effect.op === 'if') {
+      for (const child of effect.then || []) applyTextIdRenamesToEffect(child, renames);
+      for (const child of effect.else || []) applyTextIdRenamesToEffect(child, renames);
+    }
+    for (const ref of Object.values(effect.refs || {})) {
+      if (ref && typeof ref === 'object' && ref.condition) {
+        applyTextIdRenamesToCondition(ref.condition, renames);
+      }
+    }
   }
 
   function applyTextIdRenamesToTrigger(trigger, renames) {
@@ -655,11 +745,14 @@ export function createTriggerBuild({
     ctxOf,
     buildNodeRefs,
     buildLeaf,
+    buildEffect,
     buildCondition,
     buildTrigger,
     collectEditorConditions,
     editorConditionFilterType,
     conditionCandidates,
+    allConditionCandidates,
+    boolConditionCandidates,
     collectTextIdRenames,
     renameTextToken,
     applyTextIdRenamesToCondition,
