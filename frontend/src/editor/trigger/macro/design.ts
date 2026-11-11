@@ -21,7 +21,8 @@ export function defaultMacro(): MacroDef {
     display: {
       label: '显示提示',
       template: [
-        { kind: 'text', text: '显示提示：' },
+        { kind: 'text', text: '显示提示' },
+        { kind: 'text', text: '：' },
         { kind: 'param', key: 'text' },
       ],
     },

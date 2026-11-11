@@ -1,21 +1,19 @@
-// P6 宏编辑器：编辑 MacroDef JSON，校验后作为 trigger_combo v2 资产保存/发布。
+// P6 宏编辑器：结构化设计 MacroDef，保存为 trigger_combo v2 资产。
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { TriggerMacroLogic } from '@dl/shared';
+import type { MacroDef, TriggerMacroLogic } from '@dl/shared';
+import { validateMacroDef } from '@dl/shared';
 import { createComboAsset, createComboVersion, getAsset, publishAsset } from '../api/assets';
-import {
-  defaultMacro,
-  parseMacroJson,
-  serializeMacro,
-  toMacroLogic,
-} from '../editor/trigger/macro/design';
+import { defaultMacro, toMacroLogic } from '../editor/trigger/macro/design';
+import { MacroDesigner } from '../editor/trigger/macro/MacroDesigner';
 
 export default function TriggerMacroEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [assetId, setAssetId] = useState<string | null>(id ?? null);
   const [name, setName] = useState('新触发器宏');
-  const [text, setText] = useState(serializeMacro(defaultMacro()));
+  const [macro, setMacro] = useState<MacroDef>(() => defaultMacro());
+  const [designerKey, setDesignerKey] = useState(0);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,7 +27,8 @@ export default function TriggerMacroEditor() {
         setName(detail.name);
         const logic = detail.logic as TriggerMacroLogic | null;
         if (logic && logic.schema_version === 2 && logic.macro) {
-          setText(serializeMacro(logic.macro));
+          setMacro(logic.macro);
+          setDesignerKey((key) => key + 1);
         } else {
           setIsError(true);
           setMessage('该素材是旧版触发器组合，已弃用；请新建触发器宏。');
@@ -46,10 +45,11 @@ export default function TriggerMacroEditor() {
   }, [id]);
 
   const save = async (publish: boolean): Promise<void> => {
-    const parsed = parseMacroJson(text);
-    if (!parsed.macro || parsed.issues.length > 0) {
+    const issues = validateMacroDef(macro);
+    const errors = issues.filter((issue) => issue.severity === 'error');
+    if (errors.length > 0) {
       setIsError(true);
-      setMessage(parsed.issues.join('\n') || '宏定义非法');
+      setMessage(errors.map((issue) => issue.message).join('\n'));
       return;
     }
     setBusy(true);
@@ -57,7 +57,7 @@ export default function TriggerMacroEditor() {
       const payload = {
         kind: 'trigger_combo' as const,
         name: name.trim() || '未命名宏',
-        logic: toMacroLogic(parsed.macro),
+        logic: toMacroLogic(macro),
       };
       const detail = assetId
         ? await createComboVersion(assetId, payload)
@@ -97,15 +97,11 @@ export default function TriggerMacroEditor() {
         />
       </label>
 
-      <label className="block text-sm">
-        MacroDef JSON
-        <textarea
-          className="mt-1 h-96 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs"
-          value={text}
-          spellCheck={false}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <MacroDesigner
+        key={`${assetId ?? 'new'}:${designerKey}`}
+        initial={macro}
+        onChange={setMacro}
+      />
 
       <div className="flex flex-wrap gap-2">
         <button
