@@ -1,7 +1,7 @@
 // 临时诊断：服务器侧重放 g4fa34897 的共识流（事件67：seat1攻占seat3唯一据点 → FORCE_CLEAR）
 // 用真实 GameManager + ConsensusManager，模拟网关 onConsensusConfirmed 行为，喂入按日志时序的投票。
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { GameStartMsg, PlayerIntent, ConsensusPayload } from '@dl/shared';
@@ -77,7 +77,8 @@ function runServerReplay() {
   return { confirmed, fatal, problems };
 }
 
-describe('服务器侧重放 g4fa34897 共识流', () => {
+// 诊断日志只存在于开发机；缺失时跳过，保证干净工作区门禁可运行。
+describe.skipIf(!existsSync(LOG))('服务器侧重放 g4fa34897 共识流', () => {
   it('事件67 后所有共识应被确认', () => {
     const { confirmed, fatal } = runServerReplay();
     console.log('已确认共识:', JSON.stringify(confirmed, null, 2));

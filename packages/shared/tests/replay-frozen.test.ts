@@ -1,5 +1,5 @@
 // 临时诊断：重放卡死对局 g4fa34897，定位多人对局消灭一方后卡死原因
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import type { GameStartMsg, PlayerIntent } from '../src/index.js';
 import { applyIntent, initState } from '../src/index.js';
@@ -15,7 +15,8 @@ interface Broad {
   confirmed?: { kind: string };
 }
 
-describe('重放 g4fa34897（三足鼎立卡死局）', () => {
+// 诊断日志只存在于开发机；缺失时跳过，保证干净工作区门禁可运行。
+describe.skipIf(!existsSync(LOG))('重放 g4fa34897（三足鼎立卡死局）', () => {
   it('重放至卡死点', () => {
     const lines = readFileSync(LOG, 'utf8').split('\n').filter(Boolean);
     const first = JSON.parse(lines[0]) as GameStartMsg;
