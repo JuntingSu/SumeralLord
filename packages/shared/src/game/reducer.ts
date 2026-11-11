@@ -36,6 +36,7 @@ import type {
   ValueResult,
 } from '../trigger/index.js';
 import {
+  compileTrigger,
   compileTriggerList,
   executeEffectList,
   evaluateConditionNode,
@@ -985,6 +986,28 @@ function makeTriggerExecutor(ctx: Ctx, transactionBefore: GameState): TriggerExe
   };
 }
 
+function compileAllTriggers(state: GameState): CompiledTrigger[] {
+  const macros = state.macros ?? [];
+  const terrain: CompiledTrigger[] = [];
+  for (const def of state.terrainDefs ?? []) {
+    const rules = def.logic.rules_v4 ?? [];
+    if (rules.length === 0) continue;
+    for (let tile = 0; tile < state.tiles.length; tile += 1) {
+      if (state.tiles[tile].terrain !== def.slot) continue;
+      for (const rule of rules) {
+        const id = `terrain:${def.slot}:${tile}:${rule.id}`;
+        terrain.push(
+          compileTrigger(
+            { ...rule, id, terrain: { slot: def.slot, tile, rule_id: rule.id } },
+            { anchor: tile, macros },
+          ),
+        );
+      }
+    }
+  }
+  return [...terrain, ...compileTriggerList(state.triggers, { macros })];
+}
+
 function finishIntent(
   ctx: Ctx,
   beforeState: GameState,
@@ -1003,7 +1026,7 @@ function finishIntent(
       human: actor.kind === 'PLAYER',
       transitionCursor: { turn: beforeState.turn, seat: beforeState.currentSeat, phase: beforeState.phase },
       executor: makeTriggerExecutor(ctx, beforeState),
-      triggers: compileTriggerList(s.triggers, { macros: s.macros ?? [] }),
+      triggers: compileAllTriggers(s),
       terrain: ctx.terrain,
       beforeState,
     });
@@ -1196,7 +1219,9 @@ export function initState(input: InitStateInput): InitStateResult {
       `该地图使用旧版触发器（trigger_schema_version=${String(map.trigger_schema_version)}），需要作者用新编辑器重新保存`,
     );
   }
-  const terrainRuleMode = hasTerrainRules(terrainDefs);
+  const terrainRuleMode =
+    hasTerrainRules(terrainDefs) ||
+    terrainDefs.some((def) => (def.logic.rules_v4?.length ?? 0) > 0);
   const triggerMode = input.triggerMode === true && (hasTriggers || terrainRuleMode);
   const initialHuman = seatAssignments.find((a) => a.playerId !== null) ?? null;
   const controlledSeat = triggerMode ? (input.controlledSeat ?? initialHuman?.seat ?? null) : null;
@@ -1288,7 +1313,7 @@ export function initState(input: InitStateInput): InitStateResult {
   if (
     state.triggerMode &&
     state.triggerRuntime &&
-    (state.triggers.length > 0 || hasTerrainRules(terrainDefs)) &&
+    (state.triggers.length > 0 || terrainRuleMode) &&
     !state.finished
   ) {
     // 初始化事务的前态：开局初始化结算完毕、触发器开始执行前的快照
@@ -1302,7 +1327,7 @@ export function initState(input: InitStateInput): InitStateResult {
       init: true,
       transitionCursor: { turn: 1, seat: startSeat, phase: 'PREPARE' },
       executor: makeTriggerExecutor(ctx, beforeState),
-      triggers: compileTriggerList(state.triggers, { macros: state.macros ?? [] }),
+      triggers: compileAllTriggers(state),
       terrain,
       beforeState,
     });

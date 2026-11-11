@@ -17,7 +17,7 @@ import {
 } from './terrain-rules.js';
 import type { TerrainRule } from './terrain-rules.js';
 import type { TerrainRuntimeDef } from './terrain-catalog.js';
-import type { MacroDef } from './trigger/model.js';
+import type { MacroDef, TriggerDefV4 } from './trigger/model.js';
 import { validateMacroDef } from './trigger/macro/validate.js';
 
 export const ASSET_SCHEMA_VERSION = 2 as const;
@@ -92,6 +92,8 @@ export interface TerrainLogic {
   rule_schema_version: typeof TERRAIN_RULE_SCHEMA_VERSION;
   /** 地形触发器规则（本期只存不跑） */
   rules: TerrainRule[];
+  /** v4 地形规则：组件树 + 地图加载时按 anchor 编译 */
+  rules_v4?: TriggerDefV4[];
 }
 
 /** 地形素材的创建/新版本请求体（贴图为 base64 data URL）：
