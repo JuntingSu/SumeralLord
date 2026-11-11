@@ -1,0 +1,46 @@
+// display 模板渲染与字面量格式化：句子模板只在一处，UI 不拼字符串。
+import type { ComponentDisplay, DisplaySegment, LiteralValue, TypeId } from '@dl/shared';
+import { getTypeDef, parseGenericTypeId } from '@dl/shared';
+
+export interface DisplayResolver {
+  param(key: string): string;
+  list(key: string): string;
+  patch(keys?: string[], fallback?: string): string;
+  slot(name: string): string;
+}
+
+function formatSegment(segment: DisplaySegment, resolver: DisplayResolver): string {
+  switch (segment.kind) {
+    case 'text':
+      return segment.text;
+    case 'param':
+      return resolver.param(segment.key);
+    case 'list':
+      return resolver.list(segment.key);
+    case 'patch':
+      return resolver.patch(segment.keys, segment.fallback);
+    case 'slot':
+      return resolver.slot(segment.name);
+    case 'group':
+      return segment.segments.map((inner) => formatSegment(inner, resolver)).join('');
+  }
+}
+
+export function formatDisplay(display: ComponentDisplay, resolver: DisplayResolver): string {
+  return display.template.map((segment) => formatSegment(segment, resolver)).join('');
+}
+
+/** 字面量展示：枚举 label、布尔、列表、Any、空值。 */
+export function formatLiteral(typeId: TypeId | undefined, value: LiteralValue): string {
+  if (value === null) return '无';
+  if (Array.isArray(value)) {
+    const element = typeId ? parseGenericTypeId(typeId)?.element : undefined;
+    return value.map((item) => formatLiteral(element, item)).join('、');
+  }
+  if (typeof value === 'boolean') return value ? '是' : '否';
+  const type = typeId ? getTypeDef(typeId) : undefined;
+  if (type?.shape === 'wildcard') return '任意';
+  const enumValue = type?.values?.find((entry) => entry.value === value);
+  if (enumValue) return enumValue.label;
+  return String(value);
+}
