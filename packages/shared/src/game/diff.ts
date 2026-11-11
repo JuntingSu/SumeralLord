@@ -1,7 +1,7 @@
 // 对局状态逆 diff（PVE 悔棋用）：只记录一次意图造成的实际变化项，
 // 悔棋时把 before 值写回当前状态，不需要重放意图或保存完整快照。
 import type { FogOverrides, ForceState, GameState, Phase, SoldierState, TileState } from './types.js';
-import type { TriggerRuntime } from './trigger/types.js';
+import type { TriggerRuntimeV4 } from '../trigger/model.js';
 
 export interface GameStateDiff {
   /** 只包含发生变化的 tile；before 为深拷贝 */
@@ -16,7 +16,7 @@ export interface GameStateDiff {
   winners: string[] | null;
   winningTeam: number | null;
   /** 战役触发器运行态 before（普通对局 null） */
-  triggerRuntime: TriggerRuntime | null;
+  triggerRuntime: TriggerRuntimeV4 | null;
   controlledSeat: number | null;
   humanPlayerId: number | null;
   turnOrder: number[];
@@ -28,30 +28,20 @@ function cloneSoldier(s: SoldierState | null): SoldierState | null {
   return s ? { ...s } : null;
 }
 
-function cloneRuntime(r: TriggerRuntime | null): TriggerRuntime | null {
+function cloneRuntime(r: TriggerRuntimeV4 | null): TriggerRuntimeV4 | null {
   return r
     ? {
         ...r,
         firedCounts: { ...r.firedCounts },
-        stateWatch: { ...(r.stateWatch ?? {}) },
+        stateWatch: { ...r.stateWatch },
         ...(r.visibleTexts ? { visibleTexts: { ...r.visibleTexts } } : {}),
         ...(r.numberVars ? { numberVars: { ...r.numberVars } } : {}),
         ...(r.choiceValues ? { choiceValues: { ...r.choiceValues } } : {}),
         ...(r.pendingChoices ? { pendingChoices: { ...r.pendingChoices } } : {}),
-        pending: r.pending.map((p) => ({
-          ...p,
-          ...(p.filterBindings
-            ? {
-                filterBindings: Object.fromEntries(
-                  Object.entries(p.filterBindings).map(([key, list]) => [
-                    key,
-                    { type: list.type, values: [...list.values] },
-                  ]),
-                ),
-              }
-            : {}),
-          ...(p.preStateValues ? { preStateValues: { ...p.preStateValues } } : {}),
-          ...(p.boolBindings ? { boolBindings: { ...p.boolBindings } } : {}),
+        pending: r.pending.map((pending) => ({
+          ...pending,
+          ...(pending.frozen ? { frozen: { ...pending.frozen } } : {}),
+          ...(pending.terrain ? { terrain: { ...pending.terrain } } : {}),
         })),
       }
     : null;

@@ -66,9 +66,13 @@ export function hashGameState(state: GameState): string {
               p.dueIntentSeq ?? -1,
               p.dueTurnSeq ?? -1,
               p.dueRound ?? -1,
-              p.filterBindings ?? null,
-              p.preStateValues ?? null,
+              p.frozen
+                ? Object.keys(p.frozen)
+                    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+                    .map((key) => [key, p.frozen?.[key] ?? null])
+                : null,
               p.terrain ?? null,
+              p.anchor ?? -1,
             ]),
         }
       : null,

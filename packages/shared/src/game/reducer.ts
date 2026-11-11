@@ -19,30 +19,29 @@ import { TerrainCatalog } from '../terrain-catalog.js';
 import { isNeutralOwner, isBlockerOwner } from './constants.js';
 import type { BoardGeometry } from './coord.js';
 import { neighborsOf, areAdjacent } from './coord.js';
-import type {
-  PendingTrigger,
-  TriggerDef,
-  TriggerEffect,
-  TriggerDelta,
-  TriggerIntentType,
-} from './trigger/types.js';
-import type { TriggerBindings, TriggerBoolBindings } from './trigger/engine.js';
 import type { StepDirty } from './trigger/delta.js';
 import { createStepDirty, resetStepDirty, takeDelta, trackForce, trackTile } from './trigger/delta.js';
-import { runTriggerTransaction } from './trigger/engine.js';
 import { hasTerrainRules } from './trigger/terrain.js';
-import type { TriggerExecutor } from './trigger/engine.js';
-import { resolveForceRef, resolveSpawnForceRef } from './trigger/resolve.js';
-import { resolveStatePath } from './trigger/state.js';
+import type { TextScreenPosition } from './trigger/types.js';
+import type {
+  CompiledTrigger,
+  InsertedIntentSpec,
+  PendingTriggerV4,
+  TextPlacementV4,
+  TriggerDefV4,
+  TriggerDeltaV4,
+  TriggerEvalContext,
+  TriggerHost,
+  TriggerIntentTypeV4,
+  ValueResult,
+} from '../trigger/index.js';
 import {
-  EFFECT_PARAM_SPECS,
-  isListParamKind,
-} from './trigger/params.js';
-import type { TriggerEffectParamSpec } from './trigger/params.js';
-import { evaluateValueRef } from './trigger/value-eval.js';
-import type { EvalScalar, ValueEvalEnv } from './trigger/value-eval.js';
-import { isBoolValueRef, isConditionExprValueRef } from './trigger/values.js';
-import { effectBranchPath, effectPath, effectRefPath } from './trigger/walk.js';
+  compileTriggerList,
+  executeEffectList,
+  evaluateConditionNode,
+  evaluateValueNode,
+} from '../trigger/index.js';
+import { runTriggerTransaction, type TriggerExecutorV4 } from '../trigger/runtime/engine.js';
 
 // ---------- 内部上下文 ----------
 
@@ -56,34 +55,30 @@ interface Ctx {
   /** 当前步骤变化追踪（triggerMode 关闭时 enabled=false，调用为 no-op） */
   stepDirty: StepDirty;
   /** 地图触发器定义（来自 GameState，普通对局为空） */
-  triggers: TriggerDef[];
+  triggers: TriggerDefV4[];
   /** 触发器效果内插入的意图各自产生的增量（供引擎驱动动作类触发器） */
-  intentDeltas: TriggerDelta[];
+  intentDeltas: TriggerDeltaV4[];
   /** 事务开始前（最近意图执行前）的完整状态，供前态引用 */
   beforeState: GameState | null;
-  /** 当前执行触发器的筛选列表绑定 */
-  filterBindings: TriggerBindings;
-  /** 当前执行触发器在匹配/排期时冻结的布尔绑定 */
-  boolBindings: TriggerBoolBindings;
-  /** 延时触发器排期时保存的前态值 */
-  preStateValues: Record<string, unknown> | null;
 }
 
-function clonePending(p: PendingTrigger): PendingTrigger {
+function cloneValueResult(result: ValueResult): ValueResult {
+  return result.ok && Array.isArray(result.value)
+    ? { ok: true, value: [...result.value] }
+    : { ...result };
+}
+
+function clonePending(pending: PendingTriggerV4): PendingTriggerV4 {
   return {
-    ...p,
-    ...(p.filterBindings
+    ...pending,
+    ...(pending.frozen
       ? {
-          filterBindings: Object.fromEntries(
-            Object.entries(p.filterBindings).map(([key, list]) => [
-              key,
-              { type: list.type, values: [...list.values] },
-            ]),
+          frozen: Object.fromEntries(
+            Object.entries(pending.frozen).map(([key, value]) => [key, cloneValueResult(value)]),
           ),
         }
       : {}),
-    ...(p.preStateValues ? { preStateValues: { ...p.preStateValues } } : {}),
-    ...(p.boolBindings ? { boolBindings: { ...p.boolBindings } } : {}),
+    ...(pending.terrain ? { terrain: { ...pending.terrain } } : {}),
   };
 }
 
@@ -623,13 +618,13 @@ function mergeTileList(a: number[], b: number[]): number[] {
   return [...new Set([...a, ...b])].sort((x, y) => x - y);
 }
 
-type InsertIntentEffect = Extract<
-  TriggerEffect,
-  { op: 'insert_move_intent' | 'insert_attack_intent' | 'insert_add_point_intent' }
->;
+type InsertIntentEffect =
+  | { op: 'insert_move_intent'; force: number; from: number; to: number }
+  | { op: 'insert_attack_intent'; force: number; from: number; to: number }
+  | { op: 'insert_add_point_intent'; force: number; coordinate: number; amount: number };
 
 /** 把插入意图产生的增量合并回触发器整体的 StepDirty（保留最早的 before 快照） */
-function mergeDirty(target: StepDirty, delta: TriggerDelta): void {
+function mergeDirty(target: StepDirty, delta: TriggerDeltaV4): void {
   for (const t of delta.tiles) {
     target.tiles.add(t.index);
     if (!target.beforeTiles.has(t.index)) target.beforeTiles.set(t.index, t.before);
@@ -640,7 +635,7 @@ function mergeDirty(target: StepDirty, delta: TriggerDelta): void {
   }
 }
 
-function insertedIntentType(effect: InsertIntentEffect): TriggerIntentType {
+function insertedIntentType(effect: InsertIntentEffect): TriggerIntentTypeV4 {
   if (effect.op === 'insert_attack_intent') return 'ATTACK';
   if (effect.op === 'insert_add_point_intent') return 'ADD_POINT';
   return 'MOVE';
@@ -654,8 +649,8 @@ function insertedIntentType(effect: InsertIntentEffect): TriggerIntentType {
  * - 子事件写入同一条 chain，改动计入当前触发器增量
  */
 function executeInsertedIntent(ctx: Ctx, effect: InsertIntentEffect): boolean {
-  const seat = resolveForceRef(ctx.state, effect.force);
-  if (seat === null) return false;
+  const seat = effect.force;
+  if (!Number.isInteger(seat)) return false;
   const state = ctx.state;
   const inBounds = (i: number) => i >= 0 && i < state.tiles.length;
 
@@ -689,7 +684,7 @@ function executeInsertedIntent(ctx: Ctx, effect: InsertIntentEffect): boolean {
 }
 
 /** 执行插入意图并收集其独立增量（供引擎驱动动作类触发器） */
-function runInsertedIntent(ctx: Ctx, effect: InsertIntentEffect): TriggerDelta | null {
+function runInsertedIntent(ctx: Ctx, effect: InsertIntentEffect): TriggerDeltaV4 | null {
   const before = cloneState(ctx.state);
   const savedDirty = ctx.stepDirty;
   const intentDirty = createStepDirty(true);
@@ -709,238 +704,122 @@ function runInsertedIntent(ctx: Ctx, effect: InsertIntentEffect): TriggerDelta |
   return delta.tiles.length > 0 || delta.forces.length > 0 ? delta : null;
 }
 
-function cloneEffect(effect: TriggerEffect): TriggerEffect {
-  const base = { ...effect } as TriggerEffect;
-  if ('patch' in effect && effect.patch) {
-    (base as { patch?: Record<string, unknown> }).patch = { ...effect.patch };
-  }
-  delete (base as { refs?: unknown }).refs;
-  return base;
+// ---------- 触发器 v4 host 与执行器 ----------
+
+const POSITION_TO_SCREEN: TextScreenPosition[] = [
+  'top',
+  'top-right',
+  'right',
+  'bottom-right',
+  'bottom',
+  'bottom-left',
+  'left',
+  'top-left',
+  'center',
+];
+
+function toLegacyPlacement(placement: TextPlacementV4) {
+  if (placement.kind === 'tile') return { kind: 'tile' as const, tile: placement.tile };
+  const position = POSITION_TO_SCREEN[placement.position - 1] ?? 'center';
+  return { kind: 'screen' as const, position };
 }
 
-function setEffectParam(
-  effect: TriggerEffect,
-  key: string,
-  value: unknown,
-  inPatch: boolean,
-): void {
-  const record = effect as unknown as Record<string, unknown>;
-  if (inPatch && record.patch && typeof record.patch === 'object') {
-    record.patch = { ...(record.patch as Record<string, unknown>), [key]: value };
-  } else {
-    record[key] = value;
-  }
-}
-
-function resolveEffectStateRef(
-  ctx: Ctx,
-  ref: { gamestate: string; at?: 'current' | 'before' },
-): unknown {
-  if (ref.at === 'before') {
-    if (
-      ctx.preStateValues &&
-      Object.prototype.hasOwnProperty.call(ctx.preStateValues, ref.gamestate)
-    ) {
-      return ctx.preStateValues[ref.gamestate];
-    }
-    return ctx.beforeState ? resolveStatePath(ctx.beforeState, ref.gamestate) : undefined;
-  }
-  return resolveStatePath(ctx.state, ref.gamestate);
-}
-
-/** 展开效果上的参数引用：标量替换；列表参数整表赋值或逐元素展开 */
-function expandEffectRefs(ctx: Ctx, effect: TriggerEffect, path: string): TriggerEffect[] {
-  const refs = effect.refs;
-  if (!refs || Object.keys(refs).length === 0) return [effect];
-  const env: ValueEvalEnv = {
-    state: ctx.state,
-    resolveState: (path, at) => resolveEffectStateRef(ctx, { gamestate: path, at }),
-    resolveRef: (cid) => ctx.filterBindings[cid],
-    resolveBoolRef: (cid) => ctx.boolBindings[cid],
-    // 内联条件在效果侧必须已在匹配/排期时冻结；执行期不再重新求值
-    resolveCondition: () => undefined,
-  };
-  const listRefs: Array<{ key: string; values: EvalScalar[]; spec: TriggerEffectParamSpec }> = [];
-  const base = cloneEffect(effect);
-  for (const [key, ref] of Object.entries(refs)) {
-    const spec = EFFECT_PARAM_SPECS[effect.op]?.[key];
-    if (!spec) return [];
-    if (isBoolValueRef(ref) || isConditionExprValueRef(ref)) {
-      const bound = ctx.boolBindings[effectRefPath(path, key)];
-      if (typeof bound !== 'boolean') return [];
-      setEffectParam(base, key, bound, !!spec.inPatch);
-      continue;
-    }
-    const value = evaluateValueRef(ref, spec.kind, env);
-    if (!value) return [];
-    if (value.kind === 'list') {
-      listRefs.push({ key, values: value.values, spec });
-    } else {
-      setEffectParam(base, key, value.value, !!spec.inPatch);
-    }
-  }
-  if (listRefs.length > 1) return [];
-  if (listRefs.length === 0) return [base];
-  const { key, values, spec } = listRefs[0];
-  if (isListParamKind(spec.kind)) {
-    setEffectParam(base, key, values, !!spec.inPatch);
-    return [base];
-  }
-  const out: TriggerEffect[] = [];
-  for (const value of values) {
-    const item = cloneEffect(base);
-    setEffectParam(item, key, value, !!spec.inPatch);
-    out.push(item);
-  }
-  return out;
-}
-
-/** 递归展开效果树：if 分支按冻结的 test 选择，再展开选中分支 */
-function expandEffects(ctx: Ctx, effects: readonly TriggerEffect[], prefix: string): TriggerEffect[] {
-  const out: TriggerEffect[] = [];
-  effects.forEach((effect, index) => {
-    const path = effectPath(prefix, index);
-    if (effect.op === 'if') {
-      const bound = ctx.boolBindings[effectRefPath(path, 'test')];
-      const test = typeof bound === 'boolean' ? bound : effect.test === true;
-      const branch = test ? effect.then : effect.else ?? [];
-      out.push(...expandEffects(ctx, branch, effectBranchPath(path, test ? 'then' : 'else')));
-      return;
-    }
-    out.push(...expandEffectRefs(ctx, effect, path));
-  });
-  return out;
-}
-
-function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
-  switch (effect.op) {
-    case 'if':
-      // 分支在 expandEffects 阶段已展开，具体效果不会走到这里
-      return;
-    case 'spawn_soldier': {
-      const tile = ctx.state.tiles[effect.tile];
-      if (!tile) return;
-      const owner = resolveSpawnForceRef(ctx.state, effect.force);
-      if (owner === null) return;
-      const soldier: SoldierState = {
-        owner,
-        strength: effect.strength,
-        isLinked: false,
-        hasMovement: effect.movement,
-        counter: ctx.terrain.counterOf(tile.terrain),
-      };
-      if (tile.soldier) despawnEvent(ctx, effect.tile);
-      spawnEvent(ctx, effect.tile, soldier);
-      return;
-    }
-    case 'update_soldier': {
-      const tile = ctx.state.tiles[effect.tile];
-      const before = tile?.soldier;
-      if (!tile || !before) return;
-      const p = effect.patch;
-      const patch: Partial<SoldierState> = {};
-      if (p.strength !== 'unchanged') patch.strength = p.strength;
-      if (p.owner !== 'unchanged') patch.owner = p.owner;
-      if (p.movement !== 'unchanged') patch.hasMovement = p.movement;
-      updateEvent(ctx, effect.tile, patch);
-      if (
-        p.owner !== 'unchanged' &&
-        p.owner !== before.owner &&
-        ctx.terrain.isStronghold(tile.terrain) &&
-        !isNeutralOwner(before.owner)
-      ) {
-        forceClearEvent(ctx, before.owner, { checkStronghold: true, reason: 'no_stronghold' });
-      }
-      return;
-    }
-    case 'remove_soldier':
-      despawnEvent(ctx, effect.tile);
-      return;
-    case 'set_terrain': {
-      const tile = ctx.state.tiles[effect.tile];
-      if (!tile || tile.terrain === effect.terrain) return;
-      trackTile(ctx.stepDirty, ctx.state, effect.tile);
-      const from = tile.terrain;
-      const to = effect.terrain;
-      const wasStronghold = ctx.terrain.isStronghold(from);
-      if (ctx.terrain.isFullBreak(to) && tile.soldier) despawnEvent(ctx, effect.tile);
-      ctx.state.tiles[effect.tile].terrain = to;
-      ctx.chain.push({ level: 5, kind: 'TERRAIN_CHANGE', tile: effect.tile, from, to });
-      const soldier = ctx.state.tiles[effect.tile].soldier;
-      if (soldier) {
-        const conn = ctx.terrain.behaviorOf(to)?.connectivity;
-        if (conn === 'FULL_LINK') {
-          if (!soldier.isLinked) updateEvent(ctx, effect.tile, { isLinked: true });
-          else rejoinEvent(ctx, effect.tile);
-        } else if (conn === 'HALF') {
-          if (soldier.isLinked) updateEvent(ctx, effect.tile, { isLinked: false });
-        } else if (conn === 'NORMAL' && soldier.isLinked) {
-          rejoinEvent(ctx, effect.tile);
+function runInsertedIntentV4(ctx: Ctx, spec: InsertedIntentSpec): TriggerDeltaV4 | null {
+  const effect =
+    spec.kind === 'add_point'
+      ? {
+          op: 'insert_add_point_intent' as const,
+          force: spec.force,
+          coordinate: spec.coordinate,
+          amount: spec.amount,
         }
-      }
-      if (wasStronghold && !ctx.terrain.isStronghold(to) && soldier && !isNeutralOwner(soldier.owner)) {
-        forceClearEvent(ctx, soldier.owner, { checkStronghold: true, reason: 'no_stronghold' });
-      }
-      return;
-    }
-    case 'update_force': {
-      const seat = resolveForceRef(ctx.state, effect.force);
-      if (seat === null) return;
-      const f = forceOf(ctx.state, seat);
-      if (!f) return;
+      : {
+          op: (spec.kind === 'move' ? 'insert_move_intent' : 'insert_attack_intent') as
+            | 'insert_move_intent'
+            | 'insert_attack_intent',
+          force: spec.force,
+          from: spec.from,
+          to: spec.to,
+        };
+  return runInsertedIntent(ctx, effect) as TriggerDeltaV4 | null;
+}
+
+function makeTriggerHost(ctx: Ctx): TriggerHost {
+  return {
+    state: ctx.state,
+    terrain: ctx.terrain,
+    anchor: undefined,
+    emit(event) {
+      ctx.chain.push(event);
+    },
+    markTileDirty(index) {
+      trackTile(ctx.stepDirty, ctx.state, index);
+    },
+    markForceDirty(seat) {
       trackForce(ctx.stepDirty, ctx.state, seat);
-      const p = effect.patch;
-      if (p.name !== 'unchanged') f.name = p.name;
-      if (p.flag !== 'unchanged') f.flag = p.flag;
-      if (p.team !== 'unchanged') f.team = p.team;
-      if (p.points !== 'unchanged') f.points = p.points;
-      if (p.computer !== 'unchanged') f.computer = p.computer;
-      ctx.chain.push({ level: 5, kind: 'FORCE_UPDATE', seat, patch: { ...p } });
-      return;
-    }
-    case 'clear_force': {
-      const seat = resolveForceRef(ctx.state, effect.force);
-      if (seat === null) return;
-      forceClearEvent(ctx, seat, { checkStronghold: false, reason: 'trigger' });
-      return;
-    }
-    case 'transfer_control': {
-      // 把玩家当前势力的控制权交给新建的 AI 玩家：玩家势力转为 AI，玩家不再控制任何势力
+    },
+    spawn(tile, soldier) {
+      if (ctx.state.tiles[tile]?.soldier) despawnEvent(ctx, tile);
+      spawnEvent(ctx, tile, soldier);
+    },
+    despawn(tile) {
+      despawnEvent(ctx, tile);
+    },
+    updateSoldier(tile, patch) {
+      updateEvent(ctx, tile, patch);
+    },
+    clearForce(seat, opts) {
+      forceClearEvent(ctx, seat, {
+        checkStronghold: opts.checkStronghold,
+        reason: opts.reason as 'no_stronghold' | 'surrender' | 'timeout' | 'trigger',
+      });
+    },
+    runInsertedIntent(spec) {
+      return runInsertedIntentV4(ctx, spec);
+    },
+    pushConsensus(entry) {
+      ctx.consensus.push({
+        payload: entry.payload as ConsensusReport['payload'],
+        nodeSeat: entry.nodeSeat,
+      });
+    },
+    pushIntentDelta(delta) {
+      ctx.intentDeltas.push(delta);
+    },
+    updateForce(seat, patch) {
+      const force = forceOf(ctx.state, seat);
+      if (!force) return;
+      trackForce(ctx.stepDirty, ctx.state, seat);
+      if (patch.name !== undefined) force.name = patch.name;
+      if (patch.flag !== undefined) force.flag = patch.flag;
+      if (patch.team !== undefined) force.team = patch.team;
+      if (patch.points !== undefined) force.points = patch.points;
+      if (patch.computer !== undefined) force.computer = patch.computer;
+      ctx.chain.push({ level: 5, kind: 'FORCE_UPDATE', seat, patch: { ...patch } });
+    },
+    transferControl(aiLevel) {
       const fromSeat = ctx.state.controlledSeat;
       if (fromSeat === null) return;
-      const prev = forceOf(ctx.state, fromSeat);
-      if (!prev || !prev.exists) return;
-      trackForce(ctx.stepDirty, ctx.state, prev.seat);
-      prev.isAI = true;
-      prev.playerId = null;
-      prev.computer = effect.ai_level;
+      const previous = forceOf(ctx.state, fromSeat);
+      if (!previous || !previous.exists) return;
+      trackForce(ctx.stepDirty, ctx.state, previous.seat);
+      previous.isAI = true;
+      previous.playerId = null;
+      previous.computer = aiLevel;
       ctx.state.controlledSeat = null;
-      ctx.chain.push({
-        level: 5,
-        kind: 'CONTROL_CHANGE',
-        fromSeat,
-        toSeat: null,
-        aiLevel: effect.ai_level,
-      });
-      return;
-    }
-    case 'set_turn_order':
-      ctx.state.turnOrder = [...effect.order];
-      ctx.chain.push({ level: 5, kind: 'TURN_ORDER_CHANGE', order: [...effect.order] });
-      return;
-    case 'set_fog': {
-      const cur = ctx.state.fogOverrides ?? { revealed: [], hidden: [] };
-      const enabled =
-        effect.enabled === 'unchanged'
-          ? cur.enabled
-          : effect.enabled === 'flipped'
-            ? !(cur.enabled ?? false)
-            : effect.enabled;
+      ctx.chain.push({ level: 5, kind: 'CONTROL_CHANGE', fromSeat, toSeat: null, aiLevel });
+    },
+    setTurnOrder(order) {
+      ctx.state.turnOrder = [...order];
+      ctx.chain.push({ level: 5, kind: 'TURN_ORDER_CHANGE', order: [...order] });
+    },
+    setFog({ enabled, reveal, hide }) {
+      const current = ctx.state.fogOverrides ?? { revealed: [], hidden: [] };
       const next = {
-        ...cur,
-        enabled,
-        revealed: mergeTileList(cur.revealed, effect.reveal ?? []),
-        hidden: mergeTileList(cur.hidden, effect.hide ?? []),
+        ...current,
+        enabled: enabled === undefined ? current.enabled : enabled,
+        revealed: mergeTileList(current.revealed, reveal ?? []),
+        hidden: mergeTileList(current.hidden, hide ?? []),
       };
       ctx.state.fogOverrides = next;
       ctx.chain.push({
@@ -948,22 +827,15 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
         kind: 'FOG_CHANGE',
         overrides: { ...next, revealed: [...next.revealed], hidden: [...next.hidden] },
       });
-      return;
-    }
-    case 'set_tile_fog': {
-      const cur = ctx.state.fogOverrides ?? { revealed: [], hidden: [] };
-      const tiles = { ...(cur.tiles ?? {}) };
-      const current = tiles[effect.tile];
-      const mode =
-        effect.mode === 'flip'
-          ? current === 'fog' ? 'open' : 'fog'
-          : effect.mode;
-      if (mode === 'global') delete tiles[effect.tile];
-      else tiles[effect.tile] = mode;
-      const next = {
-        ...cur,
-        tiles,
-      };
+    },
+    setTileFog(tile, mode) {
+      const current = ctx.state.fogOverrides ?? { revealed: [], hidden: [] };
+      const tiles = { ...(current.tiles ?? {}) };
+      const currentMode = tiles[tile];
+      const nextMode = mode === 'flip' ? (currentMode === 'fog' ? 'open' : 'fog') : mode;
+      if (nextMode === 'global') delete tiles[tile];
+      else tiles[tile] = nextMode;
+      const next = { ...current, tiles };
       ctx.state.fogOverrides = next;
       ctx.chain.push({
         level: 5,
@@ -975,129 +847,134 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
           tiles: { ...tiles },
         },
       });
-      return;
-    }
-    case 'show_text':
+    },
+    setTerrainTile(tile, terrain) {
+      const current = ctx.state.tiles[tile];
+      if (!current || current.terrain === terrain) return;
+      const from = current.terrain;
+      trackTile(ctx.stepDirty, ctx.state, tile);
+      ctx.state.tiles[tile].terrain = terrain;
+      ctx.chain.push({ level: 5, kind: 'TERRAIN_CHANGE', tile, from, to: terrain });
+    },
+    rejoin(tile) {
+      rejoinEvent(ctx, tile);
+    },
+    showText({ textId, text, placement }) {
       if (ctx.state.triggerRuntime) {
-        (ctx.state.triggerRuntime.visibleTexts ??= {})[effect.text_id] = true;
+        (ctx.state.triggerRuntime.visibleTexts ??= {})[textId] = true;
       }
       ctx.chain.push({
         level: 5,
         kind: 'TRIGGER_TEXT_SHOW',
-        textId: effect.text_id,
-        text: effect.text,
-        placement: effect.placement,
+        textId,
+        text,
+        placement: toLegacyPlacement(placement),
       });
-      return;
-    case 'show_choice_text': {
+    },
+    showChoiceText({ textId, text, placement, options }) {
       const runtime = ctx.state.triggerRuntime;
       if (!runtime) return;
-      (runtime.visibleTexts ??= {})[effect.text_id] = true;
-      const selected = runtime.choiceValues?.[effect.text_id];
+      (runtime.visibleTexts ??= {})[textId] = true;
+      const selected = runtime.choiceValues?.[textId];
       const blocking = selected === undefined;
       if (blocking) {
-        (runtime.pendingChoices ??= {})[effect.text_id] = effect.options.length;
+        (runtime.pendingChoices ??= {})[textId] = options.length;
       } else if (runtime.pendingChoices) {
-        delete runtime.pendingChoices[effect.text_id];
+        delete runtime.pendingChoices[textId];
       }
       ctx.chain.push({
         level: 5,
         kind: 'TRIGGER_TEXT_SHOW',
-        textId: effect.text_id,
-        text: effect.text,
-        placement: effect.placement,
-        options: [...effect.options],
+        textId,
+        text,
+        placement: toLegacyPlacement(placement),
+        options: [...options],
         blocking,
         ...(selected === undefined ? {} : { selected }),
       });
-      return;
-    }
-    case 'hide_text':
+    },
+    hideText(textId) {
       if (ctx.state.triggerRuntime?.visibleTexts) {
-        delete ctx.state.triggerRuntime.visibleTexts[effect.text_id];
+        delete ctx.state.triggerRuntime.visibleTexts[textId];
       }
-      ctx.chain.push({ level: 5, kind: 'TRIGGER_TEXT_HIDE', textId: effect.text_id });
-      return;
-    case 'declare': {
+      ctx.chain.push({ level: 5, kind: 'TRIGGER_TEXT_HIDE', textId });
+    },
+    declareVar(varId, init) {
       const runtime = ctx.state.triggerRuntime;
       if (!runtime) return;
-      const value =
-        effect.init_ref !== undefined ? resolveStatePath(ctx.state, effect.init_ref) : effect.init;
-      if (typeof value !== 'number' || !Number.isFinite(value)) return;
-      (runtime.numberVars ??= {})[effect.var_id] = value;
-      return;
-    }
-    case 'change': {
+      (runtime.numberVars ??= {})[varId] = init;
+    },
+    changeVar(varId, operator, value) {
       const runtime = ctx.state.triggerRuntime;
       if (!runtime) return;
-      const param =
-        effect.param_ref !== undefined ? resolveStatePath(ctx.state, effect.param_ref) : effect.param;
-      if (typeof param !== 'number' || !Number.isFinite(param)) return;
-      const current = runtime.numberVars?.[effect.var_id] ?? 0;
+      const current = runtime.numberVars?.[varId] ?? 0;
       let next = current;
-      switch (effect.operator) {
+      switch (operator) {
         case '=':
-          next = param;
+          next = value;
           break;
         case '+':
-          next = current + param;
+          next = current + value;
           break;
         case '-':
-          next = current - param;
+          next = current - value;
           break;
         case '*':
-          next = current * param;
+          next = current * value;
           break;
         case '/':
-          if (param !== 0) next = Math.floor(current / param);
+          if (value !== 0) next = Math.floor(current / value);
           break;
       }
-      (runtime.numberVars ??= {})[effect.var_id] = next;
-      return;
-    }
-    case 'end_game': {
+      (runtime.numberVars ??= {})[varId] = next;
+    },
+    endGame(winningTeam) {
       if (ctx.state.finished) return;
       const winners: string[] = [];
       const losers: string[] = [];
-      for (const f of ctx.state.forces) {
-        if (!f.exists || f.playerId === null) continue;
-        if (f.team === effect.winning_team) winners.push(String(f.playerId));
-        else losers.push(String(f.playerId));
+      for (const force of ctx.state.forces) {
+        if (!force.exists || force.playerId === null) continue;
+        if (force.team === winningTeam) winners.push(String(force.playerId));
+        else losers.push(String(force.playerId));
       }
       ctx.state.finished = true;
       ctx.state.winners = winners;
-      ctx.state.winningTeam = effect.winning_team;
-      ctx.chain.push({ level: 4, kind: 'VICTORY', winningTeam: effect.winning_team, winners, losers });
-      ctx.consensus.push({
-        payload: { kind: 'VICTORY', winningTeam: effect.winning_team, winners, losers },
-        nodeSeat: 0,
-      });
-      return;
-    }
-    case 'insert_move_intent':
-    case 'insert_attack_intent':
-    case 'insert_add_point_intent': {
-      const delta = runInsertedIntent(ctx, effect);
-      if (delta) ctx.intentDeltas.push(delta);
-      return;
-    }
-  }
+      ctx.state.winningTeam = winningTeam;
+      ctx.chain.push({ level: 4, kind: 'VICTORY', winningTeam, winners, losers });
+      ctx.consensus.push({ payload: { kind: 'VICTORY', winningTeam, winners, losers }, nodeSeat: 0 });
+    },
+  };
 }
 
-function makeTriggerExecutor(ctx: Ctx): TriggerExecutor {
+const RUNTIME_SERVICES = {
+  evaluateValue: evaluateValueNode,
+  evaluateCondition: evaluateConditionNode,
+  executeEffects: executeEffectList,
+};
+
+function makeTriggerExecutor(ctx: Ctx, transactionBefore: GameState): TriggerExecutorV4 {
+  const host = makeTriggerHost(ctx);
   return {
-    execute(trigger, bindings, preStateValues, boolBindings) {
-      const before = cloneState(ctx.state);
+    execute(trigger: CompiledTrigger, frozen) {
+      const stepBefore = cloneState(ctx.state);
       resetStepDirty(ctx.stepDirty);
       ctx.intentDeltas = [];
-      ctx.filterBindings = bindings ?? {};
-      ctx.boolBindings = boolBindings ?? {};
-      ctx.preStateValues = preStateValues ?? null;
-      for (const expanded of expandEffects(ctx, trigger.effects, '')) applyTriggerEffect(ctx, expanded);
-      ctx.filterBindings = {};
-      ctx.boolBindings = {};
-      ctx.preStateValues = null;
-      return takeDelta(ctx.stepDirty, ctx.state, before);
+      const evalCtx: TriggerEvalContext = {
+        state: ctx.state,
+        beforeState: transactionBefore,
+        host,
+        terrain: ctx.terrain,
+        anchor: trigger.anchor,
+        mode: 'producer',
+        cidTable: trigger.cidTable,
+        triggerIds: ctx.triggers.map((entry) => entry.id),
+        services: RUNTIME_SERVICES,
+        valueCache: new Map(),
+        refStack: new Set(),
+        frozen,
+      };
+      executeEffectList(trigger.effects, evalCtx);
+      return takeDelta(ctx.stepDirty, ctx.state, stepBefore) as TriggerDeltaV4;
     },
     takeIntentDeltas() {
       const out = ctx.intentDeltas;
@@ -1107,24 +984,26 @@ function makeTriggerExecutor(ctx: Ctx): TriggerExecutor {
   };
 }
 
-/** 成功意图的收尾：triggerMode 下跑触发器事务，再返回 ok */
 function finishIntent(
   ctx: Ctx,
   beforeState: GameState,
   actor: Actor,
-  intentType: TriggerIntentType,
+  intentType: TriggerIntentTypeV4,
 ): ApplyResult {
   const s = ctx.state;
   if (s.triggerMode && s.triggerRuntime) {
     s.triggerRuntime.lastIntentType = intentType;
-    const intentDelta = takeDelta(ctx.stepDirty, s, beforeState);
+    const intentDelta = takeDelta(ctx.stepDirty, s, beforeState) as TriggerDeltaV4;
+    ctx.beforeState = beforeState;
     runTriggerTransaction({
       state: s,
       chain: ctx.chain,
       intentDelta,
       human: actor.kind === 'PLAYER',
       transitionCursor: { turn: beforeState.turn, seat: beforeState.currentSeat, phase: beforeState.phase },
-      executor: makeTriggerExecutor(ctx),
+      executor: makeTriggerExecutor(ctx, beforeState),
+      triggers: compileTriggerList(s.triggers),
+      terrain: ctx.terrain,
       beforeState,
     });
     // 触发器可能已完成控制转移或改写队伍：事务末尾统一判定胜负
@@ -1156,9 +1035,6 @@ export function applyIntent(state: GameState, envelope: IntentEnvelope): ApplyRe
     triggers: state.triggers,
     intentDeltas: [],
     beforeState: state,
-    filterBindings: {},
-    boolBindings: {},
-    preStateValues: null,
   };
   const { actor, intent } = envelope;
   const s = ctx.state;
@@ -1335,7 +1211,7 @@ export function initState(input: InitStateInput): InitStateResult {
     triggerMode,
     triggerRuntime: triggerMode
       ? {
-          schemaVersion: 2,
+          schemaVersion: 4,
           firedCounts: {},
           stateWatch: {},
           pending: [],
@@ -1364,9 +1240,6 @@ export function initState(input: InitStateInput): InitStateResult {
     triggers: state.triggers,
     intentDeltas: [],
     beforeState: null,
-    filterBindings: {},
-    boolBindings: {},
-    preStateValues: null,
   };
   ctx.chain.push({ level: 1, kind: 'INIT' });
 
@@ -1420,7 +1293,9 @@ export function initState(input: InitStateInput): InitStateResult {
       human: false,
       init: true,
       transitionCursor: { turn: 1, seat: startSeat, phase: 'PREPARE' },
-      executor: makeTriggerExecutor(ctx),
+      executor: makeTriggerExecutor(ctx, beforeState),
+      triggers: compileTriggerList(state.triggers),
+      terrain,
       beforeState,
     });
     victoryJudgeEvent(ctx);

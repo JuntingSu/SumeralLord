@@ -2,7 +2,8 @@
 import type { PlayerIntent, ConsensusPayload } from '../protocol.js';
 import type { MapFullData, RoomTimeSettings } from '../types.js';
 import type { TerrainRuntimeDef } from '../terrain-catalog.js';
-import type { TextPlacement, TriggerDef, TriggerRuntime } from './trigger/types.js';
+import type { TextPlacement } from './trigger/types.js';
+import type { TriggerDefV4, TriggerRuntimeV4 } from '../trigger/model.js';
 
 /** 回合四阶段（§6.1）。PREPARE/END 为自动阶段，静止态只会是 ACTION / ADD_POINT */
 export type Phase = 'PREPARE' | 'ACTION' | 'ADD_POINT' | 'END';
@@ -80,7 +81,7 @@ export interface GameState {
   /** 战役模式开关；普通对局 false，行为与既有规则完全一致 */
   triggerMode: boolean;
   /** 触发器运行态；普通对局 null */
-  triggerRuntime: TriggerRuntime | null;
+  triggerRuntime: TriggerRuntimeV4 | null;
   /** 玩家当前扮演的势力；普通对局 null */
   controlledSeat: number | null;
   /** 玩家 userId，用于控制转移写入 playerId；普通对局 null */
@@ -92,7 +93,7 @@ export interface GameState {
   /** 本局基础迷雾开关（房间/PVE 设置）；旧存档缺省视为 false */
   fogMode?: boolean;
   /** 地图触发器定义（普通对局空数组）；执行受 triggerMode 控制 */
-  triggers: TriggerDef[];
+  triggers: TriggerDefV4[];
   /** 自定义地形运行时定义（地图只存 terrain_refs；开局解析后带入） */
   terrainDefs?: TerrainRuntimeDef[];
   /** 演示模式规则；普通对局为 undefined */

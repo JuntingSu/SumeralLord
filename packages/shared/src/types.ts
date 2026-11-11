@@ -1,6 +1,5 @@
 // 共享类型：REST 响应包裹与用户公开信息
 import type { ErrorCode } from './constants.js';
-import type { TriggerDef } from './game/trigger/types.js';
 import type { MacroDef, TriggerDefV4, ValueLibraryEntry } from './trigger/model.js';
 
 export interface ApiEnvelope<T = unknown> {
@@ -164,10 +163,10 @@ export interface MapFullData {
    * 归属取值见 TILE_OWNER，其余为 seat；兵力为该地块驻军数。
    */
   battlefield: BattlefieldTile[];
-  /** 战役触发器 DSL 版本；缺省视为 0/无触发器 */
-  trigger_schema_version?: number;
+  /** 战役触发器模型版本；缺省视为 0/无触发器 */
+  trigger_schema_version?: 4;
   /** 战役触发器定义；缺省/空数组 = 普通地图 */
-  triggers?: TriggerDef[];
+  triggers?: TriggerDefV4[];
   /** 自定义地形素材引用；缺省/空数组 = 仅内置地形 */
   terrain_refs?: TerrainRef[];
   /** 编辑器专用元数据（触发器文件夹树等）；不参与对局逻辑 */
