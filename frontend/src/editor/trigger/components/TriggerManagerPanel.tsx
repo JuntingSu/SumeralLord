@@ -1,7 +1,7 @@
 // 新触发器管理面板：文件夹树、触发器列表、拖拽排序。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../../store/editorStore';
-import { useTriggerWorkspace } from '../workspace-store';
+import { useTriggerWorkspace } from '../v4/store';
 
 interface FolderModel {
   id: string;

@@ -99,14 +99,19 @@ describe('collectTriggerTexts 战役文本收集', () => {
       triggers: [
         {
           id: 'ask',
-          when: { op: 'turn_start', turn: 1 },
+          when: {
+            op: 'turn_start',
+            params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+          },
           effects: [
             {
               op: 'show_choice_text',
-              text_id: 'c',
-              text: '请选择',
-              options: ['A', 'B'],
-              placement: { kind: 'screen', position: 'top-right' },
+              params: {
+                text_id: { kind: 'literal', value: 'c' },
+                text: { kind: 'literal', value: '请选择' },
+                options: { kind: 'literal', type: 'List<string>', value: ['A', 'B'] },
+                placement: { kind: 'literal', type: 'position', value: 2 },
+              },
             },
           ],
         },

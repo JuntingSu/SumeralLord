@@ -6,8 +6,8 @@ import { useAuth } from '../stores/auth';
 import { EditorCanvas } from './components/EditorCanvas';
 import { LeftPanel } from './components/LeftPanel';
 import { RightPanel } from './components/RightPanel';
-import { TriggerScriptPanel } from './trigger/components/TriggerScriptPanel';
-import { TriggerWorkspaceHost } from './trigger/components/TriggerWorkspaceHost';
+import { TriggerScriptPanelV4 } from './trigger/v4/ScriptPanel';
+import { TriggerWorkspaceHostV4 } from './trigger/v4/Host';
 import { Topbar } from './components/Topbar';
 import { drawPreview } from './canvas/renderer';
 import {
@@ -578,7 +578,7 @@ export default function NewMapEditorPage() {
       />
 
       <main>
-        {!mobile ? <LeftPanel scriptPanel={<TriggerScriptPanel />} /> : null}
+        {!mobile ? <LeftPanel scriptPanel={<TriggerScriptPanelV4 />} /> : null}
         <EditorCanvas>
           <div id="board-actions">
             <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" onClick={undo}>
@@ -654,7 +654,7 @@ export default function NewMapEditorPage() {
         {!mobile ? <RightPanel /> : null}
       </main>
 
-      <TriggerWorkspaceHost />
+      <TriggerWorkspaceHostV4 />
 
       <div id="m-toast" className={status.kind === 'error' ? 'error show' : status.text !== '就绪' ? 'ok show' : ''}>
         {status.text}

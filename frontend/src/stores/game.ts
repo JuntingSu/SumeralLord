@@ -5,10 +5,12 @@
 // - 回合轮转驱动计时器（规则 v2 §10）；计时归零 → 本地发起超时投降意图
 import { create } from 'zustand';
 import type {
+  ComponentNodeObject,
   ConsensusPayload,
   GameEvent,
   GameOverMsg,
   GameStartMsg,
+  LiteralValue,
   MapFullData,
   PlayerIntent,
   RoomServerMsg,
@@ -16,8 +18,9 @@ import type {
   SeatAssignment,
   SoldierState,
   TextPlacement,
+  TextScreenPosition,
 } from '@dl/shared';
-import { applyIntent, applyInverseDiff, diffGameState, formatStateText, initState } from '@dl/shared';
+import { applyIntent, applyInverseDiff, diffGameState, formatStateText, initState, isMacroInstance } from '@dl/shared';
 import type { GameState, GameStateDiff } from '@dl/shared';
 import { collectConsensusNodes, sameConsensus } from '../game/consensus';
 import { initialTimer, onTurnChange, tick, type TimerState } from '../game/timer';
@@ -213,6 +216,33 @@ export function collectTriggerTexts(
   return { show, hide };
 }
 
+const POSITION_TO_SCREEN: TextScreenPosition[] = [
+  'top',
+  'top-right',
+  'right',
+  'bottom-right',
+  'bottom',
+  'bottom-left',
+  'left',
+  'top-left',
+  'center',
+];
+
+function literalParam(node: ComponentNodeObject, key: string): LiteralValue | undefined {
+  const value = node.params?.[key];
+  return value?.kind === 'literal' ? value.value : undefined;
+}
+
+function textPlacementOf(node: ComponentNodeObject): TextPlacement {
+  const value = literalParam(node, 'placement');
+  if (typeof value === 'number') {
+    const type = node.params?.placement;
+    if (type?.kind === 'literal' && type.type === 'tile') return { kind: 'tile', tile: value };
+    return { kind: 'screen', position: POSITION_TO_SCREEN[value - 1] ?? 'center' };
+  }
+  return { kind: 'screen', position: 'center' };
+}
+
 /** 存档/读档/悔棋后，从运行态恢复仍处于阻塞等待的选项文本 */
 export function pendingChoiceTexts(state: GameState): TriggerTextEntry[] {
   const pending = state.triggerRuntime?.pendingChoices;
@@ -221,20 +251,18 @@ export function pendingChoiceTexts(state: GameState): TriggerTextEntry[] {
   const seen = new Set<string>();
   for (const trigger of state.triggers) {
     for (const effect of trigger.effects) {
-      if (
-        effect.op !== 'show_choice_text' ||
-        !pending[effect.text_id] ||
-        seen.has(effect.text_id)
-      ) {
-        continue;
-      }
-      seen.add(effect.text_id);
+      if (isMacroInstance(effect) || effect.op !== 'show_choice_text') continue;
+      const textId = literalParam(effect, 'text_id');
+      if (typeof textId !== 'string' || !pending[textId] || seen.has(textId)) continue;
+      const text = literalParam(effect, 'text');
+      const options = literalParam(effect, 'options');
+      seen.add(textId);
       out.push({
-        textId: effect.text_id,
-        text: formatStateText(state, effect.text),
-        template: effect.text,
-        placement: effect.placement,
-        options: [...effect.options],
+        textId,
+        text: formatStateText(state, typeof text === 'string' ? text : ''),
+        template: typeof text === 'string' ? text : '',
+        placement: textPlacementOf(effect),
+        options: Array.isArray(options) ? options.filter((item): item is string => typeof item === 'string') : [],
         blocking: true,
       });
     }

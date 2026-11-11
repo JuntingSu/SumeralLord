@@ -17,7 +17,7 @@ import { paramSelectedType } from '../types/param-type.js';
 import type { ConditionResult, TriggerEvalContext } from './context.js';
 import { anyDomainNonEmpty, typeDomainValues } from './quantify.js';
 import type { ParamRequirement } from './resolve.js';
-import { forEachCombination, resolveParams, resolvePath, scalarOf } from './resolve.js';
+import { resolveParams, resolvePath, scalarOf } from './resolve.js';
 
 const ARG_KEYS = ['seat', 'tile', 'trigger', 'text', 'var'] as const;
 type ArgKey = (typeof ARG_KEYS)[number];

@@ -1,7 +1,7 @@
 // 战役控制转移：玩家势力被交给新建 AI 后，store 失去 mySeat。
 import { afterEach, describe, expect, it } from 'vitest';
 import { initState } from '@dl/shared';
-import type { BattlefieldTile, MapFullData, PveGameConfig, SeatAssignment, TriggerDef } from '@dl/shared';
+import type { BattlefieldTile, MapFullData, PveGameConfig, SeatAssignment, TriggerDefV4 } from '@dl/shared';
 import { attachTransport, useGame } from '../src/stores/game';
 import { PveTransport } from '../src/game/pveTransport';
 
@@ -18,11 +18,18 @@ function makeMap(): MapFullData {
   const battlefield: BattlefieldTile[] = Array.from({ length: rows * columns }, (_, i) =>
     i === 0 ? [0, 1, 1] : [0, 128, 0],
   );
-  const triggers: TriggerDef[] = [
+  const triggers: TriggerDefV4[] = [
     {
       id: 'transfer',
-      when: { op: 'tile_owner_changed', tile: 1, from: 'any', to: 1 },
-      effects: [{ op: 'transfer_control', ai_level: 1 }],
+      when: {
+        op: 'tile_owner_changed',
+        params: {
+          tile: { kind: 'literal', type: 'tile', value: 1 },
+          from: { kind: 'literal', type: 'Any<owner>', value: null },
+          to: { kind: 'literal', type: 'owner', value: 1 },
+        },
+      },
+      effects: [{ op: 'transfer_control', params: { ai_level: { kind: 'literal', value: 1 } } }],
     },
   ];
   return {
@@ -46,7 +53,7 @@ function makeMap(): MapFullData {
       { name: '绿方', team: 3, computer: 255, seat: 3, flag: 3 },
     ],
     battlefield,
-    trigger_schema_version: 2,
+    trigger_schema_version: 4,
     triggers,
   };
 }

@@ -781,7 +781,7 @@ export const useTriggerWorkspace = create<WorkspaceState>((set, get) => ({
           if (i >= 0) m.triggers[i] = trigger as never;
           else m.triggers.push(trigger as never);
         }
-        m.trigger_schema_version = 2;
+        m.trigger_schema_version = 4;
       });
       if (editing.isNew && folderId) folders.assignTriggerToFolder(editing.id, folderId);
       folders.syncEditorMetaToMap();

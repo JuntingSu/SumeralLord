@@ -1,7 +1,7 @@
 // 清除势力（§7.1）。
 import type { EffectDef } from '../../model.js';
 import { asInt } from '../helpers.js';
-import { display, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const clearForce: EffectDef = {
   op: 'clear_force',

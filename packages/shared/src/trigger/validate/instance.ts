@@ -253,7 +253,6 @@ function checkScalar(
 function checkParamValue(
   value: ParamValue,
   param: ParamDef,
-  def: ComponentDef,
   env: TypeEnv,
   ctx: TriggerValidationContext,
   cidTypes: Record<string, TypeId>,
@@ -640,7 +639,7 @@ export function validateComponentNode(
       issues.push(issue('trigger.instance.param_missing', `${path}: 参数 ${param.key} 缺失`, joinPath(path, `params.${param.key}`)));
       continue;
     }
-    issues.push(...checkParamValue(value, param, def, env, ctx, check.cidTypes, path, check.enforceCids));
+    issues.push(...checkParamValue(value, param, env, ctx, check.cidTypes, path, check.enforceCids));
   }
 
   issues.push(...checkPathArgs(node, def, flat, ctx, check.cidTypes, path, check.enforceCids));
