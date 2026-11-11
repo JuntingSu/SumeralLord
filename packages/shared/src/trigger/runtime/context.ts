@@ -86,6 +86,8 @@ export interface TriggerEvalContext {
   frozen?: ReadonlyMap<string, ValueResult>;
   /** 单次求值内的 ref_value 缓存 */
   valueCache: Map<string, ValueResult>;
+  /** ref_value 链的环保护 */
+  refStack: Set<string>;
 }
 
 /** 加载期编译结果：只做结构规范化与 cid 表，不展开宏（P6）。 */

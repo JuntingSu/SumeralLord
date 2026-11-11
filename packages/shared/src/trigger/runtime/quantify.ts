@@ -19,7 +19,7 @@ function sortedStrings(values: readonly string[]): string[] {
 }
 
 /** 可枚举域；无限域（int/string）返回空数组，由 anyDomainNonEmpty 单独判定。 */
-export function domainValues(typeId: TypeId, ctx: TriggerEvalContext): LiteralValue[] {
+export function typeDomainValues(typeId: TypeId, ctx: TriggerEvalContext): LiteralValue[] {
   if (parseGenericTypeId(typeId)) return [];
 
   switch (typeId) {
@@ -67,5 +67,5 @@ export function domainValues(typeId: TypeId, ctx: TriggerEvalContext): LiteralVa
  */
 export function anyDomainNonEmpty(typeId: TypeId, ctx: TriggerEvalContext): boolean {
   if (typeId === 'int' || typeId === 'string') return true;
-  return domainValues(typeId, ctx).length > 0;
+  return typeDomainValues(typeId, ctx).length > 0;
 }

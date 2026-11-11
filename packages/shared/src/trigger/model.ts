@@ -328,6 +328,9 @@ export interface ValueContext {
   readonly anchor?: number;
   /** ref_value 的 cid 解析 */
   readonly resolveCid?: (cid: string) => ValueResult;
+  /** as_triggerId 等转换的运行时域 */
+  readonly triggerIds?: readonly string[];
+  readonly terrainCatalog?: TerrainCatalog;
 }
 
 // ---------- 语义校验（§3.3） ----------
