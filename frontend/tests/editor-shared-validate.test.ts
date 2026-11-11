@@ -20,23 +20,24 @@ describe('编辑器硬校验以 shared 为准', () => {
     expect(errors.some((e) => e.text.includes('地形值 2 非法'))).toBe(true);
   });
 
-  it('shared 拒绝但本地未覆盖：返回通用 shared 错误', () => {
+  it('shared 拒绝触发器：blocking 返回触发校验文案', () => {
     const map = createDefaultMap(3, 3, 2) as unknown as Record<string, unknown>;
-    map.trigger_schema_version = 2;
+    map.trigger_schema_version = 4;
     map.triggers = [
       {
         id: 't1',
-        when: { op: 'turn_start', turn: 'any' },
-        effects: [{ op: 'not_a_real_effect' }],
+        when: {
+          op: 'turn_start',
+          params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+        },
+        effects: [{ op: 'not_a_real_effect', params: {} }],
       },
     ];
-    // 本地逐条校验只做结构检查，不认识 unknown op
-    const localErrors = collectMapIssues(map).filter((i) => i.level === 'error');
-    expect(localErrors).toEqual([]);
     expect(validateMapData(map)).toBe(false);
+    const localErrors = collectMapIssues(map).filter((i) => i.level === 'error');
+    expect(localErrors.some((i) => i.text.includes('未知 effect 组件'))).toBe(true);
     const errors = blockingIssues(map);
-    expect(errors).toHaveLength(1);
-    expect(errors[0].text).toContain('shared validateMapData');
+    expect(errors.some((e) => e.text.includes('未知 effect 组件'))).toBe(true);
   });
 
   it('shared 接受但本地更严格：blocking 放行', () => {

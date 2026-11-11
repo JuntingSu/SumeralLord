@@ -1,14 +1,5 @@
 // 地图校验：保留旧 validate.js 的逐条错误文案，状态路径/取值校验复用 @dl/shared。
-import {
-  parseStatePath,
-  parseStatePathTemplate,
-  validateStatePath,
-  validateStateText,
-  validateMapData,
-  type StatePathContext,
-  type StatePathDef,
-  type StateValueKind,
-} from '@dl/shared';
+import { validateMapData, validateMapTriggerIssues } from '@dl/shared';
 import type { MapFileData } from '@dl/shared';
 import { NO_SOLDIER_TERRAIN, TILE_OWNER } from './constants';
 
@@ -21,110 +12,8 @@ export interface MapIssue {
 
 type AnyObj = Record<string, any>;
 
-const PHASES = new Set(['PREPARE', 'ACTION', 'ADD_POINT', 'END']);
 const TERRAINS = new Set([0, 1, 3, 4, 5]);
-const DIFFICULTIES = new Set([1, 2, 3, 255]);
-const INTENTS = new Set(['MOVE', 'ATTACK', 'ADD_POINT', 'SWITCH_PHASE', 'SURRENDER', 'CHOOSE_TEXT']);
 
-function validateKindValue(
-  kind: StateValueKind,
-  value: unknown,
-  ctx: StatePathContext,
-  nullable = false,
-  terrains: ReadonlySet<number> = TERRAINS,
-): boolean {
-  if (value === null) return !!nullable || kind === 'owner';
-  switch (kind) {
-    case 'int':
-      return typeof value === 'number' && Number.isInteger(value);
-    case 'bool':
-      return typeof value === 'boolean';
-    case 'text':
-      return typeof value === 'string';
-    case 'phase':
-      return typeof value === 'string' && PHASES.has(value);
-    case 'terrain':
-      return typeof value === 'number' && terrains.has(value);
-    case 'difficulty':
-      return typeof value === 'number' && DIFFICULTIES.has(value);
-    case 'seat':
-      return value === 'player' || (typeof value === 'number' && ctx.seats.has(value));
-    case 'owner':
-      return (
-        value === 'player' ||
-        (typeof value === 'number' && (value === 0 || value === 255 || ctx.seats.has(value)))
-      );
-    case 'intent':
-      return typeof value === 'string' && INTENTS.has(value);
-    case 'textVisible':
-      return typeof value === 'boolean';
-    default:
-      return false;
-  }
-}
-
-function checkStateConditions(
-  c: unknown,
-  label: string,
-  ctx: StatePathContext,
-  issues: MapIssue[],
-  terrains: ReadonlySet<number> = TERRAINS,
-): void {
-  const cond = c as AnyObj | null;
-  if (!cond || typeof cond !== 'object') return;
-  if ((cond.op === 'and' || cond.op === 'or') && Array.isArray(cond.items)) {
-    cond.items.forEach((x) => checkStateConditions(x, label, ctx, issues, terrains));
-    return;
-  }
-  if (cond.op === 'not') {
-    checkStateConditions(cond.item, label, ctx, issues, terrains);
-    return;
-  }
-  if (cond.op === 'state_assert') {
-    const templateDef: StatePathDef | null =
-      typeof cond.path === 'string' ? parseStatePathTemplate(cond.path) : null;
-    if (templateDef && templateDef.template === cond.path) {
-      const args = cond.args && typeof cond.args === 'object' ? (cond.args as AnyObj) : {};
-      for (const p of templateDef.params) {
-        const arg = args[p];
-        if (arg === undefined) {
-          issues.push({ level: 'error', text: `${label}：筛选参数 ${p} 缺少取值` });
-        } else if (arg && typeof arg === 'object' && typeof (arg as AnyObj).gamestate === 'string') {
-          if (!validateStatePath(String((arg as AnyObj).gamestate), ctx)) {
-            issues.push({ level: 'error', text: `${label}：筛选参数 ${p} 引用的 gamestate 变量非法` });
-          }
-        } else if (
-          arg &&
-          typeof arg === 'object' &&
-          ((arg as AnyObj).any === true || typeof (arg as AnyObj).ref === 'string')
-        ) {
-          // 任意 / 条件引用由 shared 校验完整语义
-        }
-      }
-    } else if (typeof cond.path !== 'string' || !validateStatePath(cond.path, ctx)) {
-      issues.push({ level: 'error', text: `${label}：未知的 gamestate 变量 ${String(cond.path)}` });
-    }
-    if (cond.cmp !== 'changed') {
-      const kind: StateValueKind | undefined = templateDef
-        ? templateDef.kind
-        : parseStatePath(String(cond.path || ''))?.def.kind;
-      if (cond.value_ref !== undefined) {
-        if (typeof cond.value_ref !== 'string' || !validateStatePath(cond.value_ref, ctx)) {
-          issues.push({ level: 'error', text: `${label}：预期值引用的 gamestate 变量非法` });
-        } else if (cond.cmp !== '=' && cond.cmp !== '!=') {
-          const ref = parseStatePath(cond.value_ref);
-          if (kind !== 'int' || !ref || ref.def.kind !== 'int') {
-            issues.push({ level: 'error', text: `${label}：只有整数变量支持大小比较` });
-          }
-        }
-      } else if (kind && !validateKindValue(kind, cond.value, ctx, !!templateDef?.nullable, terrains)) {
-        issues.push({ level: 'error', text: `${label}：预期值与 gamestate 变量类型不匹配` });
-      }
-    }
-  }
-}
-
-/** 返回逐条 error/warn；UI 只展示 error 数，warn 保留供兼容 */
 export function collectMapIssues(map: unknown): MapIssue[] {
   const issues: MapIssue[] = [];
   if (!map || typeof map !== 'object') {
@@ -232,85 +121,16 @@ export function collectMapIssues(map: unknown): MapIssue[] {
     issues.push({ level: 'warn', text: `${soldierOnEmpty} 个无主格存在兵力（应 0）` });
   }
 
-  if (m.triggers !== undefined) {
-    if (!Array.isArray(m.triggers)) {
-      issues.push({ level: 'error', text: 'triggers 必须为数组' });
-    } else if (m.triggers.length > 0) {
-      if (m.trigger_schema_version !== 2) {
-        issues.push({ level: 'error', text: '含触发器的地图必须使用 trigger_schema_version = 2' });
-      }
-      const ids = new Set<string>();
-      const texts = new Set<string>();
-      const vars = new Set<string>();
-      const pathCtx: StatePathContext = {
-        total: m.row * m.column,
-        seats,
-        ids: new Set((m.triggers as AnyObj[]).map((t) => String((t && t.id) || ''))),
-        texts,
-        vars,
-      };
-      for (const t of m.triggers as AnyObj[]) {
-        if (!t || !Array.isArray(t.effects)) continue;
-        for (const e of t.effects as AnyObj[]) {
-          if (
-            e &&
-            (e.op === 'show_text' || e.op === 'show_choice_text' || e.op === 'hide_text') &&
-            e.text_id
-          ) {
-            texts.add(String(e.text_id));
-          }
-          if (e && e.op === 'declare' && e.var_id) vars.add(String(e.var_id));
-        }
-      }
-      (m.triggers as AnyObj[]).forEach((t, i) => {
-        if (!t || typeof t !== 'object') {
-          issues.push({ level: 'error', text: `触发器 ${i + 1}：必须为对象` });
-          return;
-        }
-        if (typeof t.id !== 'string' || t.id.length === 0) {
-          issues.push({ level: 'error', text: `触发器 ${i + 1}：id 必须为非空字符串` });
-        } else if (ids.has(t.id)) {
-          issues.push({ level: 'error', text: `触发器 ${i + 1}：id=${t.id} 重复` });
-        } else {
-          ids.add(t.id);
-        }
-        if (!t.when || typeof t.when !== 'object') {
-          issues.push({ level: 'error', text: `触发器 ${i + 1}：缺少 when` });
-        } else {
-          checkStateConditions(t.when, `触发器 ${i + 1}`, pathCtx, issues, allTerrains);
-        }
-        if (Array.isArray(t.effects)) {
-          (t.effects as AnyObj[]).forEach((e) => {
-            if (e && e.op === 'show_text' && typeof e.text === 'string') {
-              if (!validateStateText(e.text, pathCtx)) {
-                issues.push({
-                  level: 'error',
-                  text: `触发器 ${i + 1}：文本包含未知的 gamestate 变量`,
-                });
-              }
-            }
-          });
-        }
-        if (!Array.isArray(t.effects) || t.effects.length === 0) {
-          issues.push({ level: 'error', text: `触发器 ${i + 1}：effects 须为非空数组` });
-        }
-        if (t.delay !== undefined) {
-          const d = t.delay as AnyObj;
-          if (
-            !d ||
-            !Number.isInteger(d.amount) ||
-            (d.amount as number) <= 0 ||
-            (d.unit !== 'intent' && d.unit !== 'turn' && d.unit !== 'round')
-          ) {
-            issues.push({ level: 'error', text: `触发器 ${i + 1}：delay 非法` });
-          }
-        }
-      });
-      issues.push({
-        level: 'warn',
-        text: `该地图包含 ${m.triggers.length} 个触发器；仅战役模式会执行`,
-      });
-    }
+  const triggerIssues = validateMapTriggerIssues(m);
+  for (const issue of triggerIssues) {
+    if (issue.severity === 'hint') continue;
+    issues.push({
+      level: issue.severity === 'error' ? 'error' : 'warn',
+      text: `${issue.message}${issue.path ? `（${issue.path}）` : ''}`,
+    });
+  }
+  if (Array.isArray(m.triggers) && m.triggers.length > 0) {
+    issues.push({ level: 'warn', text: `该地图包含 ${m.triggers.length} 个触发器；仅战役模式会执行` });
   }
 
   return issues;
