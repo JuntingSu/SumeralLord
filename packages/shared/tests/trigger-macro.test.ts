@@ -1,0 +1,200 @@
+// P6 宏内核：hole/slot 校验、component/fragment 展开、编译与运行时接线。
+import { describe, expect, it } from 'vitest';
+import type { MacroDef, MacroInstance, TriggerDefV4 } from '../src/index.js';
+import {
+  compileTrigger,
+  deriveMacroHoles,
+  expandComponentNode,
+  expandFragmentInstance,
+  initState,
+  validateMacroDef,
+} from '../src/index.js';
+import { makeMap } from './helpers.js';
+
+const hint: MacroDef = {
+  id: 'hint',
+  schemaVersion: 1,
+  version: 1,
+  kind: 'component',
+  family: 'effect',
+  slots: [],
+  body: {
+    op: 'show_text',
+    params: {
+      text_id: { kind: 'literal', value: 'hint' },
+      text: { kind: 'hole', name: 'text' },
+      placement: { kind: 'literal', type: 'position', value: 2 },
+    },
+  },
+  display: {
+    label: '显示提示',
+    template: [
+      { kind: 'text', text: '显示提示：' },
+      { kind: 'param', key: 'text' },
+    ],
+  },
+};
+
+const guard: MacroDef = {
+  id: 'guard',
+  schemaVersion: 1,
+  version: 1,
+  kind: 'fragment',
+  family: 'effect',
+  slots: [
+    { name: 'cond', slotKind: 'condition', cardinality: 'single' },
+    { name: 'body', slotKind: 'effect', cardinality: 'list' },
+  ],
+  body: [
+    {
+      op: 'if',
+      params: { test: { kind: 'slotRef', name: 'cond' } },
+      slots: { then: { kind: 'slotRef', name: 'body' } },
+    },
+  ],
+  display: {
+    label: 'guard',
+    template: [
+      { kind: 'text', text: '如果 ' },
+      { kind: 'slot', name: 'cond' },
+      { kind: 'text', text: '，则 ' },
+      { kind: 'slot', name: 'body' },
+    ],
+  },
+};
+
+function hintInstance(text: string): MacroInstance {
+  return {
+    kind: 'macro',
+    macroId: 'hint',
+    version: 1,
+    params: { text: { kind: 'literal', value: text } },
+  };
+}
+
+describe('宏校验', () => {
+  it('hole 类型推导与合法宏', () => {
+    expect(validateMacroDef(hint)).toEqual([]);
+    expect(deriveMacroHoles(hint).holes).toEqual([{ name: 'text', types: ['string'] }]);
+    expect(validateMacroDef(guard)).toEqual([]);
+  });
+
+  it('slot 未使用 / hole 交集为空', () => {
+    const badSlot: MacroDef = { ...guard, slots: [...guard.slots, { name: 'extra', slotKind: 'effect', cardinality: 'single', optional: true }] };
+    expect(validateMacroDef(badSlot).some((issue) => issue.code === 'macro.slot_usage')).toBe(true);
+
+    const conflict: MacroDef = {
+      ...hint,
+      id: 'conflict',
+      body: {
+        op: 'show_text',
+        params: {
+          text_id: { kind: 'hole', name: 'x' },
+          text: { kind: 'literal', value: 'x' },
+          placement: { kind: 'hole', name: 'x' },
+        },
+      },
+    };
+    expect(deriveMacroHoles(conflict).issues.some((issue) => issue.code === 'macro.hole_empty')).toBe(true);
+  });
+});
+
+describe('宏展开', () => {
+  it('component：hole 替换', () => {
+    const expanded = expandComponentNode(hintInstance('hello'), {
+      macros: new Map([['hint@1', hint]]),
+      nextCid: () => 'm1',
+    });
+    expect(expanded).toMatchObject({
+      op: 'show_text',
+      params: {
+        text: { kind: 'literal', value: 'hello' },
+        text_id: { kind: 'literal', value: 'hint' },
+      },
+    });
+  });
+
+  it('fragment：slotRef 替换为实例子树', () => {
+    const instance: MacroInstance = {
+      kind: 'macro',
+      macroId: 'guard',
+      version: 1,
+      params: {},
+      slots: {
+        cond: { op: 'turn_start', params: { turn: { kind: 'literal', type: 'int', value: 1 } } },
+        body: [
+          {
+            op: 'show_text',
+            params: {
+              text_id: { kind: 'literal', value: 'inside' },
+              text: { kind: 'literal', value: 'in' },
+              placement: { kind: 'literal', type: 'position', value: 2 },
+            },
+          },
+        ],
+      },
+    };
+    const expanded = expandFragmentInstance(instance, {
+      macros: new Map([['guard@1', guard]]),
+      nextCid: () => 'm1',
+    });
+    expect(expanded).toHaveLength(1);
+    expect(expanded[0].op).toBe('if');
+    expect(expanded[0].params.test.kind).toBe('value');
+    expect(Array.isArray(expanded[0].slots?.then)).toBe(true);
+  });
+
+  it('compileTrigger 展开宏实例', () => {
+    const trigger: TriggerDefV4 = {
+      id: 't',
+      when: { op: 'turn_start', params: { turn: { kind: 'literal', type: 'int', value: 1 } } },
+      effects: [hintInstance('compiled')],
+    };
+    const compiled = compileTrigger(trigger, { macros: [hint] });
+    expect(compiled.effects[0]).toMatchObject({
+      op: 'show_text',
+      params: { text: { kind: 'literal', value: 'compiled' } },
+    });
+  });
+});
+
+describe('宏运行时', () => {
+  it('含宏地图开局即可显示文本', () => {
+    const map = makeMap();
+    const triggerMap = {
+      ...map,
+      trigger_schema_version: 4 as const,
+      triggers: [
+        {
+          id: 'opening',
+          when: {
+            op: 'turn_start',
+            params: { turn: { kind: 'literal' as const, type: 'int', value: 1 } },
+          },
+          effects: [hintInstance('hello')],
+        },
+      ],
+      macros: [hint],
+    };
+    const { state, chain } = initState({
+      map: triggerMap,
+      seatAssignments: [
+        { seat: 1, playerId: 1, isAI: false },
+        { seat: 2, playerId: null, isAI: true },
+      ],
+      seed: 'macro',
+      timeSettings: { stepTime: 0, gameTime: 0, additionalTime: 0 },
+      triggerMode: true,
+      controlledSeat: 1,
+      humanPlayerId: 1,
+    });
+    expect(state.triggerRuntime?.firedCounts.opening).toBe(1);
+    expect(chain).toContainEqual({
+      level: 5,
+      kind: 'TRIGGER_TEXT_SHOW',
+      textId: 'hint',
+      text: 'hello',
+      placement: { kind: 'screen', position: 'top-right' },
+    });
+  });
+});

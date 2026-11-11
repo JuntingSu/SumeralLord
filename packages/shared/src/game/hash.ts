@@ -36,6 +36,7 @@ export function hashGameState(state: GameState): string {
     triggerMode: state.triggerMode,
     fogMode: state.fogMode ?? false,
     triggers: state.triggers,
+    macros: state.macros ?? [],
     terrainDefs: (state.terrainDefs ?? []).map((def) => ({
       slot: def.slot,
       asset_id: def.asset_id,

@@ -3,7 +3,7 @@ import type { PlayerIntent, ConsensusPayload } from '../protocol.js';
 import type { MapFullData, RoomTimeSettings } from '../types.js';
 import type { TerrainRuntimeDef } from '../terrain-catalog.js';
 import type { TextPlacement } from './trigger/types.js';
-import type { TriggerDefV4, TriggerRuntimeV4 } from '../trigger/model.js';
+import type { TriggerDefV4, TriggerRuntimeV4, MacroDef } from '../trigger/model.js';
 
 /** 回合四阶段（§6.1）。PREPARE/END 为自动阶段，静止态只会是 ACTION / ADD_POINT */
 export type Phase = 'PREPARE' | 'ACTION' | 'ADD_POINT' | 'END';
@@ -94,6 +94,8 @@ export interface GameState {
   fogMode?: boolean;
   /** 地图触发器定义（普通对局空数组）；执行受 triggerMode 控制 */
   triggers: TriggerDefV4[];
+  /** 地图内嵌的 pinned 宏定义 */
+  macros?: MacroDef[];
   /** 自定义地形运行时定义（地图只存 terrain_refs；开局解析后带入） */
   terrainDefs?: TerrainRuntimeDef[];
   /** 演示模式规则；普通对局为 undefined */

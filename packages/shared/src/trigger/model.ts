@@ -511,6 +511,8 @@ export interface MacroDef {
   kind: MacroKind;
   family: ComponentFamily;
   slots: SlotDef[];
+  /** hole 类型交集 >1 时的默认类型 */
+  holeDefaults?: Record<string, TypeId>;
   /** component: 单根；fragment: 列表 */
   body: MacroBodyNode | MacroBodyNode[];
   display: ComponentDisplay;

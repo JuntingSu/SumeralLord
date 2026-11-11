@@ -1003,7 +1003,7 @@ function finishIntent(
       human: actor.kind === 'PLAYER',
       transitionCursor: { turn: beforeState.turn, seat: beforeState.currentSeat, phase: beforeState.phase },
       executor: makeTriggerExecutor(ctx, beforeState),
-      triggers: compileTriggerList(s.triggers),
+      triggers: compileTriggerList(s.triggers, { macros: s.macros ?? [] }),
       terrain: ctx.terrain,
       beforeState,
     });
@@ -1234,6 +1234,7 @@ export function initState(input: InitStateInput): InitStateResult {
     fogOverrides: null,
     fogMode: input.fogMode ?? false,
     triggers: map.triggers ? [...map.triggers] : [],
+    macros: map.macros ? [...map.macros] : [],
     terrainDefs,
     demo: input.demo,
   };
@@ -1301,7 +1302,7 @@ export function initState(input: InitStateInput): InitStateResult {
       init: true,
       transitionCursor: { turn: 1, seat: startSeat, phase: 'PREPARE' },
       executor: makeTriggerExecutor(ctx, beforeState),
-      triggers: compileTriggerList(state.triggers),
+      triggers: compileTriggerList(state.triggers, { macros: state.macros ?? [] }),
       terrain,
       beforeState,
     });

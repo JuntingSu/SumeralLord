@@ -35,6 +35,7 @@ import {
   statePathSupported,
 } from '../state-paths.js';
 import { getTypeDef, listOf, parseGenericTypeId } from '../types/catalog.js';
+import { validateMacroDef } from '../macro/validate.js';
 import { elementTypeOrSelf, evalTypeExpr } from '../types/expr.js';
 import { acceptsType, isAssignable } from '../types/order.js';
 import { paramSelectedType } from '../types/param-type.js';
@@ -932,18 +933,7 @@ function validateMacros(macros: readonly MacroDef[]): ValidationIssue[] {
     const key = macroKey(macro.id, macro.version);
     if (seen.has(key)) issues.push(issue('trigger.instance.macro_duplicate', `宏 ${key} 重复`, key));
     seen.add(key);
-    if (!Number.isInteger(macro.version) || macro.version < 1) {
-      issues.push(issue('trigger.instance.macro_version', `宏 ${macro.id}: version 必须是正整数`, key));
-    }
-    if (!Number.isInteger(macro.schemaVersion) || macro.schemaVersion < 1) {
-      issues.push(issue('trigger.instance.macro_schema', `宏 ${macro.id}: schemaVersion 必须是正整数`, key));
-    }
-    if (macro.kind !== 'component' && macro.kind !== 'fragment') {
-      issues.push(issue('trigger.instance.macro_kind', `宏 ${macro.id}: kind 不合法`, key));
-    }
-    if (!['condition', 'effect', 'value'].includes(macro.family)) {
-      issues.push(issue('trigger.instance.macro_family', `宏 ${macro.id}: family 不合法`, key));
-    }
+    issues.push(...validateMacroDef(macro));
   }
   return issues;
 }
