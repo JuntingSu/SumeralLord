@@ -1,0 +1,50 @@
+// P5/P8 前端契约：v4 注册表、控件覆盖、级联与草稿 round-trip。
+import { describe, expect, it } from 'vitest';
+import { NAMED_TYPES, TYPE_IDS, allComponents, getComponent } from '@dl/shared';
+import { canFill } from '../../src/editor/trigger/registry/cascade';
+import { formatDisplay } from '../../src/editor/trigger/registry/display';
+import { getWidget } from '../../src/editor/trigger/registry/widgets';
+import { fromComponent, toComponent } from '../../src/editor/trigger/model/draft';
+
+describe('v4 编辑器契约', () => {
+  it('49 个组件与控件注册完整', () => {
+    expect(allComponents()).toHaveLength(49);
+    for (const id of TYPE_IDS) {
+      expect(getWidget(NAMED_TYPES[id].widget), id).toBeDefined();
+    }
+  });
+
+  it('级联：seat 值可进入 int/owner，不可进入 tile', () => {
+    const def = getComponent('value', 'current_player');
+    if (!def) throw new Error('missing current_player');
+    expect(canFill(def, ['int'])).toBe(true);
+    expect(canFill(def, ['owner'])).toBe(true);
+    expect(canFill(def, ['tile'])).toBe(false);
+  });
+
+  it('display 模板可渲染', () => {
+    const def = getComponent('effect', 'show_text');
+    if (!def) throw new Error('missing show_text');
+    const text = formatDisplay(def.display, {
+      param: (key) => (key === 'placement' ? '右上' : '欢迎'),
+      list: () => '',
+      patch: () => '',
+      slot: () => '',
+    });
+    expect(text).toBe('在 右上 显示文本 欢迎');
+  });
+
+  it('ComponentNode ⇄ 草稿 round-trip', () => {
+    const node = {
+      op: 'spawn_soldier',
+      params: {
+        tile: { kind: 'literal' as const, value: 3 },
+        force: { kind: 'literal' as const, value: 1 },
+        strength: { kind: 'literal' as const, value: 2 },
+        movement: { kind: 'literal' as const, value: false },
+      },
+    };
+    const ids = { nextUid: () => 1, nextCid: () => 'c1' };
+    expect(toComponent(fromComponent(node, ids))).toEqual(node);
+  });
+});
