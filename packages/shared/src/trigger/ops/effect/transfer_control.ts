@@ -1,6 +1,7 @@
 // 控制权转移（§7.1）：难度只允许 1/2/255。
 import type { EffectDef } from '../../model.js';
-import { display, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { asInt } from '../helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const transferControl: EffectDef = {
   op: 'transfer_control',
@@ -26,5 +27,9 @@ export const transferControl: EffectDef = {
     }
     return {};
   },
-  execute: notImplementedExecute('transfer_control'),
+  execute(ctx, params) {
+    const level = asInt(params.ai_level);
+    if (level === null) return;
+    ctx.transferControl(level);
+  },
 };

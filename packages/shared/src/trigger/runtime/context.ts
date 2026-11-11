@@ -23,41 +23,8 @@ export interface ConditionResult {
   list?: { type: TypeId; values: LiteralValue[] };
 }
 
-export interface ForcePatch {
-  name?: string;
-  flag?: number;
-  team?: number;
-  points?: number;
-  computer?: number;
-}
-
-/** placement 的运行时形态；由 reducer host 映射到旧事件类型。 */
-export type TextPlacementV4 =
-  | { kind: 'position'; position: number }
-  | { kind: 'tile'; tile: number };
-
-/**
- * 效果 host：在 model 的能力之外补齐效果所需的受控写入口，
- * 保证 handler 不直接改 GameState。
- */
-export interface TriggerHost extends EffectContext {
-  updateForce(seat: number, patch: ForcePatch): void;
-  transferControl(aiLevel: number): void;
-  setTurnOrder(order: number[]): void;
-  setFog(opts: { enabled?: boolean; reveal?: number[]; hide?: number[] }): void;
-  setTileFog(tile: number, mode: 'fog' | 'open' | 'global' | 'flip'): void;
-  showText(opts: { textId: string; text: string; placement: TextPlacementV4 }): void;
-  showChoiceText(opts: {
-    textId: string;
-    text: string;
-    placement: TextPlacementV4;
-    options: string[];
-  }): void;
-  hideText(textId: string): void;
-  declareVar(varId: string, init: number): void;
-  changeVar(varId: string, operator: string, value: number): void;
-  endGame(winningTeam: number): void;
-}
+/** 效果 host：能力定义在 model 的 EffectContext，reducer 提供实现。 */
+export type TriggerHost = EffectContext;
 
 export interface RuntimeServices {
   evaluateValue(node: ComponentNode, ctx: TriggerEvalContext, expected?: TypeId): ValueResult;

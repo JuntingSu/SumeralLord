@@ -17,7 +17,7 @@ import { paramSelectedType } from '../types/param-type.js';
 import type { TriggerEvalContext } from './context.js';
 
 export type ParamRequirement =
-  | { kind: 'scalar'; value: LiteralValue }
+  | { kind: 'scalar'; value: LiteralValue; type?: TypeId }
   | { kind: 'modifier'; modifier: ParamModifier }
   | { kind: 'list'; values: LiteralValue[] }
   | { kind: 'any'; type: TypeId }
@@ -41,14 +41,18 @@ function resolveParamValue(
       return element ? { kind: 'any', type: element } : { kind: 'none' };
     }
     if (Array.isArray(value.value)) return { kind: 'list', values: value.value };
-    return { kind: 'scalar', value: value.value };
+    return {
+      kind: 'scalar',
+      value: value.value,
+      type: value.type ?? paramSelectedType(param),
+    };
   }
   if (value.kind === 'value') {
     const expected = param.type.kind === 'static' ? paramSelectedType(param) : undefined;
     const result = ctx.services.evaluateValue(value.node, ctx, expected);
     if (!result.ok) return { kind: 'none' };
     if (Array.isArray(result.value)) return { kind: 'list', values: result.value };
-    return { kind: 'scalar', value: result.value };
+    return { kind: 'scalar', value: result.value, type: expected };
   }
   return { kind: 'none' };
 }
@@ -78,7 +82,7 @@ function declaresList(param: ParamDef): boolean {
 function toResolved(requirement: ParamRequirement): ResolvedParam {
   switch (requirement.kind) {
     case 'scalar':
-      return { kind: 'value', value: requirement.value };
+      return { kind: 'value', value: requirement.value, type: requirement.type };
     case 'modifier':
       return { kind: 'modifier', modifier: requirement.modifier };
     case 'list':

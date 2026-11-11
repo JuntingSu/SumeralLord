@@ -1,6 +1,7 @@
 // 插入进攻意图（§7.1）。
 import type { EffectDef } from '../../model.js';
-import { display, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { asInt } from '../helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const insertAttackIntent: EffectDef = {
   op: 'insert_attack_intent',
@@ -20,5 +21,11 @@ export const insertAttackIntent: EffectDef = {
     text(' 进攻 '),
     p('to'),
   ]),
-  execute: notImplementedExecute('insert_attack_intent'),
+  execute(ctx, params) {
+    const force = asInt(params.force);
+    const from = asInt(params.from);
+    const to = asInt(params.to);
+    if (force === null || from === null || to === null) return;
+    ctx.runInsertedIntent({ kind: 'attack', force, from, to });
+  },
 };

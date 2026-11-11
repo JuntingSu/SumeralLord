@@ -1,6 +1,7 @@
 // 设置行动顺序（§7.1）：必须是座次排列，不能重复。
 import type { EffectDef } from '../../model.js';
-import { display, listParam, listSegment, notImplementedExecute, text } from '../spec-helpers.js';
+import { listValues } from '../helpers.js';
+import { display, listParam, listSegment, text } from '../spec-helpers.js';
 
 export const setTurnOrder: EffectDef = {
   op: 'set_turn_order',
@@ -59,5 +60,9 @@ export const setTurnOrder: EffectDef = {
     }
     return {};
   },
-  execute: notImplementedExecute('set_turn_order'),
+  execute(ctx, params) {
+    const order = listValues(params.order).filter((value): value is number => typeof value === 'number');
+    if (order.length === 0) return;
+    ctx.setTurnOrder(order);
+  },
 };

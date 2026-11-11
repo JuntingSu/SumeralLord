@@ -1,6 +1,7 @@
 // 插入加点意图（§7.1）。
 import type { EffectDef } from '../../model.js';
-import { display, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { asInt } from '../helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const insertAddPointIntent: EffectDef = {
   op: 'insert_add_point_intent',
@@ -20,5 +21,11 @@ export const insertAddPointIntent: EffectDef = {
     text(' 加点 '),
     p('amount'),
   ]),
-  execute: notImplementedExecute('insert_add_point_intent'),
+  execute(ctx, params) {
+    const force = asInt(params.force);
+    const coordinate = asInt(params.coordinate);
+    const amount = asInt(params.amount);
+    if (force === null || coordinate === null || amount === null) return;
+    ctx.runInsertedIntent({ kind: 'add_point', force, coordinate, amount });
+  },
 };

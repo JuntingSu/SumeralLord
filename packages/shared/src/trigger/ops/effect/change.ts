@@ -1,6 +1,7 @@
 // 修改变量（§7.1）：var_id 必须已声明；除法向下取整。
 import type { EffectDef } from '../../model.js';
-import { display, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { asInt, asString } from '../helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const changeVar: EffectDef = {
   op: 'change',
@@ -20,5 +21,11 @@ export const changeVar: EffectDef = {
     text(' '),
     p('param'),
   ]),
-  execute: notImplementedExecute('change'),
+  execute(ctx, params) {
+    const varId = asString(params.var_id);
+    const operator = asString(params.operator);
+    const value = asInt(params.param);
+    if (varId === null || operator === null || value === null) return;
+    ctx.changeVar(varId, operator, value);
+  },
 };

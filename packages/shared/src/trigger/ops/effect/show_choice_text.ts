@@ -1,6 +1,7 @@
 // 选项文本（§7.1）：options 非空、长度受限。
 import type { EffectDef } from '../../model.js';
-import { display, listParam, listSegment, multiParam, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { asString, listValues, placementOf } from '../helpers.js';
+import { display, listParam, listSegment, multiParam, p, param, text } from '../spec-helpers.js';
 
 export const showChoiceText: EffectDef = {
   op: 'show_choice_text',
@@ -67,5 +68,12 @@ export const showChoiceText: EffectDef = {
     }
     return { errors };
   },
-  execute: notImplementedExecute('show_choice_text'),
+  execute(ctx, params) {
+    const textId = asString(params.text_id);
+    const content = asString(params.text);
+    const placement = placementOf(params.placement);
+    const options = listValues(params.options).filter((value): value is string => typeof value === 'string');
+    if (textId === null || content === null || !placement) return;
+    ctx.showChoiceText({ textId, text: content, placement, options });
+  },
 };

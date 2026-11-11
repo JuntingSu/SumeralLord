@@ -1,6 +1,7 @@
 // 插入移动意图（§7.1）。
 import type { EffectDef } from '../../model.js';
-import { display, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { asInt } from '../helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const insertMoveIntent: EffectDef = {
   op: 'insert_move_intent',
@@ -20,5 +21,11 @@ export const insertMoveIntent: EffectDef = {
     text(' 移动到 '),
     p('to'),
   ]),
-  execute: notImplementedExecute('insert_move_intent'),
+  execute(ctx, params) {
+    const force = asInt(params.force);
+    const from = asInt(params.from);
+    const to = asInt(params.to);
+    if (force === null || from === null || to === null) return;
+    ctx.runInsertedIntent({ kind: 'move', force, from, to });
+  },
 };

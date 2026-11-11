@@ -185,7 +185,7 @@ export interface SlotDef {
 // ---------- 已解析参数 / handler 结果（§4.2） ----------
 
 export type ResolvedParam =
-  | { kind: 'value'; value: LiteralValue }
+  | { kind: 'value'; value: LiteralValue; type?: TypeId }
   | { kind: 'modifier'; modifier: ParamModifier }
   | { kind: 'list'; values: LiteralValue[] }
   /** Any<T> 通配：不是具体值，由框架按域展开 */
@@ -289,6 +289,18 @@ export interface ConsensusEntry {
   nodeSeat: number;
 }
 
+export interface ForcePatch {
+  name?: string;
+  flag?: number;
+  team?: number;
+  points?: number;
+  computer?: number;
+}
+
+export type TextPlacementV4 =
+  | { kind: 'position'; position: number }
+  | { kind: 'tile'; tile: number };
+
 // ---------- Handler contexts（§4.3） ----------
 
 export interface EffectContext {
@@ -310,6 +322,28 @@ export interface EffectContext {
   runInsertedIntent(effect: InsertedIntentSpec): TriggerDeltaV4 | null;
   pushConsensus(entry: ConsensusEntry): void;
   pushIntentDelta(delta: TriggerDeltaV4): void;
+
+  // 效果专用受控写入口
+  updateForce(seat: number, patch: ForcePatch): void;
+  transferControl(aiLevel: number): void;
+  setTurnOrder(order: number[]): void;
+  setFog(opts: { enabled?: boolean; reveal?: number[]; hide?: number[] }): void;
+  setTileFog(tile: number, mode: 'fog' | 'open' | 'global' | 'flip'): void;
+  /** 只写地形与 TERRAIN_CHANGE/dirty；连线/据点逻辑由 handler 处理 */
+  setTerrainTile(tile: number, terrain: number): void;
+  /** 重新计算地块连断关系（对应旧引擎 rejoinEvent） */
+  rejoin(tile: number): void;
+  showText(opts: { textId: string; text: string; placement: TextPlacementV4 }): void;
+  showChoiceText(opts: {
+    textId: string;
+    text: string;
+    placement: TextPlacementV4;
+    options: string[];
+  }): void;
+  hideText(textId: string): void;
+  declareVar(varId: string, init: number): void;
+  changeVar(varId: string, operator: string, value: number): void;
+  endGame(winningTeam: number): void;
 }
 
 export interface ConditionContext {

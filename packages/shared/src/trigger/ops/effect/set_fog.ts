@@ -1,6 +1,7 @@
 // 迷雾覆盖（§7.1）：enabled 支持 flipped / unchanged。
 import type { EffectDef } from '../../model.js';
-import { display, listParam, listSegment, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { listValues } from '../helpers.js';
+import { display, listParam, listSegment, p, param, text } from '../spec-helpers.js';
 
 export const setFog: EffectDef = {
   op: 'set_fog',
@@ -23,5 +24,17 @@ export const setFog: EffectDef = {
     text('，隐藏 '),
     listSegment('hide', { emptyText: '无' }),
   ]),
-  execute: notImplementedExecute('set_fog'),
+  execute(ctx, params) {
+    const enabledParam = params.enabled;
+    let enabled: boolean | undefined;
+    if (enabledParam?.kind === 'value' && typeof enabledParam.value === 'boolean') {
+      enabled = enabledParam.value;
+    } else if (enabledParam?.kind === 'modifier' && enabledParam.modifier === 'flipped') {
+      enabled = !(ctx.state.fogOverrides?.enabled ?? false);
+    }
+
+    const reveal = listValues(params.reveal).filter((value): value is number => typeof value === 'number');
+    const hide = listValues(params.hide).filter((value): value is number => typeof value === 'number');
+    ctx.setFog({ enabled, reveal, hide });
+  },
 };

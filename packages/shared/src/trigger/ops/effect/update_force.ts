@@ -1,6 +1,7 @@
 // 更新势力（§7.1）：patch 至少一项非 unchanged；flag 用 unrestricted 域。
 import type { EffectDef } from '../../model.js';
-import { display, notImplementedExecute, p, patchParam, patchSegment, param, text } from '../spec-helpers.js';
+import { asInt, asString } from '../helpers.js';
+import { display, p, patchParam, patchSegment, param, text } from '../spec-helpers.js';
 
 export const updateForce: EffectDef = {
   op: 'update_force',
@@ -41,5 +42,23 @@ export const updateForce: EffectDef = {
     }
     return {};
   },
-  execute: notImplementedExecute('update_force'),
+  execute(ctx, params) {
+    const seat = asInt(params.force);
+    if (seat === null) return;
+    if (!ctx.state.forces.some((force) => force.seat === seat)) return;
+
+    const patch: { name?: string; flag?: number; team?: number; points?: number; computer?: number } = {};
+    const name = asString(params.name);
+    if (name !== null) patch.name = name;
+    const flag = asInt(params.flag);
+    if (flag !== null) patch.flag = flag;
+    const team = asInt(params.team);
+    if (team !== null) patch.team = team;
+    const points = asInt(params.points);
+    if (points !== null) patch.points = points;
+    const computer = asInt(params.computer);
+    if (computer !== null) patch.computer = computer;
+    if (Object.keys(patch).length === 0) return;
+    ctx.updateForce(seat, patch);
+  },
 };

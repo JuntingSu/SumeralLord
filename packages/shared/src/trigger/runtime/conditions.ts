@@ -153,7 +153,7 @@ function leafHolds(
 function toResolvedParam(requirement: ParamRequirement): ResolvedParams[string] {
   switch (requirement.kind) {
     case 'scalar':
-      return { kind: 'value', value: requirement.value };
+      return { kind: 'value', value: requirement.value, type: requirement.type };
     case 'modifier':
       return { kind: 'modifier', modifier: requirement.modifier };
     case 'list':

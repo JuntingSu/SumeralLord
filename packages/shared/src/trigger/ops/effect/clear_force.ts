@@ -1,5 +1,6 @@
 // 清除势力（§7.1）。
 import type { EffectDef } from '../../model.js';
+import { asInt } from '../helpers.js';
 import { display, notImplementedExecute, p, param, text } from '../spec-helpers.js';
 
 export const clearForce: EffectDef = {
@@ -9,5 +10,10 @@ export const clearForce: EffectDef = {
   params: [param('force', ['seat'], { label: '势力' })],
   provides: { unit: true },
   display: display('清除势力', [text('清除势力 '), p('force')]),
-  execute: notImplementedExecute('clear_force'),
+  execute(ctx, params) {
+    const seat = asInt(params.force);
+    if (seat === null) return;
+    if (!ctx.state.forces.some((force) => force.seat === seat)) return;
+    ctx.clearForce(seat, { checkStronghold: false, reason: 'trigger' });
+  },
 };

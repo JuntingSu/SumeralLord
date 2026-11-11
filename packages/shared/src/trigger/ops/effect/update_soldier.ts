@@ -1,6 +1,7 @@
-// 更新兵（§7.1）：patch 至少一项非 unchanged。
+// 更新兵（§7.1）：patch 至少一项非 unchanged，由实例校验保证。
 import type { EffectDef } from '../../model.js';
-import { display, notImplementedExecute, p, patchParam, patchSegment, param, text } from '../spec-helpers.js';
+import { asBool, asInt, isNeutralOwner } from '../helpers.js';
+import { display, p, patchParam, patchSegment, param, text } from '../spec-helpers.js';
 
 export const updateSoldier: EffectDef = {
   op: 'update_soldier',
@@ -38,5 +39,30 @@ export const updateSoldier: EffectDef = {
     }
     return {};
   },
-  execute: notImplementedExecute('update_soldier'),
+  execute(ctx, params) {
+    const tileIndex = asInt(params.tile);
+    if (tileIndex === null) return;
+    const tile = ctx.state.tiles[tileIndex];
+    const before = tile?.soldier;
+    if (!tile || !before) return;
+
+    const patch: { strength?: number; owner?: number; hasMovement?: boolean } = {};
+    const strength = asInt(params.strength);
+    if (strength !== null) patch.strength = strength;
+    const owner = asInt(params.owner);
+    if (owner !== null) patch.owner = owner;
+    const movement = asBool(params.movement);
+    if (movement !== null) patch.hasMovement = movement;
+    if (Object.keys(patch).length === 0) return;
+
+    ctx.updateSoldier(tileIndex, patch);
+    if (
+      owner !== null &&
+      owner !== before.owner &&
+      ctx.terrain.isStronghold(tile.terrain) &&
+      !isNeutralOwner(before.owner)
+    ) {
+      ctx.clearForce(before.owner, { checkStronghold: true, reason: 'no_stronghold' });
+    }
+  },
 };

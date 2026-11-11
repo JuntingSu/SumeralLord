@@ -1,6 +1,7 @@
 // 显示文本（§7.1）：text_id 可复用或新建，placement 为 position/tile 二选一。
 import type { EffectDef } from '../../model.js';
-import { display, multiParam, notImplementedExecute, p, param, text } from '../spec-helpers.js';
+import { asString, placementOf } from '../helpers.js';
+import { display, multiParam, p, param, text } from '../spec-helpers.js';
 
 export const showText: EffectDef = {
   op: 'show_text',
@@ -35,5 +36,11 @@ export const showText: EffectDef = {
     }
     return {};
   },
-  execute: notImplementedExecute('show_text'),
+  execute(ctx, params) {
+    const textId = asString(params.text_id);
+    const content = asString(params.text);
+    const placement = placementOf(params.placement);
+    if (textId === null || content === null || !placement) return;
+    ctx.showText({ textId, text: content, placement });
+  },
 };
