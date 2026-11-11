@@ -8,18 +8,30 @@ import type {
   TriggerCondition,
   TriggerDef,
   TriggerDelta,
+  TriggerEffect,
   TriggerFilterList,
+  TriggerParamRef,
 } from './types.js';
 import type { WorldTransition } from './types.js';
 import type { TransitionCursor } from './delta.js';
 import { collectTransitions } from './delta.js';
-import { evaluateTriggerCondition, hasEventCondition, hasWorldCondition } from './conditions.js';
+import type { TriggerConditionEvaluator } from './conditions.js';
+import { createConditionEvaluator, hasEventCondition, hasWorldCondition } from './conditions.js';
+import { isBoolValueRef, isConditionExprValueRef, isStateValueRef } from './values.js';
+import {
+  effectBranchPath,
+  effectPath,
+  effectRefPath,
+  forEachEffect,
+  walkConditionValues,
+} from './walk.js';
 import { resolveStatePath } from './state.js';
 import { compileTerrainTriggers } from './terrain.js';
 
 export const MAX_TRIGGER_FIRINGS = 512;
 
 export type TriggerBindings = Record<string, TriggerFilterList>;
+export type TriggerBoolBindings = Record<string, boolean>;
 
 export interface TriggerExecutor {
   /** 执行单个触发器的全部效果，返回该触发器造成的增量 diff */
@@ -27,6 +39,7 @@ export interface TriggerExecutor {
     trigger: TriggerDef,
     bindings?: TriggerBindings,
     preStateValues?: Record<string, unknown>,
+    boolBindings?: TriggerBoolBindings,
   ): TriggerDelta;
   /** 取出该触发器效果内“插入意图”各自造成的增量（已并入 execute 的返回值） */
   takeIntentDeltas(): TriggerDelta[];
@@ -56,6 +69,10 @@ function collectPreStateValues(
   /** 递归收集值组件里的前态路径：state 引用、其嵌套 args、条件列表值 args 与列表元素 */
   const walkValue = (value: unknown): void => {
     if (!value || typeof value !== 'object') return;
+    if (isConditionExprValueRef(value)) {
+      walkCondition(value.condition);
+      return;
+    }
     if ('gamestate' in value) {
       const obj = value as { gamestate?: unknown; at?: unknown; args?: unknown };
       if (typeof obj.gamestate === 'string' && obj.at === 'before') paths.add(obj.gamestate);
@@ -76,18 +93,13 @@ function collectPreStateValues(
       if (Array.isArray(list)) for (const item of list) walkValue(item);
     }
   };
-  const walkCondition = (cond: TriggerCondition) => {
-    if (cond.refs) for (const ref of Object.values(cond.refs)) walkValue(ref);
-    if (cond.op === 'state_assert' && cond.args) {
-      for (const arg of Object.values(cond.args)) walkValue(arg);
-    }
-    if (cond.op === 'and' || cond.op === 'or') cond.items.forEach(walkCondition);
-    else if (cond.op === 'not') walkCondition(cond.item);
-  };
-  walkCondition(trigger.when);
-  for (const effect of trigger.effects) {
-    if (effect.refs) for (const ref of Object.values(effect.refs)) walkValue(ref);
+  function walkCondition(cond: TriggerCondition): void {
+    walkConditionValues(cond, (ref) => walkValue(ref));
   }
+  walkCondition(trigger.when);
+  forEachEffect(trigger.effects, (effect) => {
+    if (effect.refs) for (const ref of Object.values(effect.refs)) walkValue(ref);
+  });
   if (!paths.size) return undefined;
   const out: Record<string, unknown> = {};
   for (const path of paths) {
@@ -95,6 +107,56 @@ function collectPreStateValues(
     if (value !== undefined) out[path] = value;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+function evalBoolRef(
+  ref: TriggerParamRef,
+  evaluator: TriggerConditionEvaluator,
+  state: GameState,
+  beforeState: GameState,
+): boolean {
+  if (isBoolValueRef(ref)) return evaluator.evaluateCid(ref.ref_bool) ?? false;
+  if (isConditionExprValueRef(ref)) return evaluator.evaluateCondition(ref.condition) ?? false;
+  if (isStateValueRef(ref)) {
+    const target = ref.at === 'before' ? beforeState : state;
+    return resolveStatePath(target, ref.gamestate) === true;
+  }
+  return false;
+}
+
+/**
+ * 冻结效果树里的 bool 参数：
+ * - A/B 一律在匹配/排期时求值；
+ * - if.test 即使接 {gamestate} 也在此时求值（分支结构需要提前确定）；
+ * - 其它效果的 {gamestate} bool 参数保持执行时读取，不在这里冻结。
+ */
+export function collectEffectBoolBindings(
+  effects: readonly TriggerEffect[],
+  evaluator: TriggerConditionEvaluator,
+  state: GameState,
+  beforeState: GameState,
+): TriggerBoolBindings {
+  const out: TriggerBoolBindings = {};
+  const walk = (list: readonly TriggerEffect[], prefix: string): void => {
+    list.forEach((effect, index) => {
+      const path = effectPath(prefix, index);
+      if (effect.op === 'if') {
+        const test = effect.refs?.test
+          ? evalBoolRef(effect.refs.test, evaluator, state, beforeState)
+          : effect.test === true;
+        out[effectRefPath(path, 'test')] = test;
+        walk(test ? effect.then : effect.else ?? [], effectBranchPath(path, test ? 'then' : 'else'));
+        return;
+      }
+      for (const [key, ref] of Object.entries(effect.refs ?? {})) {
+        if (isBoolValueRef(ref) || isConditionExprValueRef(ref)) {
+          out[effectRefPath(path, key)] = evalBoolRef(ref, evaluator, state, beforeState);
+        }
+      }
+    });
+  };
+  walk(effects, '');
+  return out;
 }
 
 interface WorldPassState {
@@ -162,6 +224,7 @@ function scheduleDelay(
   state: GameState,
   bindings?: TriggerBindings,
   beforeState?: GameState,
+  boolBindings?: TriggerBoolBindings,
 ): void {
   const runtime = state.triggerRuntime;
   if (!runtime || !def.delay) return;
@@ -173,6 +236,7 @@ function scheduleDelay(
   else if (def.delay.unit === 'turn') pending.dueTurnSeq = runtime.turnSeq + def.delay.amount;
   else pending.dueRound = state.turn + def.delay.amount;
   if (bindings && Object.keys(bindings).length > 0) pending.filterBindings = bindings;
+  if (boolBindings && Object.keys(boolBindings).length > 0) pending.boolBindings = boolBindings;
   const preStateValues = beforeState ? collectPreStateValues(def, beforeState) : undefined;
   if (preStateValues) pending.preStateValues = preStateValues;
   runtime.pending.push(pending);
@@ -195,7 +259,7 @@ function runActionPass(
   // 纯状态触发器（无事件叶子）只在状态监听 pass 求值，避免随每个 delta 重复触发
   const source = allDefs(state).filter((t) => !terrainOnly || t.terrain);
   const defs = sortDefs(source.filter((t) => hasEventCondition(t.when)), order);
-  const queue: Array<{ def: TriggerDef; bindings: TriggerBindings }> = [];
+  const queue: Array<{ def: TriggerDef; bindings: TriggerBindings; boolBindings: TriggerBoolBindings }> = [];
   const queued = new Set<string>();
   const scheduled = new Set<string>();
 
@@ -207,20 +271,25 @@ function runActionPass(
     for (const def of defs) {
       if (queued.has(def.id)) continue;
       if (!isEligible(def, state, firedThisTx)) continue;
-      const result = evaluateTriggerCondition(
+      const evaluator = createConditionEvaluator(
         def.when,
         { delta, beforeState: input.beforeState },
         firedThisTx,
         state,
       );
+      const result = evaluator.evaluate();
       if (!result.pass) continue;
+      const boolBindings: TriggerBoolBindings = {
+        ...result.boolBindings,
+        ...collectEffectBoolBindings(def.effects, evaluator, state, input.beforeState),
+      };
       if (def.delay) {
         if (scheduled.has(def.id)) continue;
-        scheduleDelay(def, state, result.bindings, input.beforeState);
+        scheduleDelay(def, state, result.bindings, input.beforeState, boolBindings);
         scheduled.add(def.id);
         continue;
       }
-      queue.push({ def, bindings: result.bindings });
+      queue.push({ def, bindings: result.bindings, boolBindings });
       queued.add(def.id);
     }
     sortQueue();
@@ -243,7 +312,7 @@ function runActionPass(
     counter.value += 1;
     chain.push({ level: 5, kind: 'TRIGGER_FIRE', triggerId: def.id });
 
-    const delta = executor.execute(def, work.bindings);
+    const delta = executor.execute(def, work.bindings, undefined, work.boolBindings);
     enqueueMatching(delta);
     if (state.finished) break;
   }
@@ -255,6 +324,7 @@ interface WorldWork {
   def: TriggerDef;
   transition: WorldTransition;
   bindings: TriggerBindings;
+  boolBindings: TriggerBoolBindings;
 }
 
 function createWorldPassState(input: TriggerTransactionInput): WorldPassState {
@@ -302,20 +372,25 @@ function runWorldPass(
         const key = workKey(def, tx);
         if (world.seen.has(key)) continue;
         if (!isEligible(def, state, firedThisTx)) continue;
-        const result = evaluateTriggerCondition(
+        const evaluator = createConditionEvaluator(
           def.when,
           { transition: tx, delta: actionDelta, beforeState: input.beforeState },
           firedThisTx,
           state,
         );
+        const result = evaluator.evaluate();
         if (!result.pass) continue;
+        const boolBindings: TriggerBoolBindings = {
+          ...result.boolBindings,
+          ...collectEffectBoolBindings(def.effects, evaluator, state, input.beforeState),
+        };
         if (def.delay) {
           if (world.scheduled.has(def.id)) continue;
-          scheduleDelay(def, state, result.bindings, input.beforeState);
+          scheduleDelay(def, state, result.bindings, input.beforeState, boolBindings);
           world.scheduled.add(def.id);
           continue;
         }
-        queue.push({ def, transition: tx, bindings: result.bindings });
+        queue.push({ def, transition: tx, bindings: result.bindings, boolBindings });
         world.seen.add(key);
       }
     }
@@ -357,7 +432,7 @@ function runWorldPass(
     counter.value += 1;
     chain.push({ level: 5, kind: 'TRIGGER_FIRE', triggerId: work.def.id });
 
-    executor.execute(work.def, work.bindings);
+    executor.execute(work.def, work.bindings, undefined, work.boolBindings);
 
     // 回合类触发器内插入的意图也应正常驱动动作类触发器（增量已并入全量 delta，需单独入队）
     const intentDeltas = executor.takeIntentDeltas();
@@ -395,24 +470,29 @@ function runStateWatchPass(
   const defs = sortDefs(allDefs(state).filter((t) => !hasEventCondition(t.when)), order);
   if (defs.length === 0) return;
   const watch = (runtime.stateWatch ??= {});
-  const toFire: Array<{ def: TriggerDef; bindings: TriggerBindings }> = [];
+  const toFire: Array<{ def: TriggerDef; bindings: TriggerBindings; boolBindings: TriggerBoolBindings }> = [];
   for (const def of defs) {
     const prev = watch[def.id] ?? false;
-    const result = evaluateTriggerCondition(
+    const evaluator = createConditionEvaluator(
       def.when,
       { beforeState: input.beforeState },
       firedThisTx,
       state,
     );
+    const result = evaluator.evaluate();
     const now = result.pass;
     watch[def.id] = now;
     if (!now || prev) continue;
     if (!isEligible(def, state, firedThisTx)) continue;
+    const boolBindings: TriggerBoolBindings = {
+      ...result.boolBindings,
+      ...collectEffectBoolBindings(def.effects, evaluator, state, input.beforeState),
+    };
     if (def.delay) {
-      scheduleDelay(def, state, result.bindings, input.beforeState);
+      scheduleDelay(def, state, result.bindings, input.beforeState, boolBindings);
       continue;
     }
-    toFire.push({ def, bindings: result.bindings });
+    toFire.push({ def, bindings: result.bindings, boolBindings });
   }
   for (const work of toFire) {
     const def = work.def;
@@ -426,7 +506,7 @@ function runStateWatchPass(
     runtime.firedCounts[def.id] = (runtime.firedCounts[def.id] ?? 0) + 1;
     counter.value += 1;
     chain.push({ level: 5, kind: 'TRIGGER_FIRE', triggerId: def.id });
-    const delta = executor.execute(def, work.bindings);
+    const delta = executor.execute(def, work.bindings, undefined, work.boolBindings);
     // 效果内插入的意图仍按现有规则驱动动作类触发器（不属于状态监听的级联）
     const intentDeltas = executor.takeIntentDeltas();
     if (intentDeltas.length > 0) {
@@ -493,7 +573,12 @@ function runDueDelays(
     executed = true;
     chain.push({ level: 5, kind: 'TRIGGER_FIRE', triggerId: def.id });
 
-    const delta = executor.execute(def, pending.filterBindings, pending.preStateValues);
+    const delta = executor.execute(
+      def,
+      pending.filterBindings,
+      pending.preStateValues,
+      pending.boolBindings ?? {},
+    );
     const intentDeltas = executor.takeIntentDeltas();
     // 玩家事务内，延时效果可继续触发动作类；AI 事务内只有“插入意图”会驱动动作类
     if (input.human) {

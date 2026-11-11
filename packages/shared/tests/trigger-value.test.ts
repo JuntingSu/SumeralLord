@@ -18,6 +18,7 @@ import {
 import type {
   GameState,
   MapFullData,
+  TriggerAssertFilter,
   TriggerDef,
   TriggerParamRef,
   ValueEvalEnv,
@@ -463,7 +464,7 @@ describe('值组件运行时', () => {
 describe('条件列表值', () => {
   const asRef = (value: Record<string, unknown>) => value as unknown as TriggerParamRef;
 
-  const terrainAssert = (terrain: number) =>
+  const terrainAssert = (terrain: number): { assert: TriggerAssertFilter } =>
     asRef({
       assert: {
         path: 'gamestate.tiles.{tile}.terrain',
@@ -471,7 +472,7 @@ describe('条件列表值', () => {
         value: terrain,
         args: { tile: { any: true } },
       },
-    });
+    }) as { assert: TriggerAssertFilter };
 
   const fogTrigger = (reveal: TriggerParamRef): TriggerDef => ({
     id: 'fog',

@@ -2,7 +2,7 @@
 // 与原 backend/src/maps/catalog.ts 的实现保持一致；stripJsonComments 允许地图文件带 // 行注释。
 import { TERRAIN, TERRAIN_SLOT_MAX, TERRAIN_SLOT_MIN, TILE_OWNER } from '../types.js';
 import { TEXT_SCREEN_POSITIONS } from '../game/trigger/types.js';
-import type { TriggerValueType } from '../game/trigger/types.js';
+import type { TriggerCondition, TriggerEffect, TriggerValueType } from '../game/trigger/types.js';
 import {
   fillStatePath,
   parseStatePath,
@@ -22,14 +22,22 @@ import {
 } from '../game/trigger/params.js';
 import type { TriggerParamKind } from '../game/trigger/params.js';
 import {
+  MAX_VALUE_DEPTH,
+  conditionValueDepth,
   isAnyPathArg,
   isAssertValueRef,
+  isBoolValueRef,
+  isConditionExprValueRef,
   isListValueRef,
   isStateValueRef,
   valueRefIsList,
 } from '../game/trigger/values.js';
-
-const MAX_VALUE_DEPTH = 5;
+import {
+  forEachEffect,
+  walkConditionOwnValues,
+  walkConditionValues,
+  walkValueRefsDirect,
+} from '../game/trigger/walk.js';
 
 /** 剥离 // 行注释（字符串内的 // 不受影响） */
 export function stripJsonComments(raw: string): string {
@@ -370,8 +378,17 @@ function validateAssertFilter(
   return valueMatchesDef(def, a.value, ctx);
 }
 
-/** 参数槽里的值组件：引用值 / 列表值 / 条件列表值 / 当前前态值 */
+/** 参数槽里的值组件：条件布尔引用 / 内联条件值 / 引用值 / 列表值 / 条件列表值 / 当前前态值 */
 function validateValueRef(ref: unknown, kind: TriggerParamKind, ctx: TriggerCtx): boolean {
+  if (isBoolValueRef(ref)) {
+    if (kind !== 'bool') return false;
+    return ctx.conditions.has(ref.ref_bool);
+  }
+  if (isConditionExprValueRef(ref)) {
+    if (kind !== 'bool') return false;
+    if (conditionValueDepth(ref.condition) > MAX_VALUE_DEPTH) return false;
+    return validateCondition(ref.condition, ctx);
+  }
   if (isListValueRef(ref)) {
     if (!filterTypeOfKind(kind)) return false;
     const elementKind = filterKindOfParamKind(kind);
@@ -426,6 +443,11 @@ function conditionFilterType(
   }
   if (typeof c.op !== 'string') return null;
   if (c.op === 'not') return null;
+  if (c.op === 'if') {
+    const thenType = isRecord(c.then) ? conditionFilterType(c.then, ctx, seen) : null;
+    const elseType = isRecord(c.else) ? conditionFilterType(c.else, ctx, seen) : null;
+    return thenType && elseType && thenType === elseType ? thenType : null;
+  }
   if (c.op === 'and' || c.op === 'or') {
     if (!Array.isArray(c.items)) return null;
     const types: TriggerValueType[] = [];
@@ -510,24 +532,65 @@ function collectConditionCids(
     return c.items.every((item) => collectConditionCids(item, conditions, components));
   }
   if (c.op === 'not') return collectConditionCids(c.item, conditions, components);
-  return true;
+  if (c.op === 'if') {
+    if (!collectConditionCids(c.then, conditions, components)) return false;
+    if (c.else !== undefined && !collectConditionCids(c.else, conditions, components)) return false;
+  }
+  let ok = true;
+  walkConditionOwnValues(c as unknown as TriggerCondition, (ref) => {
+    if (!ok) return;
+    if (isConditionExprValueRef(ref)) {
+      if (!collectConditionCids(ref.condition, conditions, components)) ok = false;
+    }
+  });
+  return ok;
 }
 
-function collectEffectCids(effects: unknown[], components: Map<string, Record<string, unknown>>): boolean {
-  for (const effect of effects) {
-    if (!isRecord(effect)) return false;
-    if (effect.cid === undefined) continue;
-    if (!isCid(effect.cid)) return false;
-    if (components.has(effect.cid)) return false;
-    components.set(effect.cid, effect);
-  }
-  return true;
+function collectEffectCids(
+  effects: unknown[],
+  conditions: Map<string, Record<string, unknown>>,
+  components: Map<string, Record<string, unknown>>,
+): boolean {
+  let ok = true;
+  forEachEffect(effects as TriggerEffect[], (effect) => {
+    if (!ok) return;
+    const e = effect as unknown as Record<string, unknown>;
+    if (e.cid !== undefined) {
+      if (!isCid(e.cid) || components.has(e.cid)) {
+        ok = false;
+        return;
+      }
+      components.set(e.cid, e);
+    }
+    if (isRecord(e.refs)) {
+      for (const ref of Object.values(e.refs)) {
+        walkValueRefsDirect(ref, (value) => {
+          if (!ok) return;
+          if (isConditionExprValueRef(value)) {
+            if (!collectConditionCids(value.condition, conditions, components)) ok = false;
+          }
+        });
+      }
+    }
+  });
+  return ok;
 }
 
 /** 条件引用不得成环（跟随 refs / args 里的所有引用，包括列表与嵌套参数） */
 function validateConditionRefGraph(ctx: TriggerCtx): boolean {
   const state = new Map<string, 'visiting' | 'done'>();
   const visitValue = (value: unknown): boolean => {
+    if (isBoolValueRef(value)) {
+      if (!ctx.conditions.has(value.ref_bool)) return false;
+      return visit(value.ref_bool);
+    }
+    if (isConditionExprValueRef(value)) {
+      let ok = true;
+      walkConditionValues(value.condition, (ref) => {
+        if (ok && !visitValue(ref)) ok = false;
+      });
+      return ok;
+    }
     if (isListRef(value)) {
       if (!ctx.conditions.has(value.ref)) return false;
       return visit(value.ref);
@@ -611,6 +674,16 @@ function validateCondition(c: unknown, ctx: TriggerCtx): boolean {
     case 'not':
       if (c.refs !== undefined) return false;
       return validateCondition(c.item, ctx);
+    case 'if': {
+      if (typeof c.test !== 'boolean') return false;
+      if (!isRecord(c.then)) return false;
+      if (c.else !== undefined && !isRecord(c.else)) return false;
+      if (c.refs !== undefined && !validateComponentRefs(c, { test: 'bool' }, ctx)) return false;
+      return (
+        validateCondition(c.then, ctx) &&
+        (c.else === undefined || validateCondition(c.else, ctx))
+      );
+    }
     case 'tile_owner_changed': {
       const refs = isRecord(c.refs) ? c.refs : {};
       const has = (key: string) => Object.prototype.hasOwnProperty.call(refs, key);
@@ -766,6 +839,16 @@ function validateEffect(
   const refs = isRecord(e.refs) ? e.refs : {};
   const has = (key: string) => Object.prototype.hasOwnProperty.call(refs, key);
   switch (e.op) {
+    case 'if': {
+      if (typeof e.test !== 'boolean') return false;
+      if (!Array.isArray(e.then)) return false;
+      if (!e.then.every((effect) => validateEffect(effect, ctx, teams))) return false;
+      if (e.else !== undefined) {
+        if (!Array.isArray(e.else)) return false;
+        if (!e.else.every((effect) => validateEffect(effect, ctx, teams))) return false;
+      }
+      return e.then.length > 0 || (Array.isArray(e.else) && e.else.length > 0);
+    }
     case 'spawn_soldier':
       return (
         (has('tile') || isTile(e.tile, total)) &&
@@ -935,12 +1018,21 @@ function validateConditionRefs(c: unknown, ids: ReadonlySet<string>): boolean {
     return Array.isArray(c.items) && c.items.every((item) => validateConditionRefs(item, ids));
   }
   if (c.op === 'not') return validateConditionRefs(c.item, ids);
+  if (c.op === 'if') {
+    if (!validateConditionRefs(c.then, ids)) return false;
+    if (c.else !== undefined && !validateConditionRefs(c.else, ids)) return false;
+  }
   if (c.op === 'trigger_fired') {
     if (isRecord(c.refs) && Object.prototype.hasOwnProperty.call(c.refs, 'trigger_id')) return true;
     if (c.trigger_id === 'any') return true;
     return typeof c.trigger_id === 'string' && ids.has(c.trigger_id);
   }
-  return true;
+  let ok = true;
+  walkConditionOwnValues(c as unknown as TriggerCondition, (ref) => {
+    if (!ok) return;
+    if (isConditionExprValueRef(ref) && !validateConditionRefs(ref.condition, ids)) ok = false;
+  });
+  return ok;
 }
 
 /** 校验地图顶层 triggers（缺省视为无触发器） */
@@ -972,24 +1064,18 @@ export function validateTriggers(
   // 文本 id 来自 show_text / hide_text 效果：状态路径 gamestate.texts.{text}.visible 需要完整集合
   for (const entry of raw) {
     if (!isRecord(entry) || !Array.isArray(entry.effects)) continue;
-    for (const effect of entry.effects) {
+    forEachEffect(entry.effects as TriggerEffect[], (effect) => {
       if (
-        isRecord(effect) &&
         (effect.op === 'show_text' || effect.op === 'show_choice_text' || effect.op === 'hide_text') &&
         typeof effect.text_id === 'string' &&
         effect.text_id.length > 0
       ) {
         textIds.add(effect.text_id);
       }
-      if (
-        isRecord(effect) &&
-        effect.op === 'declare' &&
-        typeof effect.var_id === 'string' &&
-        effect.var_id.length > 0
-      ) {
+      if (effect.op === 'declare' && typeof effect.var_id === 'string' && effect.var_id.length > 0) {
         varIds.add(effect.var_id);
       }
-    }
+    });
   }
   for (const entry of raw) {
     if (!isRecord(entry)) return false;
@@ -1002,7 +1088,7 @@ export function validateTriggers(
     const conditions = new Map<string, Record<string, unknown>>();
     const components = new Map<string, Record<string, unknown>>();
     if (!collectConditionCids(entry.when, conditions, components)) return false;
-    if (!collectEffectCids(entry.effects, components)) return false;
+    if (!collectEffectCids(entry.effects, conditions, components)) return false;
     const tctx: TriggerCtx = { ...ctx, conditions, components };
     if (!validateCondition(entry.when, tctx)) return false;
     if (!validateConditionRefGraph(tctx)) return false;

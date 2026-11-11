@@ -28,6 +28,7 @@ export interface TriggerEffectParamSpec {
 }
 
 export const CONDITION_PARAM_KINDS: Record<string, Record<string, TriggerParamKind>> = {
+  if: { test: 'bool' },
   tile_owner_changed: { tile: 'tile', from: 'owner', to: 'owner' },
   force_gone: { force: 'seat' },
   phase_start: { force: 'seat', phase: 'phase', turn: 'int' },
@@ -37,6 +38,7 @@ export const CONDITION_PARAM_KINDS: Record<string, Record<string, TriggerParamKi
 };
 
 export const EFFECT_PARAM_SPECS: Record<string, Record<string, TriggerEffectParamSpec>> = {
+  if: { test: { kind: 'bool' } },
   spawn_soldier: {
     tile: { kind: 'tile' },
     force: { kind: 'seat' },

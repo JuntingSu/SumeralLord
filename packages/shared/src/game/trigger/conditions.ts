@@ -30,6 +30,7 @@ import { compareValues, normalizeExpected } from './compare.js';
 import {
   isAnyPathArg,
   isAssertValueRef,
+  isConditionExprValueRef,
   isConditionValueRef,
   isListValueRef,
   isStateValueRef,
@@ -37,6 +38,7 @@ import {
 } from './values.js';
 import { evaluatePathArg, evaluateValueRef } from './value-eval.js';
 import type { ValueEvalEnv } from './value-eval.js';
+import { forEachEffect, walkConditionOwnValues } from './walk.js';
 
 /** 条件求值上下文：动作叶子需要 delta，回合叶子需要 transition */
 export interface TriggerMatchContext {
@@ -64,6 +66,16 @@ export interface TriggerEvalResult {
   pass: boolean;
   /** cid → 筛选列表（只有引用使用的条件会被包含） */
   bindings: Record<string, TriggerFilterList>;
+  /** cid → pass（已求值的条件节点；供 bool 引用与效果冻结使用） */
+  boolBindings: Record<string, boolean>;
+}
+
+export interface TriggerConditionEvaluator {
+  evaluate(): TriggerEvalResult;
+  /** 按需求值某个 cid（效果侧 bool 引用可能不在主路径上） */
+  evaluateCid(cid: string): boolean | undefined;
+  /** 求值一棵内联条件（值组件 B） */
+  evaluateCondition(cond: TriggerCondition): boolean | undefined;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -104,7 +116,14 @@ function collectConditions(cond: TriggerCondition, out: Map<string, TriggerCondi
     for (const item of cond.items) collectConditions(item, out);
   } else if (cond.op === 'not') {
     collectConditions(cond.item, out);
+  } else if (cond.op === 'if') {
+    collectConditions(cond.then, out);
+    if (cond.else) collectConditions(cond.else, out);
   }
+  // 值组件里的内联条件也可能带 cid；收集进 byId 才能内部引用/缓存
+  walkConditionOwnValues(cond, (ref) => {
+    if (isConditionExprValueRef(ref)) collectConditions(ref.condition, out);
+  });
 }
 
 function resolveStateRef(ref: Extract<TriggerParamRef, { gamestate: string }>, env: EvalEnv): unknown {
@@ -130,7 +149,31 @@ function valueEnv(env: EvalEnv): ValueEvalEnv {
       if (!target) return undefined;
       return evalNode(target, env).list;
     },
+    resolveBoolRef: (cid) => {
+      const target = env.byId.get(cid);
+      if (!target) return undefined;
+      return evalNode(target, env).pass;
+    },
+    resolveCondition: (cond) => {
+      collectConditions(cond, env.byId);
+      return evalNode(cond, env).pass;
+    },
   };
+}
+
+/** 条件成员的 bool 参数：refs 优先，其次字面量 */
+function boolParamValue(
+  cond: TriggerCondition,
+  key: string,
+  literal: unknown,
+  env: EvalEnv,
+): boolean {
+  const ref = cond.refs?.[key];
+  if (ref) {
+    const value = evaluateValueRef(ref, 'bool', valueEnv(env));
+    return value?.kind === 'scalar' && typeof value.value === 'boolean' ? value.value : false;
+  }
+  return literal === true;
 }
 
 /** 条件参数取值：筛选候选 > refs 中的值组件 > 字面值 */
@@ -222,6 +265,7 @@ function matchLeafBoolean(
     case 'and':
     case 'or':
     case 'not':
+    case 'if':
       return false; // 由 evalNode 处理
     case 'tile_owner_changed': {
       const delta = ctx.delta;
@@ -354,7 +398,7 @@ function textIdsOfState(state: GameState): string[] {
     out.push(id);
   };
   for (const trigger of state.triggers) {
-    for (const effect of trigger.effects) {
+    forEachEffect(trigger.effects, (effect) => {
       if (
         effect.op === 'show_text' ||
         effect.op === 'show_choice_text' ||
@@ -362,7 +406,7 @@ function textIdsOfState(state: GameState): string[] {
       ) {
         add(effect.text_id);
       }
-    }
+    });
   }
   for (const id of Object.keys(state.triggerRuntime?.visibleTexts ?? {})) add(id);
   for (const id of Object.keys(state.triggerRuntime?.choiceValues ?? {})) add(id);
@@ -531,6 +575,11 @@ function evalNodeInner(cond: TriggerCondition, env: EvalEnv): ConditionEval {
     const item = evalNode(cond.item, env);
     return { pass: !item.pass };
   }
+  if (cond.op === 'if') {
+    const test = boolParamValue(cond, 'test', cond.test, env);
+    const branch = test ? cond.then : cond.else;
+    return branch ? evalNode(branch, env) : { pass: false };
+  }
   return evalLeaf(cond, env);
 }
 
@@ -548,13 +597,13 @@ function evalNode(cond: TriggerCondition, env: EvalEnv): ConditionEval {
   return evalNodeInner(cond, env);
 }
 
-/** 求值整棵 when 树，并返回所有筛选列表绑定 */
-export function evaluateTriggerCondition(
+/** 求值整棵 when 树，并返回筛选列表与布尔绑定 */
+export function createConditionEvaluator(
   when: TriggerCondition,
   ctx: TriggerMatchContext,
   fired: ReadonlySet<string>,
   state: GameState,
-): TriggerEvalResult {
+): TriggerConditionEvaluator {
   const byId = new Map<string, TriggerCondition>();
   collectConditions(when, byId);
   const env: EvalEnv = {
@@ -565,12 +614,36 @@ export function evaluateTriggerCondition(
     cache: new Map(),
     visiting: new Set(),
   };
-  const root = evalNode(when, env);
-  const bindings: Record<string, TriggerFilterList> = {};
-  for (const [cid, result] of env.cache) {
-    if (result.list) bindings[cid] = result.list;
-  }
-  return { pass: root.pass, bindings };
+  return {
+    evaluate() {
+      const root = evalNode(when, env);
+      const bindings: Record<string, TriggerFilterList> = {};
+      const boolBindings: Record<string, boolean> = {};
+      for (const [cid, result] of env.cache) {
+        if (result.list) bindings[cid] = result.list;
+        boolBindings[cid] = result.pass;
+      }
+      return { pass: root.pass, bindings, boolBindings };
+    },
+    evaluateCid(cid) {
+      const target = env.byId.get(cid);
+      return target ? evalNode(target, env).pass : undefined;
+    },
+    evaluateCondition(cond) {
+      collectConditions(cond, env.byId);
+      return evalNode(cond, env).pass;
+    },
+  };
+}
+
+/** 兼容原有调用：求值整棵 when 树 */
+export function evaluateTriggerCondition(
+  when: TriggerCondition,
+  ctx: TriggerMatchContext,
+  fired: ReadonlySet<string>,
+  state: GameState,
+): TriggerEvalResult {
+  return createConditionEvaluator(when, ctx, fired, state).evaluate();
 }
 
 /** 兼容原有调用：只返回布尔值 */
@@ -591,6 +664,19 @@ function contextCovers(cond: TriggerCondition, ctx: TriggerMatchContext): boolea
       return cond.items.every((item) => contextCovers(item, ctx));
     case 'not':
       return contextCovers(cond.item, ctx);
+    case 'if': {
+      const testRef = cond.refs?.test;
+      // A（引用其他 cid）无法静态判断其上下文；保守视为不可覆盖，避免 not 误取反
+      const testCovers =
+        !testRef ||
+        isStateValueRef(testRef) ||
+        (isConditionExprValueRef(testRef) && contextCovers(testRef.condition, ctx));
+      return (
+        testCovers &&
+        contextCovers(cond.then, ctx) &&
+        (!cond.else || contextCovers(cond.else, ctx))
+      );
+    }
     case 'tile_owner_changed':
     case 'force_gone':
     case 'soldier_enter':
@@ -616,11 +702,26 @@ export function hasAnyTile(cond: TriggerCondition): boolean {
       return cond.items.some(hasAnyTile);
     case 'not':
       return hasAnyTile(cond.item);
+    case 'if':
+      return (
+        hasAnyTile(cond.then) ||
+        (!!cond.else && hasAnyTile(cond.else)) ||
+        refsHaveAnyTile(cond)
+      );
     case 'tile_owner_changed':
       return cond.tile === 'any';
     default:
-      return false;
+      return refsHaveAnyTile(cond);
   }
+}
+
+function refsHaveAnyTile(cond: TriggerCondition): boolean {
+  let found = false;
+  walkConditionOwnValues(cond, (ref) => {
+    if (found) return;
+    if (isConditionExprValueRef(ref) && hasAnyTile(ref.condition)) found = true;
+  });
+  return found;
 }
 
 /** 条件树里是否含“事件”叶子：有事件走动作/回合 pass，没有则走状态监听 pass */
@@ -631,6 +732,12 @@ export function hasEventCondition(cond: TriggerCondition): boolean {
       return cond.items.some(hasEventCondition);
     case 'not':
       return hasEventCondition(cond.item);
+    case 'if':
+      return (
+        hasEventCondition(cond.then) ||
+        (!!cond.else && hasEventCondition(cond.else)) ||
+        refsHaveEventCondition(cond)
+      );
     case 'tile_owner_changed':
     case 'force_gone':
     case 'phase_start':
@@ -642,10 +749,19 @@ export function hasEventCondition(cond: TriggerCondition): boolean {
       return true;
     case 'state_assert':
       // 纯状态断言走状态监听；“改变”断言依赖本步骤增量，属于事件叶子
-      return cond.cmp === 'changed';
+      return cond.cmp === 'changed' || refsHaveEventCondition(cond);
     default:
-      return false;
+      return refsHaveEventCondition(cond);
   }
+}
+
+function refsHaveEventCondition(cond: TriggerCondition): boolean {
+  let found = false;
+  walkConditionOwnValues(cond, (ref) => {
+    if (found) return;
+    if (isConditionExprValueRef(ref) && hasEventCondition(ref.condition)) found = true;
+  });
+  return found;
 }
 
 /** 条件树里是否含回合类叶子（决定触发器是否参与回合 pass） */
@@ -656,11 +772,26 @@ export function hasWorldCondition(cond: TriggerCondition): boolean {
       return cond.items.some(hasWorldCondition);
     case 'not':
       return hasWorldCondition(cond.item);
+    case 'if':
+      return (
+        hasWorldCondition(cond.then) ||
+        (!!cond.else && hasWorldCondition(cond.else)) ||
+        refsHaveWorldCondition(cond)
+      );
     case 'phase_start':
     case 'phase_end':
     case 'turn_start':
       return true;
     default:
-      return false;
+      return refsHaveWorldCondition(cond);
   }
+}
+
+function refsHaveWorldCondition(cond: TriggerCondition): boolean {
+  let found = false;
+  walkConditionOwnValues(cond, (ref) => {
+    if (found) return;
+    if (isConditionExprValueRef(ref) && hasWorldCondition(ref.condition)) found = true;
+  });
+  return found;
 }

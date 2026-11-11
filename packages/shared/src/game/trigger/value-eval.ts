@@ -5,6 +5,7 @@ import { fillStatePath, parseStatePathTemplate } from './state.js';
 import type { StateValueKind } from './state.js';
 import type {
   TriggerAssertFilter,
+  TriggerCondition,
   TriggerFilterList,
   TriggerParamRef,
   TriggerPathArg,
@@ -14,9 +15,13 @@ import type {
 import type { TriggerParamKind } from './params.js';
 import { filterTypeOfKind } from './params.js';
 import { compareValues, normalizeExpected } from './compare.js';
-import { isAssertValueRef } from './values.js';
-
-const MAX_VALUE_DEPTH = 5;
+import {
+  MAX_VALUE_DEPTH,
+  isAssertValueRef,
+  isBoolValueRef,
+  isConditionExprValueRef,
+} from './values.js';
+import { forEachEffect } from './walk.js';
 
 export type EvalScalar = number | string | boolean | null;
 
@@ -34,6 +39,10 @@ export interface ValueEvalEnv {
   resolveState: (path: string, at: 'current' | 'before') => unknown;
   /** 解析条件筛选列表（引用值） */
   resolveRef: (cid: string) => TriggerFilterList | undefined;
+  /** 解析条件布尔引用（A）；可选以兼容旧测试桩 */
+  resolveBoolRef?: (cid: string) => boolean | undefined;
+  /** 求值内联条件（B）；可选以兼容旧测试桩 */
+  resolveCondition?: (cond: TriggerCondition) => boolean | undefined;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -72,7 +81,7 @@ function textIdsOfState(state: GameState): string[] {
     out.push(id);
   };
   for (const trigger of state.triggers) {
-    for (const effect of trigger.effects) {
+    forEachEffect(trigger.effects, (effect) => {
       if (
         effect.op === 'show_text' ||
         effect.op === 'show_choice_text' ||
@@ -80,7 +89,7 @@ function textIdsOfState(state: GameState): string[] {
       ) {
         add(effect.text_id);
       }
-    }
+    });
   }
   for (const id of Object.keys(state.triggerRuntime?.visibleTexts ?? {})) add(id);
   for (const id of Object.keys(state.triggerRuntime?.choiceValues ?? {})) add(id);
@@ -90,9 +99,9 @@ function textIdsOfState(state: GameState): string[] {
 function varIdsOfState(state: GameState): string[] {
   const set = new Set<string>();
   for (const trigger of state.triggers) {
-    for (const effect of trigger.effects) {
+    forEachEffect(trigger.effects, (effect) => {
       if (effect.op === 'declare' && effect.var_id) set.add(effect.var_id);
-    }
+    });
   }
   for (const id of Object.keys(state.triggerRuntime?.numberVars ?? {})) set.add(id);
   return [...set].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -317,6 +326,7 @@ export function evaluatePathArg(
   depth = 0,
 ): EvalValue | undefined {
   if (depth > MAX_VALUE_DEPTH) return undefined;
+  if (isBoolValueRef(arg) || isConditionExprValueRef(arg)) return undefined;
   if (isAnyArg(arg)) {
     const type = filterTypeOfKind(kind);
     if (!type) return undefined;
@@ -348,6 +358,16 @@ export function evaluateValueRef(
   depth = 0,
 ): EvalValue | undefined {
   if (depth > MAX_VALUE_DEPTH) return undefined;
+  if (isBoolValueRef(ref)) {
+    if (kind !== 'bool') return undefined;
+    const value = env.resolveBoolRef?.(ref.ref_bool);
+    return typeof value === 'boolean' ? { kind: 'scalar', value } : undefined;
+  }
+  if (isConditionExprValueRef(ref)) {
+    if (kind !== 'bool') return undefined;
+    const value = env.resolveCondition?.(ref.condition);
+    return typeof value === 'boolean' ? { kind: 'scalar', value } : undefined;
+  }
   if (isListRef(ref)) {
     const type = filterTypeOfKind(kind);
     if (!type) return undefined;

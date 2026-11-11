@@ -26,7 +26,7 @@ import type {
   TriggerDelta,
   TriggerIntentType,
 } from './trigger/types.js';
-import type { TriggerBindings } from './trigger/engine.js';
+import type { TriggerBindings, TriggerBoolBindings } from './trigger/engine.js';
 import type { StepDirty } from './trigger/delta.js';
 import { createStepDirty, resetStepDirty, takeDelta, trackForce, trackTile } from './trigger/delta.js';
 import { runTriggerTransaction } from './trigger/engine.js';
@@ -41,6 +41,8 @@ import {
 import type { TriggerEffectParamSpec } from './trigger/params.js';
 import { evaluateValueRef } from './trigger/value-eval.js';
 import type { EvalScalar, ValueEvalEnv } from './trigger/value-eval.js';
+import { isBoolValueRef, isConditionExprValueRef } from './trigger/values.js';
+import { effectBranchPath, effectPath, effectRefPath } from './trigger/walk.js';
 
 // ---------- 内部上下文 ----------
 
@@ -61,6 +63,8 @@ interface Ctx {
   beforeState: GameState | null;
   /** 当前执行触发器的筛选列表绑定 */
   filterBindings: TriggerBindings;
+  /** 当前执行触发器在匹配/排期时冻结的布尔绑定 */
+  boolBindings: TriggerBoolBindings;
   /** 延时触发器排期时保存的前态值 */
   preStateValues: Record<string, unknown> | null;
 }
@@ -79,6 +83,7 @@ function clonePending(p: PendingTrigger): PendingTrigger {
         }
       : {}),
     ...(p.preStateValues ? { preStateValues: { ...p.preStateValues } } : {}),
+    ...(p.boolBindings ? { boolBindings: { ...p.boolBindings } } : {}),
   };
 }
 
@@ -744,19 +749,28 @@ function resolveEffectStateRef(
 }
 
 /** 展开效果上的参数引用：标量替换；列表参数整表赋值或逐元素展开 */
-function expandEffectRefs(ctx: Ctx, effect: TriggerEffect): TriggerEffect[] {
+function expandEffectRefs(ctx: Ctx, effect: TriggerEffect, path: string): TriggerEffect[] {
   const refs = effect.refs;
   if (!refs || Object.keys(refs).length === 0) return [effect];
   const env: ValueEvalEnv = {
     state: ctx.state,
     resolveState: (path, at) => resolveEffectStateRef(ctx, { gamestate: path, at }),
     resolveRef: (cid) => ctx.filterBindings[cid],
+    resolveBoolRef: (cid) => ctx.boolBindings[cid],
+    // 内联条件在效果侧必须已在匹配/排期时冻结；执行期不再重新求值
+    resolveCondition: () => undefined,
   };
   const listRefs: Array<{ key: string; values: EvalScalar[]; spec: TriggerEffectParamSpec }> = [];
   const base = cloneEffect(effect);
   for (const [key, ref] of Object.entries(refs)) {
     const spec = EFFECT_PARAM_SPECS[effect.op]?.[key];
     if (!spec) return [];
+    if (isBoolValueRef(ref) || isConditionExprValueRef(ref)) {
+      const bound = ctx.boolBindings[effectRefPath(path, key)];
+      if (typeof bound !== 'boolean') return [];
+      setEffectParam(base, key, bound, !!spec.inPatch);
+      continue;
+    }
     const value = evaluateValueRef(ref, spec.kind, env);
     if (!value) return [];
     if (value.kind === 'list') {
@@ -781,8 +795,28 @@ function expandEffectRefs(ctx: Ctx, effect: TriggerEffect): TriggerEffect[] {
   return out;
 }
 
+/** 递归展开效果树：if 分支按冻结的 test 选择，再展开选中分支 */
+function expandEffects(ctx: Ctx, effects: readonly TriggerEffect[], prefix: string): TriggerEffect[] {
+  const out: TriggerEffect[] = [];
+  effects.forEach((effect, index) => {
+    const path = effectPath(prefix, index);
+    if (effect.op === 'if') {
+      const bound = ctx.boolBindings[effectRefPath(path, 'test')];
+      const test = typeof bound === 'boolean' ? bound : effect.test === true;
+      const branch = test ? effect.then : effect.else ?? [];
+      out.push(...expandEffects(ctx, branch, effectBranchPath(path, test ? 'then' : 'else')));
+      return;
+    }
+    out.push(...expandEffectRefs(ctx, effect, path));
+  });
+  return out;
+}
+
 function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
   switch (effect.op) {
+    case 'if':
+      // 分支在 expandEffects 阶段已展开，具体效果不会走到这里
+      return;
     case 'spawn_soldier': {
       const tile = ctx.state.tiles[effect.tile];
       if (!tile) return;
@@ -1052,16 +1086,16 @@ function applyTriggerEffect(ctx: Ctx, effect: TriggerEffect): void {
 
 function makeTriggerExecutor(ctx: Ctx): TriggerExecutor {
   return {
-    execute(trigger, bindings, preStateValues) {
+    execute(trigger, bindings, preStateValues, boolBindings) {
       const before = cloneState(ctx.state);
       resetStepDirty(ctx.stepDirty);
       ctx.intentDeltas = [];
       ctx.filterBindings = bindings ?? {};
+      ctx.boolBindings = boolBindings ?? {};
       ctx.preStateValues = preStateValues ?? null;
-      for (const effect of trigger.effects) {
-        for (const expanded of expandEffectRefs(ctx, effect)) applyTriggerEffect(ctx, expanded);
-      }
+      for (const expanded of expandEffects(ctx, trigger.effects, '')) applyTriggerEffect(ctx, expanded);
       ctx.filterBindings = {};
+      ctx.boolBindings = {};
       ctx.preStateValues = null;
       return takeDelta(ctx.stepDirty, ctx.state, before);
     },
@@ -1123,6 +1157,7 @@ export function applyIntent(state: GameState, envelope: IntentEnvelope): ApplyRe
     intentDeltas: [],
     beforeState: state,
     filterBindings: {},
+    boolBindings: {},
     preStateValues: null,
   };
   const { actor, intent } = envelope;
@@ -1330,6 +1365,7 @@ export function initState(input: InitStateInput): InitStateResult {
     intentDeltas: [],
     beforeState: null,
     filterBindings: {},
+    boolBindings: {},
     preStateValues: null,
   };
   ctx.chain.push({ level: 1, kind: 'INIT' });

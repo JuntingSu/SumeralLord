@@ -3,6 +3,9 @@
 import { TERRAIN, TERRAIN_SLOT_MIN, type MapFileData } from '../types.js';
 import { parseStatePathTemplate } from '../game/trigger/state.js';
 import { EFFECT_PARAM_SPECS } from '../game/trigger/params.js';
+import type { TriggerEffect } from '../game/trigger/types.js';
+import { isConditionExprValueRef } from '../game/trigger/values.js';
+import { forEachEffect } from '../game/trigger/walk.js';
 
 export interface TerrainUsage {
   /** 使用该槽位的地块数 */
@@ -38,6 +41,10 @@ function processValueRef(
   terrainValue: boolean,
 ): void {
   if (!isRecord(ref)) return;
+  if (isConditionExprValueRef(ref)) {
+    processCondition(ref.condition, mapper, visit);
+    return;
+  }
   if (Array.isArray(ref.list)) {
     for (let i = 0; i < ref.list.length; i += 1) {
       const item = ref.list[i];
@@ -94,6 +101,11 @@ function processCondition(c: unknown, mapper: NumMapper, visit: NumVisitor | und
     case 'not':
       processCondition(c.item, mapper, visit);
       break;
+    case 'if':
+      processRefs(c.refs, new Set(), mapper, visit);
+      processCondition(c.then, mapper, visit);
+      if (c.else !== undefined) processCondition(c.else, mapper, visit);
+      break;
     case 'state_assert': {
       const isTerrain = pathKindIsTerrain(c.path);
       if (isTerrain && typeof c.value === 'number') {
@@ -118,8 +130,8 @@ function processTrigger(
   if (!isRecord(trigger)) return;
   processCondition(trigger.when, mapper, visit);
   if (!Array.isArray(trigger.effects)) return;
-  for (const effect of trigger.effects) {
-    if (!isRecord(effect) || typeof effect.op !== 'string') continue;
+  forEachEffect(trigger.effects as TriggerEffect[], (effect) => {
+    if (!isRecord(effect)) return;
     const spec = EFFECT_PARAM_SPECS[effect.op];
     const terrainKeys = new Set<string>();
     if (spec) {
@@ -137,7 +149,7 @@ function processTrigger(
       }
     }
     processRefs(effect.refs, terrainKeys, mapper, visit);
-  }
+  });
 }
 
 /** 统计某槽位在地图中的使用量 */

@@ -577,6 +577,8 @@ export function collectComboParamRefs(value: unknown, out: Set<string>, counter 
   if (!isRecord(value)) return;
   counter.n += 1;
   if (value.mode === 'param' && typeof value.paramId === 'string') out.add(value.paramId);
+  // 内联条件值等已构建的 DSL 里可能直接带 { param: id }
+  if (typeof value.param === 'string') out.add(value.param);
   for (const v of Object.values(value)) collectComboParamRefs(v, out, counter);
 }
 
@@ -645,11 +647,17 @@ function cleanComboNode(node: unknown): void {
   if (Array.isArray(node.children)) {
     for (const child of node.children) cleanComboNode(child);
   }
+  // if 条件的 else 分支 / 效果 if 的 else 分支
+  if (Array.isArray(node.elseChildren)) {
+    for (const child of node.elseChildren) cleanComboNode(child);
+  }
   const refs = isRecord(node.refs) ? node.refs : null;
   const params = isRecord(node.params) ? node.params : null;
   if (refs && params) {
     for (const [key, ref] of Object.entries(refs)) {
       if (isRecord(ref) && ref.mode === 'param') delete params[key];
+      // 内联条件值若携带草稿树，递归清理其中的参数引用
+      if (isRecord(ref) && ref.mode === 'boolCond') cleanComboNode(ref.cond);
     }
     for (const key of ['init', 'param']) {
       const ref = refs[key];
@@ -681,6 +689,7 @@ export function normalizeTriggerComboLogic(raw: unknown): TriggerComboLogic | nu
   if (fragment && Array.isArray(fragment.nodes)) {
     for (const node of fragment.nodes) cleanComboNode(node);
   }
+  if (fragment && isRecord(fragment.value)) cleanComboNode(fragment.value);
   return logic;
 }
 

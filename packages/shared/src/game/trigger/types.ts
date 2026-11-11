@@ -80,10 +80,17 @@ export interface TriggerAssertFilter {
 /** 值组件的列表项 / 路径参数值：字面量或值引用 */
 export type TriggerValueExpr = string | number | boolean | null | TriggerParamRef;
 
-/** 参数槽里的值组件：当前/前态值、条件筛选引用、列表值、条件列表值（内嵌断言） */
+/** 内联条件值：求值一棵条件表达式，取其 pass 作为 bool 值 */
+export interface TriggerConditionValue {
+  condition: TriggerCondition;
+}
+
+/** 参数槽里的值组件：当前/前态值、条件筛选引用、条件布尔引用、内联条件值、列表值、条件列表值（内嵌断言） */
 export type TriggerParamRef =
   | { gamestate: string; at?: 'current' | 'before'; args?: Record<string, TriggerPathArg> }
   | { ref: string }
+  | { ref_bool: string }
+  | TriggerConditionValue
   | { list: TriggerValueExpr[] }
   | { assert: TriggerAssertFilter };
 
@@ -150,6 +157,13 @@ export type TriggerCondition = TriggerComponentBase &
   | { op: 'and'; items: TriggerCondition[] }
   | { op: 'or'; items: TriggerCondition[] }
   | { op: 'not'; item: TriggerCondition }
+  // 条件分支：test 是 bool 参数（字面量或 refs.test），只求值选中分支
+  | {
+      op: 'if';
+      test: boolean;
+      then: TriggerCondition;
+      else?: TriggerCondition;
+    }
   // 变化类叶子：判定当前步骤增量 diff
   // 归属变化：tile=any 表示存在某地块；from/to 支持 seat、任意（any）、无主/中立（null）
   | { op: 'tile_owner_changed'; tile: TriggerTileRef; from: TriggerOwnerRef; to: TriggerOwnerRef }
@@ -237,6 +251,13 @@ export type TriggerEffect = TriggerComponentBase &
   | { op: 'insert_move_intent'; force: TriggerForceRef; from: number; to: number }
   | { op: 'insert_attack_intent'; force: TriggerForceRef; from: number; to: number }
   | { op: 'insert_add_point_intent'; force: TriggerForceRef; coordinate: number; amount: number }
+  // 效果分支：test 是 bool 参数；匹配/排期时求值并冻结，只展开选中分支
+  | {
+      op: 'if';
+      test: boolean;
+      then: TriggerEffect[];
+      else?: TriggerEffect[];
+    }
   );
 
 /** 延时触发器排期项（随 GameState 存档/悔棋） */
@@ -249,6 +270,8 @@ export interface PendingTrigger {
   dueRound?: number;
   /** 排期时求值得到的筛选列表（供延时执行时效果引用） */
   filterBindings?: Record<string, TriggerFilterList>;
+  /** 排期时冻结的布尔绑定：cid → pass；效果树路径 → 冻结 bool */
+  boolBindings?: Record<string, boolean>;
   /** 排期时解析好的前态标量值（path → value） */
   preStateValues?: Record<string, unknown>;
   /** 地形实例触发器元数据；普通地图触发器缺省 */

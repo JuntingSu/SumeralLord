@@ -125,4 +125,43 @@ describe('delayed triggers', () => {
     expect(restored.triggerRuntime?.pending).toEqual(state.triggerRuntime?.pending);
     expect(restored.triggerRuntime?.firedCounts).toEqual(state.triggerRuntime?.firedCounts);
   });
+
+  it('delayed trigger freezes if.test 的 bool 绑定，并能随悔棋恢复', () => {
+    const state = init([
+      {
+        id: 'delayed-bool',
+        when: {
+          op: 'and',
+          items: [
+            { op: 'tile_owner_changed', tile: 1, from: 'any', to: 1 },
+            { op: 'state_assert', cid: 'c1', path: 'gamestate.turn', cmp: '=', value: 1 },
+          ],
+        },
+        delay: { amount: 5, unit: 'intent' },
+        effects: [
+          {
+            op: 'if',
+            test: false,
+            refs: { test: { ref_bool: 'c1' } },
+            then: [{ op: 'set_fog', enabled: true, reveal: [], hide: [] }],
+            else: [{ op: 'set_fog', enabled: false, reveal: [], hide: [] }],
+          },
+        ],
+      },
+    ]);
+    const r = applyIntent(state, { actor: { kind: 'PLAYER', seat: 1 }, intent: move(0, 1) });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const pending = r.state.triggerRuntime?.pending[0];
+    expect(pending?.boolBindings?.['0.refs.test']).toBe(true);
+    const next = applyIntent(r.state, {
+      actor: { kind: 'PLAYER', seat: 1 },
+      intent: { intentType: 'SWITCH_PHASE' },
+    });
+    expect(next.ok).toBe(true);
+    if (!next.ok) return;
+    const diff = diffGameState(r.state, next.state);
+    const restored = applyInverseDiff(next.state, diff);
+    expect(restored.triggerRuntime?.pending[0].boolBindings?.['0.refs.test']).toBe(true);
+  });
 });

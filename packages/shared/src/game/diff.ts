@@ -51,6 +51,7 @@ function cloneRuntime(r: TriggerRuntime | null): TriggerRuntime | null {
               }
             : {}),
           ...(p.preStateValues ? { preStateValues: { ...p.preStateValues } } : {}),
+          ...(p.boolBindings ? { boolBindings: { ...p.boolBindings } } : {}),
         })),
       }
     : null;
