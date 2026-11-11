@@ -17,6 +17,8 @@ import {
 } from './terrain-rules.js';
 import type { TerrainRule } from './terrain-rules.js';
 import type { TerrainRuntimeDef } from './terrain-catalog.js';
+import type { MacroDef } from './trigger/model.js';
+import { validateMacroDef } from './trigger/macro/validate.js';
 
 export const ASSET_SCHEMA_VERSION = 2 as const;
 export const REACH_RADIUS_MAX = 6;
@@ -179,12 +181,31 @@ export interface TriggerComboLogic {
   input: ComboInputSegment[];
 }
 
+/** v2：触发器组合资产升级为通用宏库 */
+export const TRIGGER_MACRO_SCHEMA_VERSION = 2 as const;
+
+export interface TriggerMacroLogic {
+  schema_version: typeof TRIGGER_MACRO_SCHEMA_VERSION;
+  macro: MacroDef;
+}
+
+export type TriggerAssetLogic = TriggerComboLogic | TriggerMacroLogic;
+
+export function isTriggerMacroLogic(raw: unknown): raw is TriggerMacroLogic {
+  return (
+    typeof raw === 'object' &&
+    raw !== null &&
+    (raw as Record<string, unknown>).schema_version === TRIGGER_MACRO_SCHEMA_VERSION &&
+    typeof (raw as Record<string, unknown>).macro === 'object'
+  );
+}
+
 /** 触发器组合素材的创建/新版本请求体 */
 export interface TriggerComboAssetInput {
   kind: 'trigger_combo';
   name: string;
   tags?: string[];
-  logic: TriggerComboLogic;
+  logic: TriggerAssetLogic;
   /** 4:3 附图（480×360 PNG data URL）；省略 = 沿用上一版，null = 无附图 */
   preview?: string | null;
 }
@@ -231,8 +252,8 @@ export interface AssetVersionMeta {
 }
 
 export interface AssetDetail extends AssetMeta {
-  /** 当前展示版本的逻辑；按 kind 区分地形 / 触发器组合 */
-  logic: TerrainLogic | TriggerComboLogic | null;
+  /** 当前展示版本的逻辑；按 kind 区分地形 / 触发器组合 / 宏 */
+  logic: TerrainLogic | TriggerAssetLogic | null;
   versions: AssetVersionMeta[];
 }
 
@@ -632,6 +653,35 @@ export function validateTriggerComboLogic(raw: unknown): string | null {
   return null;
 }
 
+/** 校验 v2 宏资产逻辑；合法返回 null。 */
+export function validateTriggerMacroLogic(raw: unknown): string | null {
+  if (!isRecord(raw)) return '宏资产逻辑必须是对象';
+  if (raw.schema_version !== TRIGGER_MACRO_SCHEMA_VERSION) {
+    return `宏资产 schema_version 必须为 ${TRIGGER_MACRO_SCHEMA_VERSION}`;
+  }
+  if (!isRecord(raw.macro)) return '宏资产缺少 macro 定义';
+  const error = validateMacroDef(raw.macro as unknown as MacroDef).find(
+    (issue) => issue.severity === 'error',
+  );
+  return error ? error.message : null;
+}
+
+/** v2 宏逻辑原样深拷贝；不需要 v1 的暴露槽清理。 */
+export function normalizeTriggerMacroLogic(raw: unknown): TriggerMacroLogic | null {
+  if (!isTriggerMacroLogic(raw)) return null;
+  try {
+    return JSON.parse(JSON.stringify(raw)) as TriggerMacroLogic;
+  } catch {
+    return null;
+  }
+}
+
+/** 统一入口：按 schema_version 选择 v2 宏或 v1 旧组合。 */
+export function normalizeTriggerAssetLogic(raw: unknown): TriggerAssetLogic | null {
+  if (isTriggerMacroLogic(raw)) return normalizeTriggerMacroLogic(raw);
+  return normalizeTriggerComboLogic(raw);
+}
+
 /** 校验组合素材的创建/新版本请求体 */
 export function validateTriggerComboDraft(raw: unknown): string | null {
   if (!isRecord(raw)) return '素材内容必须是对象';
@@ -639,6 +689,7 @@ export function validateTriggerComboDraft(raw: unknown): string | null {
   if (nameError) return nameError;
   const tagsError = validateAssetTags(raw.tags ?? []);
   if (tagsError) return tagsError;
+  if (isTriggerMacroLogic(raw.logic)) return validateTriggerMacroLogic(raw.logic);
   return validateTriggerComboLogic(raw.logic);
 }
 
@@ -695,6 +746,7 @@ export function normalizeTriggerComboLogic(raw: unknown): TriggerComboLogic | nu
 
 /** 发布前的完整性校验：未使用的暴露参数、未放入第二区的暴露参数都要拦截 */
 export function triggerComboPublishError(raw: unknown): string | null {
+  if (isTriggerMacroLogic(raw)) return validateTriggerMacroLogic(raw);
   const error = validateTriggerComboLogic(raw);
   if (error) return error;
   const logic = raw as TriggerComboLogic;

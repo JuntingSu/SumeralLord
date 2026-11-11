@@ -1039,4 +1039,48 @@ describe('触发器组合素材', () => {
     });
     expect(publishRes.statusCode).toBe(403);
   });
+
+  it('宏资产 v2：创建、回读与发布', async () => {
+    const alice = await registerAndLogin('alice');
+    const macroLogic = {
+      schema_version: 2,
+      macro: {
+        id: 'hint',
+        schemaVersion: 1,
+        version: 1,
+        kind: 'component',
+        family: 'effect',
+        slots: [],
+        body: {
+          op: 'show_text',
+          params: {
+            text_id: { kind: 'literal', value: 'hint' },
+            text: { kind: 'literal', value: '提示' },
+            placement: { kind: 'literal', type: 'position', value: 2 },
+          },
+        },
+        display: { label: '显示提示', template: [{ kind: 'text', text: '提示' }] },
+      },
+    };
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: auth(alice.token),
+      payload: { kind: 'trigger_combo', name: '宏提示', logic: macroLogic },
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data as Record<string, unknown>;
+    expect((data.logic as Record<string, unknown>).schema_version).toBe(2);
+    expect(
+      ((data.logic as Record<string, unknown>).macro as Record<string, unknown>).id,
+    ).toBe('hint');
+
+    const publish = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${data.id as string}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(publish.statusCode).toBe(200);
+    expect(publish.json().data.published).toBe(true);
+  });
 });

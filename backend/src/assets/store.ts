@@ -13,6 +13,10 @@ import {
   validateTriggerComboDraft,
   validateTriggerComboLogic,
   normalizeTriggerComboLogic,
+  normalizeTriggerAssetLogic,
+  normalizeTriggerMacroLogic,
+  validateTriggerMacroLogic,
+  isTriggerMacroLogic,
   triggerComboPublishError,
 } from '@dl/shared';
 import type {
@@ -33,6 +37,7 @@ import type {
   TerrainRef,
   TriggerComboAssetInput,
   TriggerComboLogic,
+  TriggerAssetLogic,
   TerrainResolveMissing,
   TerrainResolveResult,
   TerrainRuntimeDef,
@@ -96,7 +101,7 @@ interface ParsedInput {
 interface ParsedComboInput {
   name: string;
   tags: string[];
-  logic: TriggerComboLogic;
+  logic: TriggerAssetLogic;
   preview?: string | null;
 }
 
@@ -205,7 +210,7 @@ function parseComboInput(raw: unknown): ParsedComboInput {
   ) {
     throw new AssetError(400, 'INVALID_PARAMS', 'preview 必须是 base64 data URL、null 或省略');
   }
-  const normalized = normalizeTriggerComboLogic(input.logic);
+  const normalized = normalizeTriggerAssetLogic(input.logic);
   if (!normalized) throw new AssetError(400, 'INVALID_PARAMS', '触发器组合逻辑数据损坏');
   return {
     name: input.name.trim(),
@@ -219,10 +224,15 @@ function parseComboInput(raw: unknown): ParsedComboInput {
 function parseAssetLogic(
   kind: string,
   raw: string,
-): TerrainLogic | TriggerComboLogic | null {
+): TerrainLogic | TriggerAssetLogic | null {
   if (kind !== 'trigger_combo') return parseLogic(raw);
   try {
-    const normalized = normalizeTriggerComboLogic(JSON.parse(raw));
+    const parsed: unknown = JSON.parse(raw);
+    if (isTriggerMacroLogic(parsed)) {
+      const normalized = normalizeTriggerMacroLogic(parsed);
+      return normalized && !validateTriggerMacroLogic(normalized) ? normalized : null;
+    }
+    const normalized = normalizeTriggerComboLogic(parsed);
     if (!normalized || validateTriggerComboLogic(normalized)) return null;
     return normalized;
   } catch {
