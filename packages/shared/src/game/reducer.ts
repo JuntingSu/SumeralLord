@@ -21,7 +21,6 @@ import type { BoardGeometry } from './coord.js';
 import { neighborsOf, areAdjacent } from './coord.js';
 import type { StepDirty } from './trigger/delta.js';
 import { createStepDirty, resetStepDirty, takeDelta, trackForce, trackTile } from './trigger/delta.js';
-import { hasTerrainRules } from './trigger/terrain.js';
 import type { TextScreenPosition } from './trigger/types.js';
 import type {
   CompiledTrigger,
@@ -1219,9 +1218,9 @@ export function initState(input: InitStateInput): InitStateResult {
       `该地图使用旧版触发器（trigger_schema_version=${String(map.trigger_schema_version)}），需要作者用新编辑器重新保存`,
     );
   }
-  const terrainRuleMode =
-    hasTerrainRules(terrainDefs) ||
-    terrainDefs.some((def) => (def.logic.rules_v4?.length ?? 0) > 0);
+  const terrainRuleMode = terrainDefs.some(
+    (def) => def.logic.rules.length > 0 || (def.logic.rules_v4?.length ?? 0) > 0,
+  );
   const triggerMode = input.triggerMode === true && (hasTriggers || terrainRuleMode);
   const initialHuman = seatAssignments.find((a) => a.playerId !== null) ?? null;
   const controlledSeat = triggerMode ? (input.controlledSeat ?? initialHuman?.seat ?? null) : null;
