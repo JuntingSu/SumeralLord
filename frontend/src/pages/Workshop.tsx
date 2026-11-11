@@ -23,7 +23,7 @@ const PAGE_SIZE = 12;
 const TYPE_OPTIONS: Array<{ value: WorkshopFilter; label: string }> = [
   { value: 'all', label: '全部' },
   { value: 'terrain', label: '地形' },
-  { value: 'trigger_combo', label: '触发器组合' },
+  { value: 'trigger_combo', label: '触发器宏' },
   { value: 'map', label: '地图' },
 ];
 
@@ -148,7 +148,7 @@ export default function Workshop() {
           </Link>
           <h1 className="text-sm font-medium text-slate-300">创意工坊</h1>
         </div>
-        <span className="text-xs text-slate-500">社区地形、触发器组合与地图</span>
+        <span className="text-xs text-slate-500">社区地形、触发器宏与地图</span>
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">

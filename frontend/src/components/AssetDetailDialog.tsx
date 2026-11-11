@@ -4,8 +4,9 @@ import type {
   AssetMeta,
   TerrainConnectivity,
   TerrainLogic,
-  TriggerComboLogic,
+  TriggerAssetLogic,
 } from '@dl/shared';
+import { deriveMacroHoles, isTriggerMacroLogic } from '@dl/shared';
 import { getAsset } from '../api/assets';
 import { formatEditTime } from './MapCard';
 
@@ -15,7 +16,32 @@ const COMBO_KIND_LABEL: Record<string, string> = {
   value: '值组合',
 };
 
-function TriggerComboDetail({ logic }: { logic: TriggerComboLogic }) {
+function TriggerComboDetail({ logic }: { logic: TriggerAssetLogic }) {
+  if (isTriggerMacroLogic(logic)) {
+    const macro = logic.macro;
+    const holes = deriveMacroHoles(macro).holes;
+    return (
+      <div className="space-y-2 text-xs">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-slate-400">
+          <span>宏：{macro.id}</span>
+          <span>{macro.kind === 'component' ? '单根宏' : '片段宏'}</span>
+          <span>{macro.family}</span>
+          <span>hole：{holes.length} 个</span>
+        </div>
+        {holes.length > 0 && (
+          <ul className="space-y-1">
+            {holes.map((hole) => (
+              <li key={hole.name} className="rounded bg-slate-900/50 px-2 py-1">
+                <span className="font-medium text-slate-100">{hole.name}</span>
+                <span className="ml-2 text-slate-400">{hole.types.join(' | ')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-slate-500">显示：{macro.display.label}</p>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-slate-400">
@@ -109,7 +135,7 @@ export function AssetDetailDialog({ asset, onClose, actions, heat }: Props) {
   const terrainLogic =
     logic && current.kind === 'terrain' ? (logic as TerrainLogic) : null;
   const comboLogic =
-    logic && current.kind === 'trigger_combo' ? (logic as TriggerComboLogic) : null;
+    logic && current.kind === 'trigger_combo' ? (logic as TriggerAssetLogic) : null;
   const icon = detail?.previewUrl ?? detail?.iconUrl ?? asset.previewUrl ?? asset.iconUrl;
   const color = terrainLogic?.style.color ?? null;
   const counterText = terrainLogic

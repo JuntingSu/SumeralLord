@@ -2,7 +2,7 @@ import type { AssetMeta, AssetScope } from '@dl/shared';
 import { formatEditTime } from './MapCard';
 
 function kindLabel(kind: AssetMeta['kind']): string {
-  return kind === 'terrain' ? '地形' : '触发器组合';
+  return kind === 'terrain' ? '地形' : '触发器宏';
 }
 
 const KIND_CLASS: Record<AssetMeta['kind'], string> = {

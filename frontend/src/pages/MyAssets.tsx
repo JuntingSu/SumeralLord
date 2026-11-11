@@ -72,7 +72,7 @@ export default function MyAssets() {
             onClick={() => navigate('/profile/assets/combo/new')}
             className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
           >
-            ＋ 新建触发器组合
+            ＋ 新建触发器宏
           </button>
         </div>
       </header>
@@ -92,7 +92,7 @@ export default function MyAssets() {
           defaultSort="recent"
           emptyText={
             scope === 'mine'
-              ? '还没有素材。点击「新建地形」或「新建触发器组合」开始创作。'
+              ? '还没有素材。点击「新建地形」或「新建触发器宏」开始创作。'
               : '还没有订阅素材。去社区素材库看看。'
           }
           headerLeft={
