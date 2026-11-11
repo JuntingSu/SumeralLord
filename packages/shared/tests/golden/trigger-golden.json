@@ -1,0 +1,2825 @@
+{
+  "reducerVersion": "dev-0.3.0",
+  "scenarios": [
+    {
+      "id": "campaign-demo",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 3
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 3
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 0
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 2
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 2
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 1
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 6
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 6
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 0,
+              "strength": 2
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 0,
+              "strength": 2
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 14
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 14
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 2,
+              "strength": 3
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 2,
+              "strength": 3
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 35
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 35
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 2,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 2,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 29
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 29
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 2,
+              "strength": 2
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 2,
+              "strength": 2
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 34
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 34
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": true,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 3
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 3
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 2
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 2
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 1
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "opening"
+          },
+          {
+            "kind": "TRIGGER_TEXT_SHOW",
+            "level": 5,
+            "placement": {
+              "kind": "screen",
+              "position": "top-right"
+            },
+            "text": "战役演示：占领中央据点（第 14 格），击溃蓝方。",
+            "textId": "intro"
+          }
+        ],
+        "runtime": {
+          "firedCounts": {
+            "opening": 1
+          },
+          "intentSeq": 0,
+          "nextSerial": 1,
+          "pending": [],
+          "schemaVersion": 2,
+          "stateWatch": {},
+          "transactionSeq": 1,
+          "turnSeq": 0,
+          "visibleTexts": {
+            "intro": true
+          }
+        },
+        "stateHash": "bf7682ed"
+      },
+      "seed": "campaign-golden",
+      "steps": [
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "opening": 1
+              },
+              "intentSeq": 0,
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 1,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "intro": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "opening": 1
+            },
+            "intentSeq": 1,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 2,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "intro": true
+            }
+          },
+          "stateHash": "5cd4db54"
+        },
+        {
+          "chain": [
+            {
+              "from": "ADD_POINT",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "END"
+            },
+            {
+              "after": {
+                "counter": 1000000000,
+                "hasMovement": false,
+                "isLinked": true,
+                "owner": 1,
+                "strength": 3
+              },
+              "before": {
+                "counter": 1000000000,
+                "hasMovement": true,
+                "isLinked": true,
+                "owner": 1,
+                "strength": 3
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 0
+            },
+            {
+              "after": {
+                "counter": 1,
+                "hasMovement": false,
+                "isLinked": true,
+                "owner": 1,
+                "strength": 2
+              },
+              "before": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": true,
+                "owner": 1,
+                "strength": 2
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 1
+            },
+            {
+              "fromSeat": 1,
+              "kind": "END_TURN",
+              "level": 1,
+              "toSeat": 2,
+              "turn": 1
+            },
+            {
+              "after": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": true,
+                "owner": 2,
+                "strength": 2
+              },
+              "before": {
+                "counter": 1,
+                "hasMovement": false,
+                "isLinked": true,
+                "owner": 2,
+                "strength": 2
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 34
+            },
+            {
+              "after": {
+                "counter": 1000000000,
+                "hasMovement": true,
+                "isLinked": true,
+                "owner": 2,
+                "strength": 3
+              },
+              "before": {
+                "counter": 1000000000,
+                "hasMovement": false,
+                "isLinked": true,
+                "owner": 2,
+                "strength": 3
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 35
+            },
+            {
+              "from": "PREPARE",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 2,
+              "to": "ACTION"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [
+              {
+                "before": {
+                  "alive": true,
+                  "computer": 255,
+                  "exists": true,
+                  "flag": 2,
+                  "isAI": true,
+                  "name": "蓝方",
+                  "playerId": null,
+                  "points": 0,
+                  "seat": 2,
+                  "team": 2
+                },
+                "seat": 2
+              }
+            ],
+            "humanPlayerId": 1,
+            "phase": "ADD_POINT",
+            "tiles": [
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1000000000,
+                    "hasMovement": true,
+                    "isLinked": true,
+                    "owner": 1,
+                    "strength": 3
+                  },
+                  "terrain": 1
+                },
+                "index": 0
+              },
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1,
+                    "hasMovement": true,
+                    "isLinked": true,
+                    "owner": 1,
+                    "strength": 2
+                  },
+                  "terrain": 0
+                },
+                "index": 1
+              },
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1,
+                    "hasMovement": false,
+                    "isLinked": true,
+                    "owner": 2,
+                    "strength": 2
+                  },
+                  "terrain": 0
+                },
+                "index": 34
+              },
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1000000000,
+                    "hasMovement": false,
+                    "isLinked": true,
+                    "owner": 2,
+                    "strength": 3
+                  },
+                  "terrain": 1
+                },
+                "index": 35
+              }
+            ],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "opening": 1
+              },
+              "intentSeq": 1,
+              "lastIntentType": "SWITCH_PHASE",
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 2,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "intro": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "opening": 1
+            },
+            "intentSeq": 2,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 3,
+            "turnSeq": 1,
+            "visibleTexts": {
+              "intro": true
+            }
+          },
+          "stateHash": "daf7a89f"
+        }
+      ]
+    },
+    {
+      "id": "dawn-trigger",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 2,
+              "strength": 2
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 2,
+              "strength": 2
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 16
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 16
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 2,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 2,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 8
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 8
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 2,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 2,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 15
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 15
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 32
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 32
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 2,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 2,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 48
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 48
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 2
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 2
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 64
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 64
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 65
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 65
+          },
+          {
+            "after": {
+              "counter": 1000000000,
+              "hasMovement": true,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 2
+            },
+            "before": {
+              "counter": 1000000000,
+              "hasMovement": false,
+              "isLinked": true,
+              "owner": 1,
+              "strength": 2
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 64
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "show-a"
+          },
+          {
+            "kind": "TRIGGER_TEXT_SHOW",
+            "level": 5,
+            "placement": {
+              "kind": "screen",
+              "position": "top"
+            },
+            "text": "欢迎来到昏晓",
+            "textId": "dawn-a"
+          }
+        ],
+        "runtime": {
+          "firedCounts": {
+            "show-a": 1
+          },
+          "intentSeq": 0,
+          "nextSerial": 2,
+          "pending": [
+            {
+              "dueIntentSeq": 1,
+              "serial": 1,
+              "triggerId": "hide-a"
+            }
+          ],
+          "schemaVersion": 2,
+          "stateWatch": {
+            "hide-a": true,
+            "show-b": false
+          },
+          "transactionSeq": 1,
+          "turnSeq": 0,
+          "visibleTexts": {
+            "dawn-a": true
+          }
+        },
+        "stateHash": "a891906a"
+      },
+      "seed": "dawn-golden",
+      "steps": [
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "hide-a"
+            },
+            {
+              "kind": "TRIGGER_TEXT_HIDE",
+              "level": 5,
+              "textId": "dawn-a"
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "show-b"
+            },
+            {
+              "kind": "TRIGGER_TEXT_SHOW",
+              "level": 5,
+              "placement": {
+                "kind": "tile",
+                "tile": 3
+              },
+              "text": "请占领坐标3",
+              "textId": "dawn-b"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "show-a": 1
+              },
+              "intentSeq": 0,
+              "nextSerial": 2,
+              "pending": [
+                {
+                  "dueIntentSeq": 1,
+                  "serial": 1,
+                  "triggerId": "hide-a"
+                }
+              ],
+              "schemaVersion": 2,
+              "stateWatch": {
+                "hide-a": true,
+                "show-b": false
+              },
+              "transactionSeq": 1,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "dawn-a": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "hide-a": 1,
+              "show-a": 1,
+              "show-b": 1
+            },
+            "intentSeq": 1,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 2,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {
+              "hide-a": true,
+              "show-b": true
+            },
+            "transactionSeq": 2,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "dawn-b": true
+            }
+          },
+          "stateHash": "0492ef10"
+        }
+      ]
+    },
+    {
+      "id": "action-chain",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          }
+        ],
+        "runtime": {
+          "firedCounts": {},
+          "intentSeq": 0,
+          "nextSerial": 1,
+          "pending": [],
+          "schemaVersion": 2,
+          "stateWatch": {},
+          "transactionSeq": 1,
+          "turnSeq": 0
+        },
+        "stateHash": "7e2a8322"
+      },
+      "seed": "golden-action",
+      "steps": [
+        {
+          "chain": [
+            {
+              "from": 0,
+              "kind": "MOVE",
+              "level": 1,
+              "to": 1
+            },
+            {
+              "kind": "DESPAWN",
+              "level": 2,
+              "soldier": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "tile": 0
+            },
+            {
+              "branches": [],
+              "kind": "BREAK",
+              "level": 3,
+              "tile": 0
+            },
+            {
+              "kind": "SPAWN",
+              "level": 2,
+              "soldier": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "tile": 1
+            },
+            {
+              "kind": "REJOIN",
+              "level": 3,
+              "tile": 1
+            },
+            {
+              "after": {
+                "counter": 1,
+                "hasMovement": false,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "before": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 1
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "occupy"
+            },
+            {
+              "kind": "TRIGGER_TEXT_SHOW",
+              "level": 5,
+              "placement": {
+                "kind": "screen",
+                "position": "top-right"
+              },
+              "text": "occupy",
+              "textId": "occupy"
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "clear-seat-2"
+            },
+            {
+              "kind": "FORCE_CLEAR",
+              "level": 4,
+              "reason": "trigger",
+              "seat": 2
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "seat-2-gone"
+            },
+            {
+              "kind": "TRIGGER_TEXT_SHOW",
+              "level": 5,
+              "placement": {
+                "kind": "screen",
+                "position": "top-right"
+              },
+              "text": "seat-2-gone",
+              "textId": "seat-2-gone"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [
+              {
+                "before": {
+                  "alive": true,
+                  "computer": 255,
+                  "exists": true,
+                  "flag": 3,
+                  "isAI": false,
+                  "name": "势力2",
+                  "playerId": 2,
+                  "points": 0,
+                  "seat": 2,
+                  "team": 2
+                },
+                "seat": 2
+              }
+            ],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1,
+                    "hasMovement": true,
+                    "isLinked": false,
+                    "owner": 1,
+                    "strength": 1
+                  },
+                  "terrain": 0
+                },
+                "index": 0
+              },
+              {
+                "before": {
+                  "soldier": null,
+                  "terrain": 0
+                },
+                "index": 1
+              }
+            ],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {},
+              "intentSeq": 0,
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 1,
+              "turnSeq": 0
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "from": 0,
+            "intentType": "MOVE",
+            "to": 1
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "clear-seat-2": 1,
+              "occupy": 1,
+              "seat-2-gone": 1
+            },
+            "intentSeq": 1,
+            "lastIntentType": "MOVE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 2,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "occupy": true,
+              "seat-2-gone": true
+            }
+          },
+          "stateHash": "77440073"
+        },
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "clear-seat-2": 1,
+                "occupy": 1,
+                "seat-2-gone": 1
+              },
+              "intentSeq": 1,
+              "lastIntentType": "MOVE",
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 2,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "occupy": true,
+                "seat-2-gone": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "clear-seat-2": 1,
+              "occupy": 1,
+              "seat-2-gone": 1
+            },
+            "intentSeq": 2,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 3,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "occupy": true,
+              "seat-2-gone": true
+            }
+          },
+          "stateHash": "79e3d35c"
+        }
+      ]
+    },
+    {
+      "id": "world-phase-turn",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "turn-1"
+          },
+          {
+            "kind": "TRIGGER_TEXT_SHOW",
+            "level": 5,
+            "placement": {
+              "kind": "screen",
+              "position": "top-right"
+            },
+            "text": "turn-1",
+            "textId": "turn-1"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "player-action-start"
+          },
+          {
+            "kind": "TRIGGER_TEXT_SHOW",
+            "level": 5,
+            "placement": {
+              "kind": "screen",
+              "position": "top-right"
+            },
+            "text": "player-action-start",
+            "textId": "player-action-start"
+          }
+        ],
+        "runtime": {
+          "firedCounts": {
+            "player-action-start": 1,
+            "turn-1": 1
+          },
+          "intentSeq": 0,
+          "nextSerial": 1,
+          "pending": [],
+          "schemaVersion": 2,
+          "stateWatch": {},
+          "transactionSeq": 1,
+          "turnSeq": 0,
+          "visibleTexts": {
+            "player-action-start": true,
+            "turn-1": true
+          }
+        },
+        "stateHash": "e653311b"
+      },
+      "seed": "golden-world",
+      "steps": [
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "player-action-end"
+            },
+            {
+              "kind": "TRIGGER_TEXT_SHOW",
+              "level": 5,
+              "placement": {
+                "kind": "screen",
+                "position": "top-right"
+              },
+              "text": "player-action-end",
+              "textId": "player-action-end"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "player-action-start": 1,
+                "turn-1": 1
+              },
+              "intentSeq": 0,
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 1,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "player-action-start": true,
+                "turn-1": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "player-action-end": 1,
+              "player-action-start": 1,
+              "turn-1": 1
+            },
+            "intentSeq": 1,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 2,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "player-action-end": true,
+              "player-action-start": true,
+              "turn-1": true
+            }
+          },
+          "stateHash": "894ae093"
+        },
+        {
+          "chain": [
+            {
+              "from": "ADD_POINT",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "END"
+            },
+            {
+              "after": {
+                "counter": 1,
+                "hasMovement": false,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "before": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 0
+            },
+            {
+              "fromSeat": 1,
+              "kind": "END_TURN",
+              "level": 1,
+              "toSeat": 2,
+              "turn": 1
+            },
+            {
+              "from": "PREPARE",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 2,
+              "to": "ACTION"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ADD_POINT",
+            "tiles": [
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1,
+                    "hasMovement": true,
+                    "isLinked": false,
+                    "owner": 1,
+                    "strength": 1
+                  },
+                  "terrain": 0
+                },
+                "index": 0
+              }
+            ],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "player-action-end": 1,
+                "player-action-start": 1,
+                "turn-1": 1
+              },
+              "intentSeq": 1,
+              "lastIntentType": "SWITCH_PHASE",
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 2,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "player-action-end": true,
+                "player-action-start": true,
+                "turn-1": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "player-action-end": 1,
+              "player-action-start": 1,
+              "turn-1": 1
+            },
+            "intentSeq": 2,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 3,
+            "turnSeq": 1,
+            "visibleTexts": {
+              "player-action-end": true,
+              "player-action-start": true,
+              "turn-1": true
+            }
+          },
+          "stateHash": "41f214ba"
+        },
+        {
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": false,
+          "reason": "NOT_YOUR_TURN",
+          "runtime": {
+            "firedCounts": {
+              "player-action-end": 1,
+              "player-action-start": 1,
+              "turn-1": 1
+            },
+            "intentSeq": 2,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 3,
+            "turnSeq": 1,
+            "visibleTexts": {
+              "player-action-end": true,
+              "player-action-start": true,
+              "turn-1": true
+            }
+          },
+          "stateHash": "41f214ba"
+        }
+      ]
+    },
+    {
+      "id": "state-assert-and-values",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "assert-turn"
+          },
+          {
+            "kind": "TRIGGER_TEXT_SHOW",
+            "level": 5,
+            "placement": {
+              "kind": "screen",
+              "position": "top-right"
+            },
+            "text": "assert-turn",
+            "textId": "assert-turn"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "assert-current-seat"
+          },
+          {
+            "kind": "TRIGGER_TEXT_SHOW",
+            "level": 5,
+            "placement": {
+              "kind": "screen",
+              "position": "top-right"
+            },
+            "text": "assert-current-seat",
+            "textId": "assert-current-seat"
+          }
+        ],
+        "runtime": {
+          "firedCounts": {
+            "assert-current-seat": 1,
+            "assert-turn": 1
+          },
+          "intentSeq": 0,
+          "nextSerial": 1,
+          "pending": [],
+          "schemaVersion": 2,
+          "stateWatch": {
+            "assert-current-seat": true,
+            "assert-turn": true
+          },
+          "transactionSeq": 1,
+          "turnSeq": 0,
+          "visibleTexts": {
+            "assert-current-seat": true,
+            "assert-turn": true
+          }
+        },
+        "stateHash": "be1fbd3f"
+      },
+      "seed": "golden-state",
+      "steps": [
+        {
+          "chain": [
+            {
+              "from": 0,
+              "kind": "MOVE",
+              "level": 1,
+              "to": 1
+            },
+            {
+              "kind": "DESPAWN",
+              "level": 2,
+              "soldier": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "tile": 0
+            },
+            {
+              "branches": [],
+              "kind": "BREAK",
+              "level": 3,
+              "tile": 0
+            },
+            {
+              "kind": "SPAWN",
+              "level": 2,
+              "soldier": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "tile": 1
+            },
+            {
+              "kind": "REJOIN",
+              "level": 3,
+              "tile": 1
+            },
+            {
+              "after": {
+                "counter": 1,
+                "hasMovement": false,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "before": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 1
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "strength-changed"
+            },
+            {
+              "kind": "TRIGGER_TEXT_SHOW",
+              "level": 5,
+              "placement": {
+                "kind": "screen",
+                "position": "top-right"
+              },
+              "text": "strength-changed",
+              "textId": "strength-changed"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1,
+                    "hasMovement": true,
+                    "isLinked": false,
+                    "owner": 1,
+                    "strength": 1
+                  },
+                  "terrain": 0
+                },
+                "index": 0
+              },
+              {
+                "before": {
+                  "soldier": null,
+                  "terrain": 0
+                },
+                "index": 1
+              }
+            ],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "assert-current-seat": 1,
+                "assert-turn": 1
+              },
+              "intentSeq": 0,
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {
+                "assert-current-seat": true,
+                "assert-turn": true
+              },
+              "transactionSeq": 1,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "assert-current-seat": true,
+                "assert-turn": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "from": 0,
+            "intentType": "MOVE",
+            "to": 1
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "assert-current-seat": 1,
+              "assert-turn": 1,
+              "strength-changed": 1
+            },
+            "intentSeq": 1,
+            "lastIntentType": "MOVE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {
+              "assert-current-seat": true,
+              "assert-turn": true
+            },
+            "transactionSeq": 2,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "assert-current-seat": true,
+              "assert-turn": true,
+              "strength-changed": true
+            }
+          },
+          "stateHash": "140f5429"
+        },
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "assert-current-seat": 1,
+                "assert-turn": 1,
+                "strength-changed": 1
+              },
+              "intentSeq": 1,
+              "lastIntentType": "MOVE",
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {
+                "assert-current-seat": true,
+                "assert-turn": true
+              },
+              "transactionSeq": 2,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "assert-current-seat": true,
+                "assert-turn": true,
+                "strength-changed": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "assert-current-seat": 1,
+              "assert-turn": 1,
+              "strength-changed": 1
+            },
+            "intentSeq": 2,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {
+              "assert-current-seat": true,
+              "assert-turn": true
+            },
+            "transactionSeq": 3,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "assert-current-seat": true,
+              "assert-turn": true,
+              "strength-changed": true
+            }
+          },
+          "stateHash": "3751ff96"
+        }
+      ]
+    },
+    {
+      "id": "delay-units",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          }
+        ],
+        "runtime": {
+          "firedCounts": {},
+          "intentSeq": 0,
+          "nextSerial": 3,
+          "pending": [
+            {
+              "dueTurnSeq": 1,
+              "serial": 1,
+              "triggerId": "delay-turn"
+            },
+            {
+              "dueRound": 2,
+              "serial": 2,
+              "triggerId": "delay-round"
+            }
+          ],
+          "schemaVersion": 2,
+          "stateWatch": {},
+          "transactionSeq": 1,
+          "turnSeq": 0
+        },
+        "stateHash": "be0d17ef"
+      },
+      "seed": "golden-delay",
+      "steps": [
+        {
+          "chain": [
+            {
+              "from": 0,
+              "kind": "MOVE",
+              "level": 1,
+              "to": 1
+            },
+            {
+              "kind": "DESPAWN",
+              "level": 2,
+              "soldier": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "tile": 0
+            },
+            {
+              "branches": [],
+              "kind": "BREAK",
+              "level": 3,
+              "tile": 0
+            },
+            {
+              "kind": "SPAWN",
+              "level": 2,
+              "soldier": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "tile": 1
+            },
+            {
+              "kind": "REJOIN",
+              "level": 3,
+              "tile": 1
+            },
+            {
+              "after": {
+                "counter": 1,
+                "hasMovement": false,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "before": {
+                "counter": 1,
+                "hasMovement": true,
+                "isLinked": false,
+                "owner": 1,
+                "strength": 1
+              },
+              "kind": "UPDATE",
+              "level": 2,
+              "tile": 1
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [
+              {
+                "before": {
+                  "soldier": {
+                    "counter": 1,
+                    "hasMovement": true,
+                    "isLinked": false,
+                    "owner": 1,
+                    "strength": 1
+                  },
+                  "terrain": 0
+                },
+                "index": 0
+              },
+              {
+                "before": {
+                  "soldier": null,
+                  "terrain": 0
+                },
+                "index": 1
+              }
+            ],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {},
+              "intentSeq": 0,
+              "nextSerial": 3,
+              "pending": [
+                {
+                  "dueTurnSeq": 1,
+                  "serial": 1,
+                  "triggerId": "delay-turn"
+                },
+                {
+                  "dueRound": 2,
+                  "serial": 2,
+                  "triggerId": "delay-round"
+                }
+              ],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 1,
+              "turnSeq": 0
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "from": 0,
+            "intentType": "MOVE",
+            "to": 1
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {},
+            "intentSeq": 1,
+            "lastIntentType": "MOVE",
+            "nextSerial": 4,
+            "pending": [
+              {
+                "dueTurnSeq": 1,
+                "serial": 1,
+                "triggerId": "delay-turn"
+              },
+              {
+                "dueRound": 2,
+                "serial": 2,
+                "triggerId": "delay-round"
+              },
+              {
+                "dueIntentSeq": 2,
+                "serial": 3,
+                "triggerId": "delay-intent"
+              }
+            ],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 2,
+            "turnSeq": 0
+          },
+          "stateHash": "559d567f"
+        },
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "delay-intent"
+            },
+            {
+              "kind": "TRIGGER_TEXT_SHOW",
+              "level": 5,
+              "placement": {
+                "kind": "screen",
+                "position": "top-right"
+              },
+              "text": "delay-intent",
+              "textId": "delay-intent"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {},
+              "intentSeq": 1,
+              "lastIntentType": "MOVE",
+              "nextSerial": 4,
+              "pending": [
+                {
+                  "dueTurnSeq": 1,
+                  "serial": 1,
+                  "triggerId": "delay-turn"
+                },
+                {
+                  "dueRound": 2,
+                  "serial": 2,
+                  "triggerId": "delay-round"
+                },
+                {
+                  "dueIntentSeq": 2,
+                  "serial": 3,
+                  "triggerId": "delay-intent"
+                }
+              ],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 2,
+              "turnSeq": 0
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "delay-intent": 1
+            },
+            "intentSeq": 2,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 4,
+            "pending": [
+              {
+                "dueTurnSeq": 1,
+                "serial": 1,
+                "triggerId": "delay-turn"
+              },
+              {
+                "dueRound": 2,
+                "serial": 2,
+                "triggerId": "delay-round"
+              }
+            ],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 3,
+            "turnSeq": 0,
+            "visibleTexts": {
+              "delay-intent": true
+            }
+          },
+          "stateHash": "8c8b90a5"
+        },
+        {
+          "chain": [
+            {
+              "from": "ADD_POINT",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "END"
+            },
+            {
+              "fromSeat": 1,
+              "kind": "END_TURN",
+              "level": 1,
+              "toSeat": 2,
+              "turn": 1
+            },
+            {
+              "from": "PREPARE",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 2,
+              "to": "ACTION"
+            },
+            {
+              "kind": "TRIGGER_FIRE",
+              "level": 5,
+              "triggerId": "delay-turn"
+            },
+            {
+              "kind": "TRIGGER_TEXT_SHOW",
+              "level": 5,
+              "placement": {
+                "kind": "screen",
+                "position": "top-right"
+              },
+              "text": "delay-turn",
+              "textId": "delay-turn"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ADD_POINT",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "delay-intent": 1
+              },
+              "intentSeq": 2,
+              "lastIntentType": "SWITCH_PHASE",
+              "nextSerial": 4,
+              "pending": [
+                {
+                  "dueTurnSeq": 1,
+                  "serial": 1,
+                  "triggerId": "delay-turn"
+                },
+                {
+                  "dueRound": 2,
+                  "serial": 2,
+                  "triggerId": "delay-round"
+                }
+              ],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 3,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "delay-intent": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "delay-intent": 1,
+              "delay-turn": 1
+            },
+            "intentSeq": 3,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 4,
+            "pending": [
+              {
+                "dueRound": 2,
+                "serial": 2,
+                "triggerId": "delay-round"
+              }
+            ],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 4,
+            "turnSeq": 1,
+            "visibleTexts": {
+              "delay-intent": true,
+              "delay-turn": true
+            }
+          },
+          "stateHash": "92e957f4"
+        }
+      ]
+    },
+    {
+      "id": "text-choice-control",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "choice"
+          },
+          {
+            "blocking": true,
+            "kind": "TRIGGER_TEXT_SHOW",
+            "level": 5,
+            "options": [
+              "A",
+              "B"
+            ],
+            "placement": {
+              "kind": "screen",
+              "position": "top"
+            },
+            "text": "请选择",
+            "textId": "choice"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "fog"
+          },
+          {
+            "kind": "FOG_CHANGE",
+            "level": 5,
+            "overrides": {
+              "enabled": true,
+              "hidden": [],
+              "revealed": [
+                0,
+                1
+              ]
+            }
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "force-patch"
+          },
+          {
+            "kind": "FORCE_UPDATE",
+            "level": 5,
+            "patch": {
+              "computer": "unchanged",
+              "flag": "unchanged",
+              "name": "unchanged",
+              "points": 5,
+              "team": "unchanged"
+            },
+            "seat": 1
+          }
+        ],
+        "runtime": {
+          "firedCounts": {
+            "choice": 1,
+            "fog": 1,
+            "force-patch": 1
+          },
+          "intentSeq": 0,
+          "nextSerial": 1,
+          "pending": [],
+          "pendingChoices": {
+            "choice": 2
+          },
+          "schemaVersion": 2,
+          "stateWatch": {},
+          "transactionSeq": 1,
+          "turnSeq": 0,
+          "visibleTexts": {
+            "choice": true
+          }
+        },
+        "stateHash": "3781d438"
+      },
+      "seed": "golden-text",
+      "steps": [
+        {
+          "chain": [
+            {
+              "index": 0,
+              "kind": "TRIGGER_TEXT_CHOOSE",
+              "level": 5,
+              "textId": "choice"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": {
+              "enabled": true,
+              "hidden": [],
+              "revealed": [
+                0,
+                1
+              ]
+            },
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "choice": 1,
+                "fog": 1,
+                "force-patch": 1
+              },
+              "intentSeq": 0,
+              "nextSerial": 1,
+              "pending": [],
+              "pendingChoices": {
+                "choice": 2
+              },
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 1,
+              "turnSeq": 0,
+              "visibleTexts": {
+                "choice": true
+              }
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "index": 0,
+            "intentType": "CHOOSE_TEXT",
+            "textId": "choice"
+          },
+          "ok": true,
+          "runtime": {
+            "choiceValues": {
+              "choice": 0
+            },
+            "firedCounts": {
+              "choice": 1,
+              "fog": 1,
+              "force-patch": 1
+            },
+            "intentSeq": 1,
+            "lastIntentType": "CHOOSE_TEXT",
+            "nextSerial": 1,
+            "pending": [],
+            "pendingChoices": {},
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 2,
+            "turnSeq": 0,
+            "visibleTexts": {}
+          },
+          "stateHash": "c434e28b"
+        },
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": {
+              "enabled": true,
+              "hidden": [],
+              "revealed": [
+                0,
+                1
+              ]
+            },
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "choiceValues": {
+                "choice": 0
+              },
+              "firedCounts": {
+                "choice": 1,
+                "fog": 1,
+                "force-patch": 1
+              },
+              "intentSeq": 1,
+              "lastIntentType": "CHOOSE_TEXT",
+              "nextSerial": 1,
+              "pending": [],
+              "pendingChoices": {},
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 2,
+              "turnSeq": 0,
+              "visibleTexts": {}
+            },
+            "turn": 1,
+            "turnOrder": [
+              1,
+              2,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "choiceValues": {
+              "choice": 0
+            },
+            "firedCounts": {
+              "choice": 1,
+              "fog": 1,
+              "force-patch": 1
+            },
+            "intentSeq": 2,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "pendingChoices": {},
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 3,
+            "turnSeq": 0,
+            "visibleTexts": {}
+          },
+          "stateHash": "38b5c424"
+        }
+      ]
+    },
+    {
+      "id": "order-and-insert-intents",
+      "init": {
+        "chain": [
+          {
+            "kind": "INIT",
+            "level": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 0
+          },
+          {
+            "from": "PREPARE",
+            "kind": "SWITCH_PHASE",
+            "level": 1,
+            "seat": 1,
+            "to": "ACTION"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "order"
+          },
+          {
+            "kind": "TURN_ORDER_CHANGE",
+            "level": 5,
+            "order": [
+              2,
+              1,
+              3
+            ]
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "insert-move"
+          },
+          {
+            "from": 0,
+            "kind": "MOVE",
+            "level": 1,
+            "to": 1
+          },
+          {
+            "kind": "DESPAWN",
+            "level": 2,
+            "soldier": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "tile": 0
+          },
+          {
+            "branches": [],
+            "kind": "BREAK",
+            "level": 3,
+            "tile": 0
+          },
+          {
+            "kind": "SPAWN",
+            "level": 2,
+            "soldier": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "tile": 1
+          },
+          {
+            "kind": "REJOIN",
+            "level": 3,
+            "tile": 1
+          },
+          {
+            "after": {
+              "counter": 1,
+              "hasMovement": false,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "before": {
+              "counter": 1,
+              "hasMovement": true,
+              "isLinked": false,
+              "owner": 1,
+              "strength": 1
+            },
+            "kind": "UPDATE",
+            "level": 2,
+            "tile": 1
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "insert-attack"
+          },
+          {
+            "kind": "TRIGGER_FIRE",
+            "level": 5,
+            "triggerId": "insert-add-point"
+          }
+        ],
+        "runtime": {
+          "firedCounts": {
+            "insert-add-point": 1,
+            "insert-attack": 1,
+            "insert-move": 1,
+            "order": 1
+          },
+          "intentSeq": 0,
+          "lastIntentType": "MOVE",
+          "nextSerial": 1,
+          "pending": [],
+          "schemaVersion": 2,
+          "stateWatch": {},
+          "transactionSeq": 1,
+          "turnSeq": 0
+        },
+        "stateHash": "c44979af"
+      },
+      "seed": "golden-insert",
+      "steps": [
+        {
+          "chain": [
+            {
+              "from": "ACTION",
+              "kind": "SWITCH_PHASE",
+              "level": 1,
+              "seat": 1,
+              "to": "ADD_POINT"
+            }
+          ],
+          "diff": {
+            "controlledSeat": 1,
+            "currentSeat": 1,
+            "finished": false,
+            "fogOverrides": null,
+            "forces": [],
+            "humanPlayerId": 1,
+            "phase": "ACTION",
+            "tiles": [],
+            "triggerMode": true,
+            "triggerRuntime": {
+              "firedCounts": {
+                "insert-add-point": 1,
+                "insert-attack": 1,
+                "insert-move": 1,
+                "order": 1
+              },
+              "intentSeq": 0,
+              "lastIntentType": "MOVE",
+              "nextSerial": 1,
+              "pending": [],
+              "schemaVersion": 2,
+              "stateWatch": {},
+              "transactionSeq": 1,
+              "turnSeq": 0
+            },
+            "turn": 1,
+            "turnOrder": [
+              2,
+              1,
+              3
+            ],
+            "winners": null,
+            "winningTeam": null
+          },
+          "intent": {
+            "intentType": "SWITCH_PHASE"
+          },
+          "ok": true,
+          "runtime": {
+            "firedCounts": {
+              "insert-add-point": 1,
+              "insert-attack": 1,
+              "insert-move": 1,
+              "order": 1
+            },
+            "intentSeq": 1,
+            "lastIntentType": "SWITCH_PHASE",
+            "nextSerial": 1,
+            "pending": [],
+            "schemaVersion": 2,
+            "stateWatch": {},
+            "transactionSeq": 2,
+            "turnSeq": 0
+          },
+          "stateHash": "31b62aa0"
+        }
+      ]
+    }
+  ]
+}
