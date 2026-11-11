@@ -11,3 +11,4 @@ export * from './maps/validate.js';
 export * from './maps/terrain-remap.js';
 export * from './pve.js';
 export * from './demo.js';
+export * from './trigger/index.js';

@@ -47,7 +47,11 @@ export default tseslint.config(
   },
   // 对局逻辑层：确定性硬约束
   {
-    files: ['packages/shared/src/game/**/*.ts', 'frontend/src/game/**/*.ts'],
+    files: [
+      'packages/shared/src/game/**/*.ts',
+      'packages/shared/src/trigger/**/*.ts',
+      'frontend/src/game/**/*.ts',
+    ],
     rules: determinismRules,
   },
 );

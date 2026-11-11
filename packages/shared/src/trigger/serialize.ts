@@ -1,0 +1,317 @@
+// 序列化（§10.1）：默认实例、规范化、JSON round-trip。
+// ComponentNode 本身就是 JSON 形状；这里负责“合法实例 → 稳定 JSON”的规范化。
+import type {
+  ComponentDef,
+  ComponentFamily,
+  ComponentNode,
+  ComponentNodeObject,
+  LiteralValue,
+  MacroInstance,
+  ParamDef,
+  ParamValue,
+} from './model.js';
+import { findParam, flattenParamValues, groupParamValues, isParamActive } from './params.js';
+import { componentsOf, getComponent } from './spec/registry.js';
+import {
+  parseStatePath,
+  stateArgTypeId,
+  stateKindTypeId,
+  statePathSupported,
+} from './state-paths.js';
+import type { DefaultContext } from './types/defaults.js';
+import { defaultParamValues, typeDefault } from './types/defaults.js';
+import { paramSelectedType } from './types/param-type.js';
+import { parseGenericTypeId } from './types/catalog.js';
+
+export function isMacroInstance(node: ComponentNode): node is MacroInstance {
+  return 'kind' in node && node.kind === 'macro';
+}
+
+/** 值组件的默认子节点；只挑无 slot 的叶子，避免递归。 */
+function defaultSlotChild(kind: 'condition' | 'effect', ctx: DefaultContext): ComponentNodeObject | undefined {
+  const leaf = componentsOf(kind).find((def) => !def.slots || def.slots.length === 0);
+  return leaf ? defaultComponentNode(leaf, ctx) : undefined;
+}
+
+function defaultSlots(def: ComponentDef, ctx: DefaultContext): Record<string, ComponentNode | ComponentNode[]> {
+  const slots: Record<string, ComponentNode | ComponentNode[]> = {};
+  for (const slot of def.slots ?? []) {
+    const child = defaultSlotChild(slot.slotKind, ctx);
+    if (!child) continue;
+    if (slot.cardinality === 'list') {
+      slots[slot.name] = [child];
+    } else if (!slot.optional) {
+      slots[slot.name] = child;
+    }
+  }
+  return slots;
+}
+
+/**
+ * state_assert / state_value 的 path 依赖参数：
+ * path 默认值已知时补出 args 与预期值默认。
+ */
+function fillPathDefaults(node: ComponentNodeObject, def: ComponentDef, ctx: DefaultContext): void {
+  const pathValue = node.params.path;
+  if (pathValue?.kind !== 'literal' || typeof pathValue.value !== 'string') return;
+  const parsed = parseStatePath(pathValue.value);
+  if (!parsed || !statePathSupported(parsed.def)) return;
+
+  const argsDef = findParam(def, 'args');
+  if (argsDef?.dynamicGroup === 'pathArgs' && parsed.def.params.length > 0) {
+    const fields: Record<string, ParamValue> = {};
+    for (const arg of parsed.def.params) {
+      const value = typeDefault(stateArgTypeId(arg), ctx);
+      if (value !== undefined) fields[arg] = { kind: 'literal', value };
+    }
+    if (Object.keys(fields).length > 0) node.params.args = { kind: 'args', fields };
+  }
+
+  const valueDef = findParam(def, 'value');
+  if (valueDef && valueDef.type.kind === 'dynamic') {
+    const typeId = stateKindTypeId(parsed.def.kind, parsed.def.kind === 'owner');
+    const value = typeDefault(typeId, ctx);
+    if (value !== undefined) node.params.value = { kind: 'literal', value };
+  }
+}
+
+/** 按 spec 生成默认实例；结构节点的必填 slot 用同类叶子组件填充。 */
+export function defaultComponentNode(def: ComponentDef, ctx: DefaultContext): ComponentNodeObject {
+  const node: ComponentNodeObject = {
+    op: def.op,
+    params: defaultParamValues(def, ctx),
+  };
+  if (def.slots?.length) {
+    node.slots = defaultSlots(def, ctx);
+  }
+  fillPathDefaults(node, def, ctx);
+  return node;
+}
+
+function normalizeParamValue(value: ParamValue, param: ParamDef | undefined): ParamValue {
+  switch (value.kind) {
+    case 'modifier':
+      return value;
+    case 'patch':
+    case 'args': {
+      const fields: Record<string, ParamValue> = {};
+      for (const [key, inner] of Object.entries(value.fields)) {
+        fields[key] = normalizeParamValue(inner, undefined);
+      }
+      return { kind: value.kind, fields };
+    }
+    case 'value': {
+      if (isMacroInstance(value.node)) return value;
+      const childDef = getComponent('value', value.node.op);
+      if (!childDef) return value;
+      return { kind: 'value', node: normalizeComponentNode(value.node, childDef) };
+    }
+    case 'literal': {
+      const accepted = param?.type.kind === 'static' ? param.type.accepted : [];
+      const type = value.type ?? (param ? paramSelectedType(param) : undefined);
+      const needsType =
+        accepted.length > 1 || (type !== undefined && parseGenericTypeId(type) !== null);
+      return needsType && type
+        ? { kind: 'literal', type, value: value.value }
+        : { kind: 'literal', value: value.value };
+    }
+  }
+}
+
+function normalizeChild(node: ComponentNode, family: ComponentFamily): ComponentNode {
+  if (isMacroInstance(node)) return cloneComponentNode(node);
+  const def = getComponent(family, node.op);
+  return def ? normalizeComponentNode(node, def) : cloneComponentNode(node);
+}
+
+function normalizeSlots(
+  slots: Readonly<Record<string, ComponentNode | ComponentNode[] | undefined>>,
+  def: ComponentDef,
+): Record<string, ComponentNode | ComponentNode[]> {
+  const out: Record<string, ComponentNode | ComponentNode[]> = {};
+  for (const slot of def.slots ?? []) {
+    const value = slots[slot.name];
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      out[slot.name] = value.map((child) => normalizeChild(child, slot.slotKind));
+    } else {
+      out[slot.name] = normalizeChild(value, slot.slotKind);
+    }
+  }
+  return out;
+}
+
+/**
+ * 规范化：展平 patch → 去未激活/未声明参数 → 补多类型 type 标签 → 重新分组。
+ * 假定输入已通过实例校验；非法节点请先走 validate。
+ */
+export function normalizeComponentNode(node: ComponentNodeObject, def: ComponentDef): ComponentNodeObject {
+  const flat = flattenParamValues(node.params);
+  const active: Record<string, ParamValue> = {};
+  for (const param of def.params) {
+    const value = flat[param.key];
+    if (!value) continue;
+    if (!isParamActive(param, def, flat)) continue;
+    if (param.dynamicGroup) {
+      active[param.key] = value;
+      continue;
+    }
+    active[param.key] = normalizeParamValue(value, param);
+  }
+
+  const normalized: ComponentNodeObject = {
+    op: node.op,
+    params: groupParamValues(def, active),
+  };
+  if (node.cid) normalized.cid = node.cid;
+  if (node.listFromArg) normalized.listFromArg = node.listFromArg;
+  if (node.slots && def.slots?.length) {
+    normalized.slots = normalizeSlots(node.slots, def);
+  }
+  return normalized;
+}
+
+function cloneParamValue(value: ParamValue): ParamValue {
+  switch (value.kind) {
+    case 'literal':
+      return { ...value };
+    case 'modifier':
+      return { ...value };
+    case 'value':
+      return { kind: 'value', node: cloneComponentNode(value.node) };
+    case 'patch':
+    case 'args': {
+      const fields: Record<string, ParamValue> = {};
+      for (const [key, inner] of Object.entries(value.fields)) {
+        fields[key] = cloneParamValue(inner);
+      }
+      return { kind: value.kind, fields };
+    }
+  }
+}
+
+export function cloneComponentNode(node: ComponentNode): ComponentNode {
+  if (isMacroInstance(node)) {
+    const params: Record<string, ParamValue> = {};
+    for (const [key, value] of Object.entries(node.params)) params[key] = cloneParamValue(value);
+    const clone: MacroInstance = { ...node, params };
+    if (node.slots) {
+      clone.slots = {};
+      for (const [key, value] of Object.entries(node.slots)) {
+        clone.slots[key] = Array.isArray(value)
+          ? value.map((child) => cloneComponentNode(child))
+          : value
+            ? cloneComponentNode(value)
+            : undefined;
+      }
+    }
+    return clone;
+  }
+
+  const params: Record<string, ParamValue> = {};
+  for (const [key, value] of Object.entries(node.params)) params[key] = cloneParamValue(value);
+  const clone: ComponentNodeObject = { op: node.op, params };
+  if (node.cid) clone.cid = node.cid;
+  if (node.listFromArg) clone.listFromArg = node.listFromArg;
+  if (node.slots) {
+    clone.slots = {};
+    for (const [key, value] of Object.entries(node.slots)) {
+      clone.slots[key] = Array.isArray(value)
+        ? value.map((child) => cloneComponentNode(child))
+        : value
+          ? cloneComponentNode(value)
+          : undefined;
+    }
+  }
+  return clone;
+}
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const inner = record[key];
+      if (inner !== undefined) out[key] = canonicalize(inner);
+    }
+    return out;
+  }
+  return value;
+}
+
+/** 稳定 JSON：对象键排序，丢弃 undefined。 */
+export function componentToJson(node: ComponentNode): string {
+  return JSON.stringify(canonicalize(node));
+}
+
+function assertParamValue(raw: unknown): ParamValue {
+  if (!raw || typeof raw !== 'object') throw new Error('参数值必须是对象');
+  const record = raw as Record<string, unknown>;
+  const kind = record.kind;
+  if (kind === 'literal') {
+    if (!('value' in record)) throw new Error('literal 缺少 value');
+    const literal: { kind: 'literal'; type?: string; value: LiteralValue } = {
+      kind: 'literal',
+      value: record.value as LiteralValue,
+    };
+    if (typeof record.type === 'string') literal.type = record.type;
+    return literal;
+  }
+  if (kind === 'value') {
+    return { kind: 'value', node: assertComponentNode(record.node) };
+  }
+  if (kind === 'modifier') {
+    if (record.modifier !== 'unchanged' && record.modifier !== 'flipped') {
+      throw new Error('未知修饰符');
+    }
+    return { kind: 'modifier', modifier: record.modifier };
+  }
+  if (kind === 'patch' || kind === 'args') {
+    if (!record.fields || typeof record.fields !== 'object') throw new Error(`${kind} 缺少 fields`);
+    const fields: Record<string, ParamValue> = {};
+    for (const [key, inner] of Object.entries(record.fields as Record<string, unknown>)) {
+      fields[key] = assertParamValue(inner);
+    }
+    return { kind, fields };
+  }
+  throw new Error(`未知参数值 kind: ${String(kind)}`);
+}
+
+function assertComponentNode(raw: unknown): ComponentNode {
+  if (!raw || typeof raw !== 'object') throw new Error('组件节点必须是对象');
+  const record = raw as Record<string, unknown>;
+  if (record.kind === 'macro') {
+    if (typeof record.macroId !== 'string' || typeof record.version !== 'number') {
+      throw new Error('宏实例缺少 macroId/version');
+    }
+    const params: Record<string, ParamValue> = {};
+    for (const [key, value] of Object.entries((record.params ?? {}) as Record<string, unknown>)) {
+      params[key] = assertParamValue(value);
+    }
+    return { kind: 'macro', macroId: record.macroId, version: record.version, params };
+  }
+  if (typeof record.op !== 'string') throw new Error('组件节点缺少 op');
+  if (!record.params || typeof record.params !== 'object') throw new Error('组件节点缺少 params');
+  const params: Record<string, ParamValue> = {};
+  for (const [key, value] of Object.entries(record.params as Record<string, unknown>)) {
+    params[key] = assertParamValue(value);
+  }
+  const node: ComponentNodeObject = { op: record.op, params };
+  if (typeof record.cid === 'string') node.cid = record.cid;
+  if (typeof record.listFromArg === 'string') node.listFromArg = record.listFromArg;
+  if (record.slots && typeof record.slots === 'object') {
+    const slots: Record<string, ComponentNode | ComponentNode[] | undefined> = {};
+    for (const [key, value] of Object.entries(record.slots as Record<string, unknown>)) {
+      if (Array.isArray(value)) slots[key] = value.map((child) => assertComponentNode(child));
+      else if (value !== undefined) slots[key] = assertComponentNode(value);
+    }
+    node.slots = slots;
+  }
+  return node;
+}
+
+/** 结构解析；语义与类型校验由 validate/instance 负责。 */
+export function parseComponentNode(json: string | unknown): ComponentNode {
+  return assertComponentNode(typeof json === 'string' ? JSON.parse(json) : json);
+}

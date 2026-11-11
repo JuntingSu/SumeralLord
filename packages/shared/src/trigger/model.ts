@@ -1,0 +1,501 @@
+// 触发器 v4 模型：类型系统、参数、组件协议、序列化节点与校验结果。
+// 设计依据：docs/触发器重构设计-共识版.md §2–§12；版本见 ./version.ts。
+//
+// 迁移约束：本文件（以及整个 trigger/ 内核）不得 import game/trigger/*；
+// 旧引擎与旧 DSL 在 P3 删除。与旧类型同名的运行态数据统一加 V4 后缀，
+// 避免包根 `export *` 冲突。
+import type { DomainSourceKey, MapView } from './domains.js';
+import type {
+  ForceState,
+  GameEvent,
+  GameState,
+  Phase,
+  SoldierState,
+  TileState,
+} from '../game/types.js';
+import type { TerrainCatalog } from '../terrain-catalog.js';
+
+// ---------- 基础值 ----------
+
+export interface RelativeTileLiteral {
+  q: number;
+  r: number;
+}
+
+export type LiteralValue =
+  | string
+  | number
+  | boolean
+  | null
+  | RelativeTileLiteral
+  | LiteralValue[];
+
+export type TypeId = string;
+export type TypeShape = 'primitive' | 'enum' | 'list' | 'wildcard' | 'nullable' | 'unit';
+
+// ---------- 类型系统（§2） ----------
+
+export interface TypeEnumValue {
+  value: string | number;
+  label: string;
+  description?: string;
+  order?: number;
+  group?: string;
+}
+
+export interface TypeValidationContext {
+  map?: MapView;
+  context: 'map' | 'terrain';
+}
+
+export interface TypeDef {
+  id: TypeId;
+  label: string;
+  shape: TypeShape;
+  /** 直接上位类型；赋值 = 自反传递闭包 */
+  supertypes: TypeId[];
+  /** list / wildcard / nullable 的元素类型 */
+  element?: TypeId;
+  /** nullable 类型（目前仅 owner） */
+  nullable?: boolean;
+  /** enum 的静态值域 */
+  values?: TypeEnumValue[];
+  /** 动态域来源；与 values 二选一 */
+  domainSource?: DomainSourceKey;
+  /** 是否可作为 List<T> 的投影元素 */
+  enumerable: boolean;
+  /** 是否支持大小比较 */
+  ordered: boolean;
+  runtimeType: 'number' | 'boolean' | 'string' | 'object' | 'array' | 'none';
+  /** 字面量槽位的兜底默认值 */
+  default?: LiteralValue;
+  defaultProvider?: 'static' | 'map' | 'generated';
+  /** 编辑器控件 key */
+  widget: string;
+  /** 是否允许直接输入字面量 */
+  literalAllowed: boolean;
+  /** 是否需要在保存时做地图上下文存在性校验 */
+  requiresMap: boolean;
+  validate?: (value: unknown, ctx: TypeValidationContext) => boolean;
+}
+
+export type TypeExpr =
+  | { kind: 'const'; type: TypeId }
+  | { kind: 'param'; key: string }
+  | { kind: 'listOf'; of: TypeExpr }
+  | { kind: 'if'; test: TypeTest; then: TypeExpr; else: TypeExpr }
+  | { kind: 'pathType'; key: string }
+  /** ref_value：类型由 cid 表在实例校验期解析 */
+  | { kind: 'cid'; key: string };
+
+export type TypeTest =
+  | { kind: 'paramIs'; key: string; type: TypeId }
+  | { kind: 'paramIsAny'; key: string; element: TypeId }
+  | { kind: 'and'; tests: TypeTest[] }
+  | { kind: 'not'; test: TypeTest };
+
+export interface TypeEnv {
+  /** 参数选中的实际类型（Any<T> 时记录元素类型） */
+  types: Record<string, TypeId>;
+  /** 参数模式；Any<T> 时为 'any' */
+  modes?: Record<string, 'value' | 'any'>;
+  /** path 参数解析出的类型 */
+  pathTypes?: Record<string, TypeId>;
+  /** ref_value.cid → 目标组件输出类型 */
+  cidTypes?: Record<string, TypeId>;
+}
+
+// ---------- 参数（§3） ----------
+
+export type ParamTypeSpec =
+  | { kind: 'static'; accepted: TypeId[]; defaultType?: TypeId }
+  | { kind: 'dynamic'; type: TypeExpr };
+
+export type ParamModifier = 'unchanged' | 'flipped';
+
+export type ParamDefault =
+  | { kind: 'value'; value: LiteralValue }
+  | { kind: 'modifier'; modifier: ParamModifier };
+
+export type DomainPolicy = 'inherit' | 'unrestricted' | 'new' | 'existing' | 'existingOrNew';
+
+export type DomainSpec = { kind: 'inherit' } | { kind: 'byPathType'; key: string };
+
+export interface ParamDef {
+  key: string;
+  label?: string;
+  description?: string;
+  type: ParamTypeSpec;
+  default?: ParamDefault;
+  modifiers?: { allowed: ParamModifier[]; default?: ParamModifier };
+  /** 默认 true；false 仅用于 placement 这类结构参数 */
+  listable?: boolean;
+  domainPolicy?: DomainPolicy;
+  domain?: DomainSpec;
+  /** int/bool 的显示标签 */
+  valueLabels?: Record<string, string>;
+  widget?: string;
+  literalAllowed?: boolean;
+  /** true 时 JSON 嵌套到 patch */
+  patch?: boolean;
+  /**
+   * 动态参数组：目前只有 state_assert / state_value 的 args。
+   * 组成员由 state path 模板的 params 生成，不参与静态默认值。
+   */
+  dynamicGroup?: 'pathArgs';
+  /** 未激活参数不显示、不序列化、不校验、不进入 TypeEnv */
+  activeWhen?: ParamPredicate;
+}
+
+export type ParamPredicate =
+  | { eq: { param: string; value: LiteralValue } }
+  | { in: { param: string; values: LiteralValue[] } }
+  | { typeIs: { param: string; type: TypeId } }
+  | { paramIsAny: { param: string; element: TypeId } }
+  | { present: { param: string } }
+  | { and: ParamPredicate[] }
+  | { or: ParamPredicate[] }
+  | { not: ParamPredicate };
+
+// ---------- 展示 / slot（§4.5） ----------
+
+export type DisplaySegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'param'; key: string }
+  | { kind: 'patch'; keys?: string[]; separator?: string; fallback?: string }
+  | { kind: 'list'; key: string; separator?: string; emptyText?: string; max?: number }
+  | { kind: 'group'; segments: DisplaySegment[] }
+  | { kind: 'slot'; name: string };
+
+export interface ComponentDisplay {
+  label: string;
+  template: DisplaySegment[];
+}
+
+export interface SlotDef {
+  name: string;
+  label?: string;
+  slotKind: 'condition' | 'effect';
+  cardinality: 'single' | 'list';
+  optional?: boolean;
+  /** condition slot only；缺省 = 只用 bool */
+  listType?: TypeId;
+}
+
+// ---------- 已解析参数 / handler 结果（§4.2） ----------
+
+export type ResolvedParam =
+  | { kind: 'value'; value: LiteralValue }
+  | { kind: 'modifier'; modifier: ParamModifier }
+  | { kind: 'list'; values: LiteralValue[] }
+  /** Any<T> 通配：不是具体值，由框架按域展开 */
+  | { kind: 'any'; type: TypeId };
+
+export type ResolvedParams = Record<string, ResolvedParam>;
+
+export type ValueResult = { ok: true; value: LiteralValue } | { ok: false };
+
+// ---------- 运行时数据（与旧类型同名，统一 V4 后缀） ----------
+
+export type TriggerDelayV4 = {
+  amount: number;
+  unit: 'intent' | 'turn' | 'round';
+};
+
+export type TriggerIntentTypeV4 =
+  | 'MOVE'
+  | 'ATTACK'
+  | 'ADD_POINT'
+  | 'SWITCH_PHASE'
+  | 'SURRENDER'
+  | 'CHOOSE_TEXT';
+
+export type TriggerFilterType = 'int' | 'tile' | 'seat' | 'trigger' | 'text' | 'var';
+
+export interface TriggerFilterListV4 {
+  type: TriggerFilterType;
+  values: Array<number | string>;
+}
+
+export interface TriggerTileDeltaV4 {
+  index: number;
+  before: TileState;
+  after: TileState;
+}
+
+export interface TriggerForceDeltaV4 {
+  seat: number;
+  before: ForceState;
+  after: ForceState;
+}
+
+/** 一个步骤（意图或单个触发器执行）造成的实际变化 */
+export interface TriggerDeltaV4 {
+  before: GameState;
+  after: GameState;
+  tiles: TriggerTileDeltaV4[];
+  forces: TriggerForceDeltaV4[];
+}
+
+export type WorldTransitionKindV4 = 'PHASE_START' | 'PHASE_END' | 'TURN_CHANGE' | 'TURN_START';
+
+export interface WorldTransitionV4 {
+  kind: WorldTransitionKindV4;
+  seat: number;
+  phase: Phase;
+  turn: number;
+  eventIndex: number;
+}
+
+export interface PendingTriggerV4 {
+  triggerId: string;
+  /** 确定性排序用 */
+  serial: number;
+  dueIntentSeq?: number;
+  dueTurnSeq?: number;
+  dueRound?: number;
+  /** 排期时冻结的筛选列表（键为组件树路径 / cid） */
+  filterBindings?: Record<string, TriggerFilterListV4>;
+  /** 排期时冻结的布尔测试 */
+  boolBindings?: Record<string, boolean>;
+  /** 排期时冻结的前态标量 */
+  preStateValues?: Record<string, unknown>;
+  /** 地形实例 anchor；普通地图触发器缺省 */
+  anchor?: number;
+}
+
+export interface TriggerRuntimeV4 {
+  schemaVersion: number;
+  firedCounts: Record<string, number>;
+  stateWatch: Record<string, boolean>;
+  pending: PendingTriggerV4[];
+  intentSeq: number;
+  turnSeq: number;
+  nextSerial: number;
+  transactionSeq: number;
+  lastIntentType?: TriggerIntentTypeV4;
+  visibleTexts?: Record<string, boolean>;
+  numberVars?: Record<string, number>;
+  choiceValues?: Record<string, number>;
+  pendingChoices?: Record<string, number>;
+}
+
+export type InsertedIntentSpec =
+  | { kind: 'move' | 'attack'; force: number; from: number; to: number }
+  | { kind: 'add_point'; force: number; coordinate: number; amount: number };
+
+export interface ConsensusEntry {
+  payload: unknown;
+  nodeSeat: number;
+}
+
+// ---------- Handler contexts（§4.3） ----------
+
+export interface EffectContext {
+  readonly state: GameState;
+  readonly terrain: TerrainCatalog;
+  /** 地形规则 anchor（terrain.tile）；普通地图触发器为 undefined */
+  readonly anchor?: number;
+
+  emit(event: GameEvent): void;
+  markTileDirty(index: number): void;
+  markForceDirty(seat: number): void;
+
+  /** 生成兵；已有兵由 host 先清除 */
+  spawn(tile: number, soldier: SoldierState): void;
+  despawn(tile: number): void;
+  updateSoldier(tile: number, patch: Partial<SoldierState>): void;
+  clearForce(seat: number, opts: { checkStronghold: boolean; reason: string }): void;
+
+  runInsertedIntent(effect: InsertedIntentSpec): TriggerDeltaV4 | null;
+  pushConsensus(entry: ConsensusEntry): void;
+  pushIntentDelta(delta: TriggerDeltaV4): void;
+}
+
+export interface ConditionContext {
+  readonly state: GameState;
+  readonly beforeState: GameState;
+  readonly delta?: TriggerDeltaV4;
+  readonly transition?: WorldTransitionV4;
+  readonly mode: 'producer' | 'consumer';
+  readonly anchor?: number;
+}
+
+export interface ValueContext {
+  readonly state: GameState;
+  readonly beforeState: GameState;
+  readonly typeEnv: TypeEnv;
+  readonly anchor?: number;
+  /** ref_value 的 cid 解析 */
+  readonly resolveCid?: (cid: string) => ValueResult;
+}
+
+// ---------- 语义校验（§3.3） ----------
+
+export type ValidationSeverity = 'error' | 'warning' | 'hint';
+
+export type ValidationSource = 'spec' | 'instance' | 'semantic' | 'context' | 'runtime';
+
+export interface ValidationIssue {
+  code: string;
+  message: string;
+  /** triggers[i].effects[j].params.x / cid:.. / macro:foo@3 / slot:body */
+  path?: string;
+  severity: ValidationSeverity;
+  source: ValidationSource;
+}
+
+export interface SemanticHint {
+  min?: number;
+  max?: number;
+  maxLen?: number;
+  minItems?: number;
+  maxItems?: number;
+  nonEmpty?: boolean;
+  pattern?: string;
+  options?: LiteralValue[];
+}
+
+export interface SemanticResult {
+  errors?: ValidationIssue[];
+  hints?: Record<string, SemanticHint>;
+}
+
+export interface SemanticContext {
+  values: ResolvedParams;
+  types: Record<string, TypeId>;
+  map?: MapView;
+  context: 'map' | 'terrain';
+}
+
+export type ValidateSemantic = (ctx: SemanticContext) => SemanticResult;
+
+// ---------- 组件定义（§4.2） ----------
+
+export type ComponentFamily = 'condition' | 'effect' | 'value';
+
+export type AllowedIn = 'map' | 'terrain';
+
+export interface ComponentDefBase {
+  op: string;
+  family: ComponentFamily;
+  allowedIn: AllowedIn[];
+  params: ParamDef[];
+  /** 结构节点 / condition_value 的 slot 声明 */
+  slots?: SlotDef[];
+  display: ComponentDisplay;
+  validateSemantic?: ValidateSemantic;
+}
+
+export interface EffectDef extends ComponentDefBase {
+  family: 'effect';
+  provides: { unit: true };
+  execute: (ctx: EffectContext, params: ResolvedParams) => void;
+}
+
+export interface ConditionDef extends ComponentDefBase {
+  family: 'condition';
+  provides: { bool: true };
+  /** 投影参数；state_assert 用实例 listFromArg */
+  listFrom?: string | { arg: string };
+  evaluate: (ctx: ConditionContext, params: ResolvedParams) => boolean;
+}
+
+export interface ValueDef extends ComponentDefBase {
+  family: 'value';
+  provides: { value: TypeExpr };
+  resolve: (ctx: ValueContext, params: ResolvedParams) => ValueResult;
+}
+
+export type ComponentDef = ConditionDef | EffectDef | ValueDef;
+
+// ---------- 序列化节点（§10.1） ----------
+
+export interface ComponentNodeObject {
+  op: string;
+  cid?: string;
+  params: Record<string, ParamValue>;
+  slots?: Record<string, ComponentNode | ComponentNode[] | undefined>;
+  /** state_assert 实例：声明哪个 arg 投影为 List<T> */
+  listFromArg?: string;
+}
+
+export type ParamValue =
+  | { kind: 'literal'; type?: TypeId; value: LiteralValue }
+  | { kind: 'value'; node: ComponentNode }
+  | { kind: 'modifier'; modifier: ParamModifier }
+  /** patch 参数组：JSON 里嵌套在 params.patch 下 */
+  | { kind: 'patch'; fields: Record<string, ParamValue> }
+  /** 动态路径参数组：JSON 里嵌套在 params.args 下 */
+  | { kind: 'args'; fields: Record<string, ParamValue> };
+
+export type ComponentNode = ComponentNodeObject | MacroInstance;
+
+export interface ValueLibraryEntry {
+  cid: string;
+  node: ComponentNode;
+}
+
+export interface TriggerDefV4 {
+  /** 稳定唯一 id；禁止用数组下标 */
+  id: string;
+  /** 越大越先执行；缺省 0 */
+  priority?: number;
+  /** 每局最多触发一次 */
+  once?: boolean;
+  /** 同一事务内允许重复触发；缺省 false */
+  repeatable?: boolean;
+  when: ComponentNode;
+  delay?: TriggerDelayV4;
+  effects: ComponentNode[];
+  /**
+   * trigger 作用域组件表（裁决 3）：cid → 组件（值 / 条件）。
+   * ref_value 只解析本表 + 组件树内的 cid，不跨 trigger。
+   */
+  components?: ValueLibraryEntry[];
+  /** 内部：地形实例触发器元数据；仅运行时编译产生，不写入地图 JSON */
+  terrain?: { slot: number; tile: number; rule_id: string };
+}
+
+// ---------- 宏（§8） ----------
+
+export type MacroKind = 'component' | 'fragment';
+
+export interface MacroDef {
+  id: string;
+  schemaVersion: number;
+  version: number;
+  kind: MacroKind;
+  family: ComponentFamily;
+  slots: SlotDef[];
+  /** component: 单根；fragment: 列表 */
+  body: MacroBodyNode | MacroBodyNode[];
+  display: ComponentDisplay;
+}
+
+export interface MacroBodyNode {
+  op: string;
+  cid?: string;
+  params: Record<string, MacroParamValue>;
+  slots?: Record<string, MacroSlotValue>;
+}
+
+export type MacroParamValue =
+  | { kind: 'literal'; type?: TypeId; value: LiteralValue }
+  | { kind: 'value'; node: MacroBodyNode }
+  | { kind: 'modifier'; modifier: ParamModifier }
+  | { kind: 'hole'; name: string }
+  | { kind: 'slotRef'; name: string };
+
+export type MacroSlotValue =
+  | MacroBodyNode
+  | MacroBodyNode[]
+  | { kind: 'slotRef'; name: string };
+
+export interface MacroInstance {
+  kind: 'macro';
+  macroId: string;
+  version: number;
+  params: Record<string, ParamValue>;
+  slots?: Record<string, ComponentNode | ComponentNode[] | undefined>;
+}

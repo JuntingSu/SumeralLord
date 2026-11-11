@@ -1,6 +1,7 @@
 // 共享类型：REST 响应包裹与用户公开信息
 import type { ErrorCode } from './constants.js';
 import type { TriggerDef } from './game/trigger/types.js';
+import type { MacroDef, TriggerDefV4, ValueLibraryEntry } from './trigger/model.js';
 
 export interface ApiEnvelope<T = unknown> {
   success: boolean;
@@ -195,6 +196,25 @@ export interface EditorMeta {
   version: number;
   trigger_tree: TriggerTreeNode[];
 }
+
+/**
+ * v4 地图形状：P2 起新校验/新编辑器使用；P4 前不改 MapFullData 的公共门禁。
+ * 顶层沿用 snake_case，节点内部使用 ComponentNode。
+ */
+export type MapDataV4 = Omit<MapFullData, 'triggers' | 'trigger_schema_version'> & {
+  trigger_schema_version?: 4;
+  triggers?: TriggerDefV4[];
+  /** 地图级可复用值组件仓库；不参与 ref_value 解析 */
+  value_library?: ValueLibraryEntry[];
+  /** 内嵌的 pinned 宏定义 */
+  macros?: MacroDef[];
+};
+
+/** 只含触发器字段的 v4 切片（后端校验与测试复用）。 */
+export type TriggerMapDataV4 = Pick<
+  MapDataV4,
+  'trigger_schema_version' | 'triggers' | 'value_library' | 'macros'
+>;
 
 /** 地图文件数据：文件内不含 id（由文件名派生），编辑器读写使用该类型 */
 export type MapFileData = Omit<MapFullData, 'id'> & { id?: string };
