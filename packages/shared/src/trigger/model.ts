@@ -260,8 +260,12 @@ export interface PendingTriggerV4 {
   boolBindings?: Record<string, boolean>;
   /** 排期时冻结的前态标量 */
   preStateValues?: Record<string, unknown>;
+  /** 排期时冻结的 cid → 值 / 条件结果 */
+  frozen?: Record<string, ValueResult>;
   /** 地形实例 anchor；普通地图触发器缺省 */
   anchor?: number;
+  /** 地形实例元数据；普通地图触发器缺省 */
+  terrain?: { slot: number; tile: number; rule_id: string };
 }
 
 export interface TriggerRuntimeV4 {

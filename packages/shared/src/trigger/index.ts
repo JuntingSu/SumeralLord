@@ -11,6 +11,7 @@ export * from './runtime/quantify.js';
 export * from './runtime/values.js';
 export * from './runtime/conditions.js';
 export * from './runtime/effects.js';
+export * from './runtime/expand.js';
 export * from './types/catalog.js';
 export * from './types/order.js';
 export * from './types/expr.js';
