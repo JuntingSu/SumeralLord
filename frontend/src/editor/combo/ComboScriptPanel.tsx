@@ -168,6 +168,7 @@ export function ComboScriptPanel() {
               kind={rootKind}
               allowAny
               allowList
+              owner={{ kind: 'root' }}
               literal={<span className="tws-empty">拖入值组件，或点「创建组合值」</span>}
               onChange={(comp) => setRootValue(comp ?? null)}
             />

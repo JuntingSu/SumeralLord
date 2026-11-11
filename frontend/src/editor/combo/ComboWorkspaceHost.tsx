@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { setValueEditorRoot } from '../legacy/valueeditor';
 import { setActiveTriggerEnv } from '../trigger/components/valueEditorBridge';
 import { TriggerDialogs } from '../trigger/components/TriggerDialogs';
+import { BoolValueEditorHost } from '../trigger/components/BoolValueEditorHost';
 import type { ComboWorkspace } from './combo-store';
 
 export function ComboWorkspaceHost({ workspace }: { workspace: ComboWorkspace }) {
@@ -23,5 +24,10 @@ export function ComboWorkspaceHost({ workspace }: { workspace: ComboWorkspace })
     };
   }, [workspace]);
 
-  return <TriggerDialogs />;
+  return (
+    <>
+      <TriggerDialogs />
+      <BoolValueEditorHost />
+    </>
+  );
 }

@@ -19,7 +19,7 @@ import type {
   ComboParamType,
   TriggerComboLogic,
 } from '@dl/shared';
-import { defOf, defOfOp, type CatalogParam } from '../legacy/catalog';
+import { defOf, type CatalogParam } from '../legacy/catalog';
 import { createTriggerBuild } from '../legacy/trigger-build';
 import { createTriggerModel, type TriggerDraftNode } from '../legacy/trigger-model';
 import { createTriggerParamHelpers } from '../legacy/trigger-params';
@@ -227,6 +227,10 @@ function scanParamIds(
     out.add(obj.paramId);
     if (counts) counts.set(obj.paramId, (counts.get(obj.paramId) ?? 0) + 1);
   }
+  if (typeof obj.param === 'string') {
+    out.add(obj.param);
+    if (counts) counts.set(obj.param, (counts.get(obj.param) ?? 0) + 1);
+  }
   for (const child of Object.values(obj)) scanParamIds(child, out, counts);
 }
 
@@ -323,10 +327,27 @@ export function createComboWorkspace(): ComboWorkspace {
             uidSeq = Math.max(uidSeq, node.uid + 1);
           }
           walk(node.children);
+          walk(node.elseChildren as never);
+          for (const ref of Object.values((node.refs as Record<string, unknown>) || {})) {
+            const r = ref as Record<string, unknown>;
+            if (r && typeof r === 'object' && r.mode === 'boolCond' && r.dsl) walkAny(r.dsl);
+          }
         }
       };
+      function walkAny(value: unknown): void {
+        if (!value || typeof value !== 'object') return;
+        if (Array.isArray(value)) {
+          for (const item of value) walkAny(item);
+          return;
+        }
+        const o = value as Record<string, unknown>;
+        if (typeof o.cid === 'string' && o.cid) usedCids.add(o.cid);
+        for (const item of Object.values(o)) walkAny(item);
+      }
       if (fragment && typeof fragment === 'object') {
         walk((fragment as Record<string, unknown>).nodes);
+        const rootValue = (fragment as Record<string, unknown>).value;
+        if (rootValue && typeof rootValue === 'object') walkAny(rootValue);
       }
     }
 
@@ -386,6 +407,7 @@ export function createComboWorkspace(): ComboWorkspace {
         if (ref?.mode !== 'condition' && ref?.path) ref.path = bumpPathId(String(ref.path));
       }
       for (const child of node.children || []) if (recurse) bumpNodeIds(child);
+      for (const child of node.elseChildren || []) if (recurse) bumpNodeIds(child);
     }
     function cloneNodeDeep(node: TriggerDraftNode, cidRemap: Map<string, string>): TriggerDraftNode {
       const copy: TriggerDraftNode = {
@@ -416,6 +438,7 @@ export function createComboWorkspace(): ComboWorkspace {
       if (node.patchKey) copy.patchKey = node.patchKey;
       if (node.textIdOrigin) copy.textIdOrigin = node.textIdOrigin;
       copy.children = (node.children || []).map((child) => cloneNodeDeep(child, cidRemap));
+      copy.elseChildren = (node.elseChildren || []).map((child) => cloneNodeDeep(child, cidRemap));
       bumpNodeIds(copy, false);
       if (copy.op === 'show_text' || copy.op === 'show_choice_text') {
         copy.textIdOrigin = String(copy.params.text_id ?? '');
@@ -425,13 +448,48 @@ export function createComboWorkspace(): ComboWorkspace {
     function remapNodeCidRefs(node: TriggerDraftNode, cidRemap: Map<string, string>): void {
       for (const raw of Object.values(node.refs || {})) {
         const ref = raw as Record<string, any>;
-        if (ref?.mode === 'condition' && cidRemap.has(ref.cid)) ref.cid = cidRemap.get(ref.cid);
+        if (!ref || typeof ref !== 'object') continue;
+        if (ref.mode === 'condition' && cidRemap.has(ref.cid)) ref.cid = cidRemap.get(ref.cid);
+        if (ref.mode === 'boolRef' && cidRemap.has(ref.cid)) ref.cid = cidRemap.get(ref.cid);
+        if (ref.mode === 'boolCond' && ref.dsl) remapDslCids(ref.dsl, cidRemap);
       }
       for (const raw of Object.values(node.filterArgs || {})) {
         const arg = raw as Record<string, any>;
         if (arg?.mode === 'condition' && cidRemap.has(arg.cid)) arg.cid = cidRemap.get(arg.cid);
+        if (arg?.mode === 'boolRef' && cidRemap.has(arg.cid)) arg.cid = cidRemap.get(arg.cid);
+        if (arg?.mode === 'boolCond' && arg.dsl) remapDslCids(arg.dsl, cidRemap);
       }
       (node.children || []).forEach((child) => remapNodeCidRefs(child, cidRemap));
+      (node.elseChildren || []).forEach((child) => remapNodeCidRefs(child, cidRemap));
+    }
+
+    function remapDslCids(cond: Record<string, any>, cidRemap: Map<string, string>): void {
+      if (!cond || typeof cond !== 'object') return;
+      if (typeof cond.cid === 'string' && cond.cid) {
+        let next = cidRemap.get(cond.cid);
+        if (!next) {
+          next = nextCid();
+          cidRemap.set(cond.cid, next);
+        }
+        cond.cid = next;
+      }
+      if ((cond.op === 'and' || cond.op === 'or') && Array.isArray(cond.items)) {
+        for (const item of cond.items) remapDslCids(item, cidRemap);
+      } else if (cond.op === 'not') {
+        remapDslCids(cond.item, cidRemap);
+      } else if (cond.op === 'if') {
+        remapDslCids(cond.then, cidRemap);
+        if (cond.else) remapDslCids(cond.else, cidRemap);
+      }
+      for (const ref of Object.values(cond.refs || {})) {
+        const r = ref as Record<string, any>;
+        if (!r || typeof r !== 'object') continue;
+        if (typeof r.ref_bool === 'string' && cidRemap.has(r.ref_bool)) {
+          r.ref_bool = cidRemap.get(r.ref_bool);
+        }
+        if (typeof r.ref === 'string' && cidRemap.has(r.ref)) r.ref = cidRemap.get(r.ref);
+        if (r.condition) remapDslCids(r.condition, cidRemap);
+      }
     }
 
     function collectUsedParamCounts(): Map<string, number> {
@@ -492,7 +550,7 @@ export function createComboWorkspace(): ComboWorkspace {
       if (ref.kind === 'assertValue') {
         return assertKindToParam(statePathDefOf(node)?.kind);
       }
-      const def = defOfOp(node.op);
+      const def = defOf(node.kind, node.op);
       const param = def?.params?.find((p) => p.key === ref.key);
       return param ? comboTypeOfParam(param) : null;
     }
@@ -605,7 +663,7 @@ export function createComboWorkspace(): ComboWorkspace {
         current: string,
         exposedParamId: string | null,
       ): void => {
-        const def = defOfOp(node.op);
+        const def = defOf(node.kind, node.op);
         out.push({
           ref,
           slotKey: slotKey(ref),
@@ -620,8 +678,12 @@ export function createComboWorkspace(): ComboWorkspace {
       };
 
       const scanNode = (node: TriggerDraftNode): void => {
-        const def = defOfOp(node.op);
+        const def = defOf(node.kind, node.op);
         if (!def) return;
+        if (def.branches) {
+          for (const child of node.children || []) scanNode(child);
+          for (const child of node.elseChildren || []) scanNode(child);
+        }
         if (def.group) {
           for (const child of node.children || []) scanNode(child);
           return;
@@ -742,7 +804,7 @@ export function createComboWorkspace(): ComboWorkspace {
           for (const node of state.cond) build.buildCondition(node, ctx as never);
         } else if (state.comboKind === 'effect') {
           if (!state.eff.length) return '请至少添加一个效果组件';
-          for (const node of state.eff) build.buildLeaf(node, ctx as never);
+          for (const node of state.eff) build.buildEffect(node, ctx as never);
         } else {
           const root = state.rootValue;
           if (!root) return '请先创建组合值';
@@ -791,6 +853,8 @@ export function createComboWorkspace(): ComboWorkspace {
       eff: [],
       free: [],
       freeValues: [],
+      inline: [],
+      boolEditor: null,
       hint: '',
       hintError: false,
       errorCid: null,
@@ -802,6 +866,70 @@ export function createComboWorkspace(): ComboWorkspace {
 
       bump,
       setHint: (text, isError = false) => set({ hint: text, hintError: isError }),
+
+      openBoolEditor: (owner: any, comp: Record<string, unknown>) => {
+        if (get().boolEditor) {
+          get().setHint('请先关闭当前布尔值编辑器', true);
+          return;
+        }
+        if (comp.mode === 'boolRef') {
+          set({ boolEditor: { owner, comp: deepClone(comp) }, version: get().version + 1 });
+          return;
+        }
+        if (comp.mode !== 'boolCond') return;
+        const dsl =
+          comp.dsl && typeof comp.dsl === 'object'
+            ? (comp.dsl as Record<string, unknown>)
+            : { op: 'state_assert', path: 'gamestate.finished', cmp: '=', value: true };
+        const root = model.dslToNode(
+          dsl.op === 'and' ? dsl : { op: 'and', items: [dsl] },
+          'condition',
+        );
+        set({
+          inline: [...(get().inline || []), root],
+          boolEditor: { owner, comp: deepClone(comp), rootUid: root.uid },
+          version: get().version + 1,
+        });
+      },
+      closeBoolEditor: () => {
+        const ed = get().boolEditor;
+        if (!ed) return;
+        set({
+          inline:
+            ed.rootUid !== undefined
+              ? (get().inline || []).filter((node: TriggerDraftNode) => node.uid !== ed.rootUid)
+              : get().inline || [],
+          boolEditor: null,
+          version: get().version + 1,
+        });
+      },
+      commitBoolEditor: (comp: Record<string, unknown>) => {
+        const ed = get().boolEditor;
+        if (!ed) return;
+        const next = deepClone(comp);
+        if (ed.owner.kind === 'node') {
+          get().setNodeRef(ed.owner.uid, ed.owner.key, next);
+        } else if (ed.owner.kind === 'free') {
+          get().updateFreeValue(ed.owner.index, next);
+        } else if (ed.owner.kind === 'root') {
+          get().setRootValue(next);
+        }
+        set({
+          inline:
+            ed.rootUid !== undefined
+              ? (get().inline || []).filter((node: TriggerDraftNode) => node.uid !== ed.rootUid)
+              : get().inline || [],
+          boolEditor: null,
+          version: get().version + 1,
+        });
+      },
+      buildInlineCondition: (root: TriggerDraftNode) => {
+        let dsl = build.buildCondition(root, relaxedBuildCtx() as never) as Record<string, unknown>;
+        if (dsl && dsl.op === 'and' && Array.isArray(dsl.items) && dsl.items.length === 1) {
+          dsl = dsl.items[0] as Record<string, unknown>;
+        }
+        return dsl;
+      },
 
       resetForNew: (kind, name) => {
         uidSeq = 1;
@@ -817,6 +945,8 @@ export function createComboWorkspace(): ComboWorkspace {
           eff: [],
           free: [],
           freeValues: [],
+          inline: [],
+          boolEditor: null,
           version: get().version + 1,
           inputRevision: get().inputRevision + 1,
           dirty: false,
@@ -851,6 +981,8 @@ export function createComboWorkspace(): ComboWorkspace {
               : null,
           free: [],
           freeValues,
+          inline: [],
+          boolEditor: null,
           version: get().version + 1,
           inputRevision: get().inputRevision + 1,
           dirty: false,
@@ -1011,14 +1143,24 @@ export function createComboWorkspace(): ComboWorkspace {
         const def = defOf(kind, op);
         if (!def) return;
         const node = model.newNode(op, kind);
-        if (target === 'group' && groupUid !== undefined) {
-          const parent = findNode(groupUid);
+        if (target === 'group' || target === 'ifThen' || target === 'ifElse') {
+          const parent = groupUid !== undefined ? findNode(groupUid) : null;
           if (!parent) return;
+          if (parent.op !== 'if' && target !== 'group') return;
+          if (parent.kind && parent.kind !== kind) {
+            get().setHint('分支类型不匹配', true);
+            return;
+          }
           if (model.isAncestor(node.uid, parent as never)) {
             get().setHint('不能放入自身或子级', true);
             return;
           }
-          parent.children.push(node);
+          if (target === 'ifElse') {
+            parent.elseChildren = parent.elseChildren || [];
+            parent.elseChildren.push(node);
+          } else {
+            parent.children.push(node);
+          }
         } else if (target === 'cond') {
           get().cond.push(node);
         } else if (target === 'eff') {
@@ -1039,6 +1181,7 @@ export function createComboWorkspace(): ComboWorkspace {
         if (!found) return;
         found.list.splice(found.index, 1);
         for (const child of found.node.children || []) get().free.push(child);
+        for (const child of found.node.elseChildren || []) get().free.push(child);
         touch();
       },
 
@@ -1065,19 +1208,44 @@ export function createComboWorkspace(): ComboWorkspace {
         } | null;
         if (!found) return;
         let group: TriggerDraftNode | null = null;
-        if (target === 'group' && groupUid !== undefined) group = findNode(groupUid);
+        if (
+          (target === 'group' || target === 'ifThen' || target === 'ifElse') &&
+          groupUid !== undefined
+        ) {
+          group = findNode(groupUid);
+        }
         if (target === 'group' && (!group || model.isAncestor(uid, group as never))) {
           get().setHint('不能放入自身或子级', true);
           return;
         }
+        if (target === 'ifThen' || target === 'ifElse') {
+          if (!group || group.op !== 'if' || model.isAncestor(group.uid, found.node as never)) {
+            get().setHint('不能放入自身或子级', true);
+            return;
+          }
+        }
+        if (
+          (target === 'ifThen' || target === 'ifElse') &&
+          group &&
+          group.kind &&
+          group.kind !== found.node.kind
+        ) {
+          get().setHint('分支类型不匹配', true);
+          return;
+        }
+        if (target === 'ifElse' && group) group.elseChildren = group.elseChildren || [];
         const targetList =
           target === 'group' && group
             ? group.children
-            : target === 'cond'
-              ? get().cond
-              : target === 'eff'
-                ? get().eff
-                : get().free;
+            : target === 'ifThen' && group
+              ? group.children
+              : target === 'ifElse' && group
+                ? group.elseChildren!
+                : target === 'cond'
+                  ? get().cond
+                  : target === 'eff'
+                    ? get().eff
+                    : get().free;
         const sameList = found.list === targetList;
         const insertIndex = sameList && found.index < index ? index - 1 : index;
         found.list.splice(found.index, 1);
@@ -1097,7 +1265,7 @@ export function createComboWorkspace(): ComboWorkspace {
         const node = findNode(uid);
         if (!node) return;
         node.params[key] = value;
-        const def = defOfOp(node.op);
+        const def = defOf(node.kind, node.op);
         const param = def?.params?.find((p) => p.key === key);
         if (param?.patch) node.patchKey = key;
         touch();
@@ -1106,7 +1274,7 @@ export function createComboWorkspace(): ComboWorkspace {
       setPatchKey: (uid, key) => {
         const node = findNode(uid);
         if (!node) return;
-        const def = defOfOp(node.op);
+        const def = defOf(node.kind, node.op);
         const patchParams = patchParamsOf(def);
         if (!patchParams.some((p) => p.key === key)) return;
         const parked: Record<string, unknown>[] = [];
