@@ -5,6 +5,7 @@ import {
   ERROR_CODES,
   isPvePlayableMap,
   validateMapData,
+  validateMapTriggerIssues,
 } from '@dl/shared';
 import type {
   MapFullData,
@@ -70,7 +71,14 @@ function parseSaveBody(raw: unknown, maxBytes: number): { body: PveSaveBody; ser
   if (state.tiles.length !== state.rows * state.columns) return { error: 'GameState 地块数量与行列不符' };
   const config = p.config;
   if (!config || typeof config !== 'object') return { error: '缺少存档配置' };
-  if (!validateMapData(config.map)) return { error: '初始地图结构非法' };
+  if (!validateMapData(config.map)) {
+    const issue = validateMapTriggerIssues(config.map).find((item) => item.severity === 'error');
+    return {
+      error: issue
+        ? `${issue.message}${issue.path ? `（${issue.path}）` : ''}`
+        : '初始地图结构非法',
+    };
+  }
   if (!Array.isArray(config.seatAssignments) || config.seatAssignments.length === 0) {
     return { error: 'seatAssignments 非法' };
   }

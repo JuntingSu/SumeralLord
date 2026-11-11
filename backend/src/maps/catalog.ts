@@ -3,7 +3,7 @@ import path from 'node:path';
 import { stripJsonComments, validateMapData } from '@dl/shared';
 import type { MapFullData, MapMeta } from '@dl/shared';
 
-export { validateMapData } from '@dl/shared';
+export { validateMapData, validateMapTriggerIssues } from '@dl/shared';
 
 interface CachedFile {
   mtimeMs: number;

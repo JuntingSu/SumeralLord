@@ -965,6 +965,8 @@ export function validateDocumentV4(
         'instance',
       ),
     );
+    // 旧版形状无法按 v4 结构继续校验
+    return issues;
   }
 
   const base = withTriggerIds(makeContext(input), triggers.map((trigger) => trigger.id));

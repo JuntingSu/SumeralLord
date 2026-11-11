@@ -5,7 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { ERROR_CODES } from '@dl/shared';
 import type { MapListResult } from '@dl/shared';
 import { ok, fail } from '../utils/respond.js';
-import { validateMapData } from '../maps/catalog.js';
+import { validateMapData, validateMapTriggerIssues } from '../maps/catalog.js';
 import { authenticateBearer } from '../auth/jwt.js';
 import { users } from '../db/schema.js';
 
@@ -48,7 +48,9 @@ export const mapRoutes: FastifyPluginAsync = async (app) => {
       return fail(reply, 400, ERROR_CODES.INVALID_PARAMS, '地图 id 仅允许字母/数字/下划线/连字符');
     }
     if (!validateMapData(map)) {
-      return fail(reply, 400, ERROR_CODES.INVALID_PARAMS, '地图数据结构非法，未保存');
+      const issue = validateMapTriggerIssues(map).find((item) => item.severity === 'error');
+      const detail = issue ? `${issue.message}${issue.path ? `（${issue.path}）` : ''}` : '地图数据结构非法';
+      return fail(reply, 400, ERROR_CODES.INVALID_PARAMS, `${detail}，未保存`);
     }
 
     // 可选鉴权：无 token 按匿名处理（始终走审查队列）；达标玩家直存 maps

@@ -71,7 +71,7 @@ type NodeVisitor = (node: ComponentNodeObject, path: string) => void;
 
 export function walkComponent(node: ComponentNode, path: string, visit: NodeVisitor): void {
   if (isMacroInstance(node)) {
-    for (const [key, value] of Object.entries(node.params)) {
+    for (const [key, value] of Object.entries(node.params ?? {})) {
       walkParamValue(value, joinPath(path, `params.${key}`), visit);
     }
     for (const [key, value] of Object.entries(node.slots ?? {})) {
@@ -85,7 +85,7 @@ export function walkComponent(node: ComponentNode, path: string, visit: NodeVisi
   }
 
   visit(node, path);
-  for (const [key, value] of Object.entries(node.params)) {
+  for (const [key, value] of Object.entries(node.params ?? {})) {
     walkParamValue(value, joinPath(path, `params.${key}`), visit);
   }
   for (const [key, value] of Object.entries(node.slots ?? {})) {

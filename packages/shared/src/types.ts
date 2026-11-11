@@ -167,6 +167,10 @@ export interface MapFullData {
   trigger_schema_version?: 4;
   /** 战役触发器定义；缺省/空数组 = 普通地图 */
   triggers?: TriggerDefV4[];
+  /** 地图级可复用值组件仓库（不参与 ref_value 解析） */
+  value_library?: ValueLibraryEntry[];
+  /** 内嵌的 pinned 宏定义 */
+  macros?: MacroDef[];
   /** 自定义地形素材引用；缺省/空数组 = 仅内置地形 */
   terrain_refs?: TerrainRef[];
   /** 编辑器专用元数据（触发器文件夹树等）；不参与对局逻辑 */

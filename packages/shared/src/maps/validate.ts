@@ -1,6 +1,11 @@
 // 地图 JSON 工具：前后端共用（目录加载、保存接口、PVE 导入）。
 // 与原 backend/src/maps/catalog.ts 的实现保持一致；stripJsonComments 允许地图文件带 // 行注释。
 import { TERRAIN, TERRAIN_SLOT_MAX, TERRAIN_SLOT_MIN, TILE_OWNER } from '../types.js';
+import type { MapFullData } from '../types.js';
+import { buildTriggerMapView } from '../trigger/map-view.js';
+import { validateDocumentV4 } from '../trigger/validate/instance.js';
+import type { TriggerDocumentV4 } from '../trigger/validate/instance.js';
+import type { ValidationIssue } from '../trigger/model.js';
 import { TEXT_SCREEN_POSITIONS } from '../game/trigger/types.js';
 import type { TriggerCondition, TriggerEffect, TriggerValueType } from '../game/trigger/types.js';
 import {
@@ -1132,6 +1137,49 @@ export function validateTerrainRefs(raw: unknown): Set<number> | null {
   return slots;
 }
 
+/** v4 触发校验入口：返回带 path/message 的 issue，供保存接口给出可操作错误。 */
+export function validateMapTriggerIssues(raw: unknown): ValidationIssue[] {
+  if (raw === null || typeof raw !== 'object') return [];
+  const map = raw as MapFullData;
+  if (!Array.isArray(map.triggers) && map.triggers !== undefined) {
+    return [
+      {
+        code: 'trigger.instance.triggers_shape',
+        message: 'triggers 必须是数组',
+        path: 'triggers',
+        severity: 'error',
+        source: 'instance',
+      },
+    ];
+  }
+  if ((map.triggers?.length ?? 0) > 0 && map.trigger_schema_version !== 4) {
+    return [
+      {
+        code: 'trigger.instance.schema_version',
+        message: `触发器地图必须使用 trigger_schema_version = 4（当前 ${String(map.trigger_schema_version)}），旧图需作者用新编辑器重新保存`,
+        path: 'trigger_schema_version',
+        severity: 'error',
+        source: 'instance',
+      },
+    ];
+  }
+  const context = buildTriggerMapView(map);
+  const document: TriggerDocumentV4 = {
+    trigger_schema_version: map.trigger_schema_version,
+    triggers: map.triggers,
+    value_library: map.value_library,
+    macros: map.macros,
+  };
+  return validateDocumentV4(document, {
+    context: 'map',
+    map: context.mapView,
+    triggerIds: context.triggerIds,
+    textIds: context.textIds,
+    varIds: context.varIds,
+    macros: map.macros,
+  });
+}
+
 /** 地图结构校验（目录加载与保存接口共用）：返回 true 表示通过 */
 export function validateMapData(raw: unknown): boolean {
   if (raw === null || typeof raw !== 'object') return false;
@@ -1188,11 +1236,11 @@ export function validateMapData(raw: unknown): boolean {
       return false;
     }
   }
-  if (m.trigger_schema_version !== undefined) {
-    if (!isInt(m.trigger_schema_version) || m.trigger_schema_version < 1) return false;
+  if (m.trigger_schema_version !== undefined && !isInt(m.trigger_schema_version)) {
+    return false;
   }
-  if (Array.isArray(m.triggers) && m.triggers.length > 0 && m.trigger_schema_version !== 2) {
-    return false; // 含触发器的新地图固定使用 schema v2
-  }
-  return validateTriggers(m.triggers, m.row, m.column, seats, teams, terrainValues);
+  if (m.triggers !== undefined && !Array.isArray(m.triggers)) return false;
+  if (m.value_library !== undefined && !Array.isArray(m.value_library)) return false;
+  if (m.macros !== undefined && !Array.isArray(m.macros)) return false;
+  return validateMapTriggerIssues(m).every((item) => item.severity !== 'error');
 }

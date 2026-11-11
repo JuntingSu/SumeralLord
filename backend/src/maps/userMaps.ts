@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { and, eq, like, or, sql, type SQL } from 'drizzle-orm';
-import { stripJsonComments, validateMapData } from '@dl/shared';
+import { stripJsonComments, validateMapData, validateMapTriggerIssues } from '@dl/shared';
 import type { ErrorCode, MapFullData, MapPreview, UserMapListResult, UserMapMeta, UserMapSort } from '@dl/shared';
 import type { Db } from '../db/client.js';
 import { userMapLikes, userMaps } from '../db/schema.js';
@@ -12,6 +12,12 @@ import type { AssetStore } from '../assets/store.js';
 
 export const USER_MAP_MAX = 200;
 const MAX_MAP_BYTES = 16 * 1024 * 1024;
+
+function mapValidationMessage(map: unknown): string {
+  const issue = validateMapTriggerIssues(map).find((item) => item.severity === 'error');
+  if (!issue) return '地图数据结构非法';
+  return `${issue.message}${issue.path ? `（${issue.path}）` : ''}`;
+}
 const MAX_TAGS = 20;
 const MAX_TAG_LEN = 32;
 
@@ -189,7 +195,7 @@ export class UserMapStore {
 
   create(userId: number, username: string, map: unknown): UserMapMeta {
     if (!validateMapData(map)) {
-      throw new UserMapError(400, 'INVALID_PARAMS', '地图数据结构非法');
+      throw new UserMapError(400, 'INVALID_PARAMS', mapValidationMessage(map));
     }
     if (this.countOf(userId) >= this.maxPerUser) {
       throw new UserMapError(409, 'USER_MAP_LIMIT', `个人作品上限为 ${this.maxPerUser} 张`);
@@ -234,7 +240,7 @@ export class UserMapStore {
     if (!row) throw new UserMapError(404, 'MAP_NOT_FOUND', '作品不存在');
     if (row.userId !== userId) throw new UserMapError(403, 'FORBIDDEN', '无权修改该作品');
     if (!validateMapData(map)) {
-      throw new UserMapError(400, 'INVALID_PARAMS', '地图数据结构非法');
+      throw new UserMapError(400, 'INVALID_PARAMS', mapValidationMessage(map));
     }
     this.writeMap(row, map as MapFullData, username, Date.now());
     return metaOf(this.rowOf(id)!);

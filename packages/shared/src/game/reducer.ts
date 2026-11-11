@@ -42,6 +42,7 @@ import {
   evaluateValueNode,
 } from '../trigger/index.js';
 import { runTriggerTransaction, type TriggerExecutorV4 } from '../trigger/runtime/engine.js';
+import { assertTriggerRuntimeVersion } from '../trigger/version.js';
 
 // ---------- 内部上下文 ----------
 
@@ -1016,6 +1017,7 @@ function finishIntent(
 
 export function applyIntent(state: GameState, envelope: IntentEnvelope): ApplyResult {
   if (state.finished) return { ok: false, state, reason: 'NO_GAME' };
+  if (state.triggerRuntime) assertTriggerRuntimeVersion(state.triggerRuntime.schemaVersion);
   const pendingChoices = state.triggerRuntime?.pendingChoices;
   if (
     pendingChoices &&
@@ -1189,6 +1191,11 @@ export function initState(input: InitStateInput): InitStateResult {
     return { terrain: terrainValue, soldier };
   });
   const hasTriggers = (map.triggers?.length ?? 0) > 0;
+  if (hasTriggers && map.trigger_schema_version !== 4) {
+    throw new Error(
+      `该地图使用旧版触发器（trigger_schema_version=${String(map.trigger_schema_version)}），需要作者用新编辑器重新保存`,
+    );
+  }
   const terrainRuleMode = hasTerrainRules(terrainDefs);
   const triggerMode = input.triggerMode === true && (hasTriggers || terrainRuleMode);
   const initialHuman = seatAssignments.find((a) => a.playerId !== null) ?? null;

@@ -3,6 +3,7 @@
 export * from './version.js';
 export * from './model.js';
 export * from './domains.js';
+export * from './map-view.js';
 export * from './params.js';
 export * from './serialize.js';
 export * from './runtime/context.js';
