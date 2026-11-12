@@ -2,7 +2,7 @@
 import type { PlayerIntent, ConsensusPayload } from '../protocol.js';
 import type { MapFullData, RoomTimeSettings } from '../types.js';
 import type { TerrainRuntimeDef } from '../terrain-catalog.js';
-import type { TextPlacement } from './trigger/types.js';
+import type { TextPlacement } from './text-placement.js';
 import type { TriggerDefV4, TriggerRuntimeV4, MacroDef } from '../trigger/model.js';
 
 /** 回合四阶段（§6.1）。PREPARE/END 为自动阶段，静止态只会是 ACTION / ADD_POINT */

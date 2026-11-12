@@ -1,6 +1,5 @@
 // gamestate 路径白名单（§6.5 / §5.2）：模板、读取、校验与格式化。
-// 迁移说明：本文件在 P2 只被新内核内部引用，暂不从 trigger/index 导出，
-// 避免包根与旧 game/trigger/state.ts 的导出同名冲突；P3 删除旧引擎后再导出。
+// 旧引擎已删除；编辑器所需入口由 trigger/index 选择性导出。
 import type { GameState } from '../game/types.js';
 import { isTileFogged } from '../game/fog.js';
 import type { DomainOption } from './domains.js';

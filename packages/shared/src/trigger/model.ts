@@ -1,9 +1,8 @@
 // 触发器 v4 模型：类型系统、参数、组件协议、序列化节点与校验结果。
 // 设计依据：docs/触发器重构设计-共识版.md §2–§12；版本见 ./version.ts。
 //
-// 迁移约束：本文件（以及整个 trigger/ 内核）不得 import game/trigger/*；
-// 旧引擎与旧 DSL 在 P3 删除。与旧类型同名的运行态数据统一加 V4 后缀，
-// 避免包根 `export *` 冲突。
+// 迁移约束：trigger/ 内核只依赖游戏状态的纯类型，不依赖任何旧引擎实现；
+// 与旧类型同名的运行态数据统一加 V4 后缀，避免包根 `export *` 冲突。
 import type { DomainSourceKey, MapView } from './domains.js';
 import type {
   ForceState,

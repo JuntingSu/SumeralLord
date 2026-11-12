@@ -1,7 +1,7 @@
 // 增量 diff 追踪与事件链阶段/回合转换提取。
 // 触发器条件只看“本步骤实际改了什么”；StepDirty 在每次写状态前记录 before 值。
-import type { ForceState, GameEvent, GameState, Phase, TileState } from '../types.js';
-import type { TriggerDelta, WorldTransition } from './types.js';
+import type { ForceState, GameEvent, GameState, Phase, TileState } from './types.js';
+import type { TriggerDeltaV4, WorldTransitionV4 } from '../trigger/model.js';
 
 export interface StepDirty {
   enabled: boolean;
@@ -80,8 +80,8 @@ export function trackForce(dirty: StepDirty, state: GameState, seat: number): vo
 }
 
 /** 取出本步骤实际变化并清空追踪；beforeState 供 diff.before 使用（条件只用 tiles/forces） */
-export function takeDelta(dirty: StepDirty, state: GameState, beforeState: GameState): TriggerDelta {
-  const tiles: TriggerDelta['tiles'] = [];
+export function takeDelta(dirty: StepDirty, state: GameState, beforeState: GameState): TriggerDeltaV4 {
+  const tiles: TriggerDeltaV4['tiles'] = [];
   for (const index of [...dirty.tiles].sort((a, b) => a - b)) {
     const before = dirty.beforeTiles.get(index);
     if (!before) continue;
@@ -90,7 +90,7 @@ export function takeDelta(dirty: StepDirty, state: GameState, beforeState: GameS
       tiles.push({ index, before: cloneTile(before), after: cloneTile(after) });
     }
   }
-  const forces: TriggerDelta['forces'] = [];
+  const forces: TriggerDeltaV4['forces'] = [];
   for (const seat of [...dirty.forces].sort((a, b) => a - b)) {
     const before = dirty.beforeForces.get(seat);
     const after = state.forces.find((f) => f.seat === seat);
@@ -102,7 +102,7 @@ export function takeDelta(dirty: StepDirty, state: GameState, beforeState: GameS
 }
 
 export interface TransitionScan {
-  transitions: WorldTransition[];
+  transitions: WorldTransitionV4[];
   /** 下次继续扫描的 chain 下标 */
   nextIndex: number;
   /** 本段新增的 END_TURN 次数（turnSeq 用） */
@@ -131,7 +131,7 @@ export function collectTransitions(
   let seat = initial.seat;
   let phase = initial.phase;
   let turnSeqDelta = 0;
-  const transitions: WorldTransition[] = [];
+  const transitions: WorldTransitionV4[] = [];
   for (let i = startIndex; i < chain.length; i++) {
     const e = chain[i];
     if (e.kind === 'SWITCH_PHASE') {

@@ -11,7 +11,7 @@ import type {
 } from '@dl/shared';
 import { getComponent, parseGenericTypeId, paramSelectedType, typeDefault, walkComponent } from '@dl/shared';
 import { useEditorStore } from '../../store/editorStore';
-import { createTriggerFolders } from '../../legacy/trigger-folders';
+import { createTriggerFolders } from '../model/folders';
 import { buildEditorMapView } from '../model/map-context';
 import {
   cloneDraft,
@@ -121,10 +121,10 @@ function defaultsForMap(mapView: MapView): DefaultContext {
 }
 
 const folders = createTriggerFolders({
-  getState: () => useTriggerWorkspace.getState() as never,
-  getMap: () => useEditorStore.getState().map as never,
+  getState: () => useTriggerWorkspace.getState(),
+  getMap: () => useEditorStore.getState().map,
   getMapId: () => useEditorStore.getState().editorId,
-} as never);
+});
 
 function deleteFolderModel(folderId: string): void {
   const state = useTriggerWorkspace.getState();
@@ -297,7 +297,7 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
     if (state.folderMapId === editorId && state.folders.length > 0) return;
     const valid = new Set((map.triggers ?? []).map((trigger) => trigger.id));
     set({ folderMapId: editorId, editing: null, trigger: null, hint: '' });
-    folders.loadFolderMeta(map as never, valid);
+    folders.loadFolderMeta(map, valid);
     folders.sanitizeFolders(valid);
     folders.syncEditorMetaToMap();
     bumpFolders();
@@ -408,7 +408,7 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
         if (index >= 0) current.triggers[index] = def;
         else current.triggers.push(def);
         current.trigger_schema_version = 4;
-        folders.orderMapTriggers(current as never);
+        folders.orderMapTriggers(current);
       });
       if (editing.isNew) {
         const folderId = editing.folderId || folders.defaultTargetFolder();
@@ -549,7 +549,7 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
       return;
     }
     deleteFolderModel(folderId);
-    useEditorStore.getState().commit((map) => folders.orderMapTriggers(map as never));
+    useEditorStore.getState().commit((map) => folders.orderMapTriggers(map));
     folders.syncEditorMetaToMap();
     set({ hint: '已删除文件夹', hintError: false });
     bumpFolders();
@@ -570,13 +570,13 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
   },
   moveTriggerToFolder: (triggerId, folderId) => {
     folders.assignTriggerToFolder(triggerId, folderId);
-    useEditorStore.getState().commit((map) => folders.orderMapTriggers(map as never));
+    useEditorStore.getState().commit((map) => folders.orderMapTriggers(map));
     folders.syncEditorMetaToMap();
     bumpFolders();
   },
   moveTriggerToTrigger: (triggerId, targetFolderId, targetId, before) => {
     moveTriggerToTriggerModel(triggerId, targetFolderId, targetId, before);
-    useEditorStore.getState().commit((map) => folders.orderMapTriggers(map as never));
+    useEditorStore.getState().commit((map) => folders.orderMapTriggers(map));
     folders.syncEditorMetaToMap();
     bumpFolders();
   },

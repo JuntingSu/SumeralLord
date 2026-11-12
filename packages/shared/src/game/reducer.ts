@@ -19,9 +19,9 @@ import { TerrainCatalog } from '../terrain-catalog.js';
 import { isNeutralOwner, isBlockerOwner } from './constants.js';
 import type { BoardGeometry } from './coord.js';
 import { neighborsOf, areAdjacent } from './coord.js';
-import type { StepDirty } from './trigger/delta.js';
-import { createStepDirty, resetStepDirty, takeDelta, trackForce, trackTile } from './trigger/delta.js';
-import type { TextScreenPosition } from './trigger/types.js';
+import type { StepDirty } from './delta.js';
+import { createStepDirty, resetStepDirty, takeDelta, trackForce, trackTile } from './delta.js';
+import type { TextScreenPosition } from './text-placement.js';
 import type {
   CompiledTrigger,
   InsertedIntentSpec,
