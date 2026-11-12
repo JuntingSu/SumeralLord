@@ -115,6 +115,7 @@ function sessionContext(draft: DraftTrigger): DraftSessionContext {
     triggerIds,
     textIds: mapView.texts().map((option) => String(option.value)),
     varIds: mapView.vars().map((option) => String(option.value)),
+    macros: map.macros ?? [],
   };
 }
 
@@ -334,6 +335,7 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
       triggerIds: [...used, id],
       textIds: mapView.texts().map((option) => String(option.value)),
       varIds: mapView.vars().map((option) => String(option.value)),
+      macros: map.macros ?? [],
     };
     const trigger = createDraftTrigger(id, context);
     trigger.priority = (map.triggers ?? []).length;
@@ -797,6 +799,7 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
         triggerIds: (map?.triggers ?? []).map((trigger) => trigger.id),
         textIds: [],
         varIds: [],
+        macros: map?.macros ?? [],
       }),
     );
     refresh();
@@ -825,6 +828,7 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
         triggerIds: (map?.triggers ?? []).map((trigger) => trigger.id),
         textIds: [],
         varIds: [],
+        macros: map?.macros ?? [],
       }),
     );
     refresh();

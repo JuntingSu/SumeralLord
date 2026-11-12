@@ -1,6 +1,6 @@
 // P5.4 草稿会话核心：创建/提交/槽位编辑/值库导入。
 import { describe, expect, it } from 'vitest';
-import type { DefaultContext, MapFileData, TriggerDefV4, ValueLibraryEntry } from '@dl/shared';
+import type { DefaultContext, MacroDef, MapFileData, TriggerDefV4, ValueLibraryEntry } from '@dl/shared';
 import { getComponent } from '@dl/shared';
 import { createDraftDefault, type DraftIds } from '../src/editor/trigger/model/draft';
 import { buildEditorMapView } from '../src/editor/trigger/model/map-context';
@@ -43,7 +43,7 @@ function makeMap(): MapFileData {
   } as MapFileData;
 }
 
-function makeContext(triggerIds = ['t']): DraftSessionContext {
+function makeContext(triggerIds = ['t'], macros: MacroDef[] = []): DraftSessionContext {
   let uid = 1;
   let cid = 1;
   const ids: DraftIds = { nextUid: () => uid++, nextCid: () => `c${cid++}` };
@@ -53,7 +53,7 @@ function makeContext(triggerIds = ['t']): DraftSessionContext {
     context: 'map',
     generateId: (kind) => `${kind}_1`,
   };
-  return { ids, defaults, mapView, triggerIds, textIds: [], varIds: [] };
+  return { ids, defaults, mapView, triggerIds, textIds: [], varIds: [], macros };
 }
 
 describe('草稿会话核心', () => {
@@ -139,5 +139,50 @@ describe('草稿会话核心', () => {
       expect(force.node.op).toBe('ref_value');
       expect(force.node.params.cid).toEqual({ kind: 'literal', value: 'c1' });
     }
+  });
+
+  it('含宏实例的触发器提交使用地图宏表', () => {
+    const macro: MacroDef = {
+      id: 'cp2_spawn_at',
+      schemaVersion: 1,
+      version: 1,
+      kind: 'component',
+      family: 'effect',
+      slots: [],
+      body: {
+        op: 'spawn_soldier',
+        params: {
+          tile: { kind: 'hole', name: 'target' },
+          force: { kind: 'literal', value: 1 },
+          strength: { kind: 'literal', value: 3 },
+          movement: { kind: 'literal', value: false },
+        },
+      },
+      display: {
+        label: '在目标生成兵',
+        template: [{ kind: 'text', text: '在目标生成兵' }],
+      },
+    };
+    const context = makeContext(['t'], [macro]);
+    const trigger = createDraftTrigger('t', context);
+    trigger.effects.push({
+      uid: 999,
+      kind: 'macro',
+      macroId: macro.id,
+      version: macro.version,
+      params: { target: { kind: 'literal', type: 'tile', value: 0 } },
+    });
+
+    const submitted = submitDraftTrigger(trigger, context);
+    expect(submitted.issues).toEqual([]);
+    expect(submitted.def?.effects[0]).toMatchObject({
+      kind: 'macro',
+      macroId: 'cp2_spawn_at',
+      version: 1,
+    });
+
+    const missing = submitDraftTrigger(trigger, { ...context, macros: [] });
+    expect(missing.def).toBeNull();
+    expect(missing.issues.some((item) => item.code === 'trigger.instance.macro_missing')).toBe(true);
   });
 });

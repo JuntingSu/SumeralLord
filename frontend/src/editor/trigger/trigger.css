@@ -1268,3 +1268,24 @@ body.tws-picking .new-map-editor .trg-value-overlay {
   color: #8b93a5;
   user-select: none;
 }
+
+/* ---- 调试导入（链路验收占位入口） ---- */
+.new-map-editor .tws-debug {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #3a4050;
+}
+.new-map-editor .tws-debug-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.new-map-editor .tws-debug-body .tws-section h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: #9aa3b2;
+}
+.new-map-editor .tws-debug-body .tws-textarea {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}

@@ -5,6 +5,7 @@ import type {
   ComponentFamily,
   ComponentNode,
   DefaultContext,
+  MacroDef,
   MapView,
   TriggerDefV4,
   ValidationIssue,
@@ -41,6 +42,8 @@ export interface DraftSessionContext {
   triggerIds: string[];
   textIds: string[];
   varIds: string[];
+  /** 当前地图已合并的宏表（map.macros），供宏实例提交校验 */
+  macros: readonly MacroDef[];
 }
 
 export function createDraftTrigger(id: string, context: DraftSessionContext): DraftTrigger {
@@ -99,7 +102,7 @@ export function submitDraftTrigger(
       triggerIds: context.triggerIds,
       textIds: context.textIds,
       varIds: context.varIds,
-      macros: [],
+      macros: context.macros,
     }),
     context.triggerIds,
   );

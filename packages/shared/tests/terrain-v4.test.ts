@@ -1,7 +1,7 @@
 // P7 地形运行时：地形 v4 规则按 anchor 编译，relativeTile 解析为绝对地块。
 import { describe, expect, it } from 'vitest';
 import type { TerrainRuntimeDef, TriggerDefV4 } from '../src/index.js';
-import { applyIntent, compileTrigger, initState, standardReachOffsets } from '../src/index.js';
+import { applyIntent, compileTrigger, initState, standardReachOffsets, validateTerrainRulesV4 } from '../src/index.js';
 import { makeMap } from './helpers.js';
 
 const SLOT = 64;
@@ -45,6 +45,27 @@ function initWith(
       { seat: 2, playerId: null, isAI: true },
     ],
     seed: 'terrain',
+    timeSettings: { stepTime: 0, gameTime: 0, additionalTime: 0 },
+    triggerMode: true,
+    controlledSeat: 1,
+    humanPlayerId: 1,
+  });
+}
+
+/** CP3：地图只带 terrain_refs，terrain_defs 由解析结果注入。 */
+function initWithRefs(rules: TriggerDefV4[], tiles: Record<number, [number, number, number]>) {
+  const map = makeMap({ rows: 3, columns: 3, tiles });
+  return initState({
+    map: {
+      ...map,
+      terrain_refs: [{ slot: SLOT, asset_id: 't_aaaaaaaa', version: 1 }],
+      terrain_defs: [terrainDef(rules)],
+    },
+    seatAssignments: [
+      { seat: 1, playerId: 1, isAI: false },
+      { seat: 2, playerId: null, isAI: true },
+    ],
+    seed: 'terrain-refs',
     timeSettings: { stepTime: 0, gameTime: 0, additionalTime: 0 },
     triggerMode: true,
     controlledSeat: 1,
@@ -267,5 +288,89 @@ describe('地形 v4 规则', () => {
     };
     expect(varOf(first)).toMatchObject({ kind: 'literal', value: `terrain:${SLOT}:3:shared` });
     expect(varOf(second)).toMatchObject({ kind: 'literal', value: `terrain:${SLOT}:5:shared` });
+  });
+
+  it('CP3：地图级 terrain_refs 解析结果驱动 soldier_enter', () => {
+    const { state } = initWithRefs(
+      [
+        {
+          id: 'enter',
+          when: { op: 'soldier_enter', params: { tile: atAnchorRelative(0, 0) } },
+          effects: [
+            {
+              op: 'update_soldier',
+              params: {
+                tile: atAnchorRelative(0, 0),
+                patch: {
+                  kind: 'patch',
+                  fields: {
+                    strength: { kind: 'literal', value: 9 },
+                    owner: { kind: 'modifier', modifier: 'unchanged' },
+                    movement: { kind: 'modifier', modifier: 'unchanged' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      ],
+      { 3: [SLOT, 1, 0], 4: [0, 1, 1] },
+    );
+
+    expect(state.triggerRuntime).not.toBeNull();
+    const result = applyIntent(state, moveIntent(4, 3));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.chain).toContainEqual({
+      level: 5,
+      kind: 'TRIGGER_FIRE',
+      triggerId: `terrain:${SLOT}:3:enter`,
+    });
+    expect(result.state.tiles[3].soldier?.strength).toBe(9);
+  });
+
+  it('CP3：地图级 terrain_refs 解析结果驱动 soldier_leave', () => {
+    const { state } = initWithRefs(
+      [
+        {
+          id: 'leave',
+          when: { op: 'soldier_leave', params: { tile: atAnchorRelative(0, 0) } },
+          effects: [
+            {
+              op: 'declare',
+              params: {
+                var_id: { kind: 'literal', value: 'left' },
+                init: { kind: 'literal', value: 7 },
+              },
+            },
+          ],
+        },
+      ],
+      { 3: [SLOT, 1, 1], 4: [0, 0, 0] },
+    );
+
+    const result = applyIntent(state, moveIntent(3, 4));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.chain).toContainEqual({
+      level: 5,
+      kind: 'TRIGGER_FIRE',
+      triggerId: `terrain:${SLOT}:3:leave`,
+    });
+    expect(result.state.triggerRuntime?.numberVars?.[`terrain:${SLOT}:3:left`]).toBe(7);
+  });
+
+  it('CP3 负向：地形规则内禁用宏实例', () => {
+    const issues = validateTerrainRulesV4([
+      {
+        id: 'macro_rule',
+        when: {
+          op: 'turn_start',
+          params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+        },
+        effects: [{ kind: 'macro', macroId: 'hint', version: 1, params: {} }],
+      },
+    ]);
+    expect(issues.some((issue) => issue.code === 'trigger.instance.macro_terrain')).toBe(true);
   });
 });

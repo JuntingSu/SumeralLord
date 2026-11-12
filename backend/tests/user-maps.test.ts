@@ -37,6 +37,53 @@ function mapOf(title = '测试作品'): Record<string, unknown> {
   };
 }
 
+const cp2Macro = {
+  id: 'cp2_spawn_at',
+  schemaVersion: 1,
+  version: 1,
+  kind: 'component',
+  family: 'effect',
+  slots: [],
+  body: {
+    op: 'spawn_soldier',
+    params: {
+      tile: { kind: 'hole', name: 'target' },
+      force: { kind: 'literal', value: 1 },
+      strength: { kind: 'literal', value: 3 },
+      movement: { kind: 'literal', value: false },
+    },
+  },
+  display: {
+    label: '在目标生成兵',
+    template: [{ kind: 'text', text: '在目标生成兵' }],
+  },
+};
+
+function triggerMap(): Record<string, unknown> {
+  return {
+    ...mapOf('触发器地图'),
+    trigger_schema_version: 4,
+    triggers: [
+      {
+        id: 'cp2_macro',
+        when: {
+          op: 'turn_start',
+          params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+        },
+        effects: [
+          {
+            kind: 'macro',
+            macroId: 'cp2_spawn_at',
+            version: 1,
+            params: { target: { kind: 'literal', type: 'tile', value: 0 } },
+          },
+        ],
+      },
+    ],
+    macros: [cp2Macro],
+  };
+}
+
 beforeEach(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'dl-user-maps-'));
   app = await buildApp({
@@ -189,6 +236,64 @@ describe('个人作品', () => {
       await limited.close();
       rmSync(limitedDir, { recursive: true, force: true });
     }
+  });
+
+  it('CP1/CP2：触发器与宏保存后重载完整保留', async () => {
+    const token = await registerAndLogin('triggermap');
+    const map = triggerMap();
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/user-maps',
+      headers: auth(token),
+      payload: { map },
+    });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().data.id as string;
+
+    const loaded = await app.inject({
+      method: 'GET',
+      url: `/api/user-maps/${id}`,
+      headers: auth(token),
+    });
+    expect(loaded.statusCode).toBe(200);
+    const saved = loaded.json().data as Record<string, unknown>;
+    expect(saved.trigger_schema_version).toBe(4);
+    expect(saved.triggers).toEqual(map.triggers);
+    expect(saved.macros).toEqual(map.macros);
+  });
+
+  it('CP1 负向：旧版 schema 与 triggers 非数组保存被拒绝', async () => {
+    const token = await registerAndLogin('badtriggers');
+    const legacy = { ...triggerMap(), trigger_schema_version: 2 };
+    const legacyRes = await app.inject({
+      method: 'POST',
+      url: '/api/user-maps',
+      headers: auth(token),
+      payload: { map: legacy },
+    });
+    expect(legacyRes.statusCode).toBe(400);
+
+    const badShape = { ...triggerMap(), triggers: 'nope' };
+    const shapeRes = await app.inject({
+      method: 'POST',
+      url: '/api/user-maps',
+      headers: auth(token),
+      payload: { map: badShape },
+    });
+    expect(shapeRes.statusCode).toBe(400);
+  });
+
+  it('CP2 负向：宏实例缺少内嵌定义时保存被拒绝', async () => {
+    const token = await registerAndLogin('missingmacro');
+    const map = { ...triggerMap(), macros: [] };
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/user-maps',
+      headers: auth(token),
+      payload: { map },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('缺少宏');
   });
 });
 

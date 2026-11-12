@@ -1,6 +1,6 @@
 // 加载期编译（§10.2）：结构规范化 + cid 表 + anchor；宏在进入运行前展开。
 import type { ComponentNode, ComponentNodeObject, MacroDef, TriggerDefV4 } from '../model.js';
-import { expandTriggerDef, macroIndex } from '../macro/expand.js';
+import { expandTriggerDef, findMissingMacros, macroIndex } from '../macro/expand.js';
 import { isMacroInstance, normalizeComponentNode, normalizeTriggerDef } from '../serialize.js';
 import { getComponent } from '../spec/registry.js';
 import { collectTriggerCids, walkComponent } from '../validate/context.js';
@@ -71,6 +71,10 @@ export function compileTrigger(
 ): CompiledTrigger {
   const options = expandOptions(anchorOrOptions);
   const macros = macroIndex(options.macros ?? []);
+  const missing = findMissingMacros(trigger, macros);
+  if (missing.length > 0) {
+    throw new Error(`缺少宏：${missing.join('、')}（请先把宏定义导入地图）`);
+  }
   const usedCids = new Set<string>();
   for (const entry of collectTriggerCids(trigger).entries.values()) usedCids.add(entry.cid);
   let seq = 1;

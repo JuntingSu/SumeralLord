@@ -28,6 +28,52 @@ function isSlotRef(value: MacroSlotValue): value is { kind: 'slotRef'; name: str
   return !Array.isArray(value) && typeof value === 'object' && 'kind' in value && value.kind === 'slotRef';
 }
 
+function collectMissingParam(
+  value: ParamValue,
+  macros: ReadonlyMap<string, MacroDef>,
+  missing: Set<string>,
+): void {
+  if (value.kind === 'value') {
+    collectMissingNode(value.node, macros, missing);
+  } else if (value.kind === 'patch' || value.kind === 'args') {
+    for (const inner of Object.values(value.fields)) collectMissingParam(inner, macros, missing);
+  }
+}
+
+function collectMissingNode(
+  node: ComponentNode,
+  macros: ReadonlyMap<string, MacroDef>,
+  missing: Set<string>,
+): void {
+  if (isMacroInstance(node)) {
+    const key = macroKey(node.macroId, node.version);
+    if (!macros.has(key)) missing.add(key);
+    for (const value of Object.values(node.params ?? {})) collectMissingParam(value, macros, missing);
+    for (const value of Object.values(node.slots ?? {})) {
+      if (Array.isArray(value)) value.forEach((child) => collectMissingNode(child, macros, missing));
+      else if (value) collectMissingNode(value, macros, missing);
+    }
+    return;
+  }
+  for (const value of Object.values(node.params ?? {})) collectMissingParam(value, macros, missing);
+  for (const value of Object.values(node.slots ?? {})) {
+    if (Array.isArray(value)) value.forEach((child) => collectMissingNode(child, macros, missing));
+    else if (value) collectMissingNode(value, macros, missing);
+  }
+}
+
+/** 编译前检查：递归收集地图未内嵌的宏实例 key（id@version）。 */
+export function findMissingMacros(
+  trigger: TriggerDefV4,
+  macros: ReadonlyMap<string, MacroDef>,
+): string[] {
+  const missing = new Set<string>();
+  collectMissingNode(trigger.when, macros, missing);
+  for (const effect of trigger.effects) collectMissingNode(effect, macros, missing);
+  for (const entry of trigger.components ?? []) collectMissingNode(entry.node, macros, missing);
+  return [...missing];
+}
+
 function expandParam(value: ParamValue, ctx: MacroExpandContext): ParamValue {
   switch (value.kind) {
     case 'literal':

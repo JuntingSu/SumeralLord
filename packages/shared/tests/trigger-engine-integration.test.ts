@@ -13,8 +13,12 @@ function mapWithTriggers(
 }
 
 function init(triggers: TriggerDefV4[], tiles?: Record<number, [number, number, number]>) {
+  return initMap(mapWithTriggers(triggers, tiles));
+}
+
+function initMap(map: MapFullData) {
   return initState({
-    map: mapWithTriggers(triggers, tiles),
+    map,
     seatAssignments: [
       { seat: 1, playerId: 1, isAI: false },
       { seat: 2, playerId: null, isAI: true },
@@ -212,5 +216,58 @@ describe('v4 触发器端到端', () => {
     );
 
     expect(state.tiles[5].terrain).toBe(CITY);
+  });
+
+  it('CP1：地图触发器保存/重载后开局结果一致', () => {
+    const def: TriggerDefV4 = {
+      id: 'cp1_turn_start',
+      priority: 0,
+      once: true,
+      when: {
+        op: 'turn_start',
+        params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+      },
+      effects: [
+        {
+          op: 'spawn_soldier',
+          params: {
+            tile: { kind: 'literal', type: 'tile', value: 5 },
+            force: { kind: 'literal', type: 'seat', value: 1 },
+            strength: { kind: 'literal', type: 'int', value: 2 },
+            movement: { kind: 'literal', type: 'bool', value: false },
+          },
+        },
+      ],
+    };
+    const map = mapWithTriggers([def]);
+    const reloaded = JSON.parse(JSON.stringify(map)) as MapFullData;
+
+    const first = initMap(map);
+    const second = initMap(reloaded);
+
+    for (const run of [first, second]) {
+      expect(run.chain).toContainEqual({
+        level: 5,
+        kind: 'TRIGGER_FIRE',
+        triggerId: 'cp1_turn_start',
+      });
+      expect(run.state.tiles[5].soldier).toMatchObject({ owner: 1, strength: 2 });
+      expect(run.state.triggerRuntime?.firedCounts.cp1_turn_start).toBe(1);
+    }
+    expect(second.state.tiles[5].soldier).toEqual(first.state.tiles[5].soldier);
+  });
+
+  it('CP1 负向：旧版 trigger_schema_version 拒绝开局', () => {
+    const map = {
+      ...mapWithTriggers([
+        {
+          id: 'legacy',
+          when: { op: 'turn_start', params: { turn: { kind: 'literal', type: 'int', value: 1 } } },
+          effects: [],
+        },
+      ]),
+      trigger_schema_version: 2,
+    } as unknown as MapFullData;
+    expect(() => initMap(map)).toThrow(/旧版触发器/);
   });
 });

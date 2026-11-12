@@ -159,8 +159,7 @@ describe('宏展开', () => {
 });
 
 describe('宏运行时', () => {
-  it('含宏地图开局即可显示文本', () => {
-    const map = makeMap();
+  it('含宏地图开局即可显示文本', () => {    const map = makeMap();
     const triggerMap = {
       ...map,
       trigger_schema_version: 4 as const,
@@ -197,4 +196,102 @@ describe('宏运行时', () => {
       placement: { kind: 'screen', position: 'top-right' },
     });
   });
+
+  it('CP2：地图内嵌宏按 id@version 展开并按 pin 版本执行', () => {
+    const trigger: TriggerDefV4 = {
+      id: 'cp2_macro',
+      when: {
+        op: 'turn_start',
+        params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+      },
+      effects: [
+        {
+          kind: 'macro',
+          macroId: 'cp2_spawn_at',
+          version: 1,
+          params: { target: { kind: 'literal', type: 'tile', value: 5 } },
+        },
+      ],
+    };
+    const macros = [spawnAtMacro(1, 3), spawnAtMacro(2, 5)];
+
+    const compiled = compileTrigger(trigger, { macros });
+    expect(JSON.stringify(compiled.source)).not.toContain('"kind":"macro"');
+    expect(compiled.effects[0]).toMatchObject({ op: 'spawn_soldier' });
+
+    const map = makeMap();
+    const { state, chain } = initState({
+      map: { ...map, trigger_schema_version: 4 as const, triggers: [trigger], macros },
+      seatAssignments: [
+        { seat: 1, playerId: 1, isAI: false },
+        { seat: 2, playerId: null, isAI: true },
+      ],
+      seed: 'macro-pin',
+      timeSettings: { stepTime: 0, gameTime: 0, additionalTime: 0 },
+      triggerMode: true,
+      controlledSeat: 1,
+      humanPlayerId: 1,
+    });
+    expect(chain).toContainEqual({ level: 5, kind: 'TRIGGER_FIRE', triggerId: 'cp2_macro' });
+    expect(state.tiles[5].soldier).toMatchObject({ owner: 1, strength: 3 });
+  });
+
+  it('CP2 负向：缺少内嵌宏时编译报缺宏，不静默跳过', () => {
+    const trigger: TriggerDefV4 = {
+      id: 'cp2_missing',
+      when: {
+        op: 'turn_start',
+        params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+      },
+      effects: [
+        {
+          kind: 'macro',
+          macroId: 'cp2_spawn_at',
+          version: 1,
+          params: { target: { kind: 'literal', type: 'tile', value: 5 } },
+        },
+      ],
+    };
+    expect(() => compileTrigger(trigger, { macros: [] })).toThrow(/缺少宏：cp2_spawn_at@1/);
+
+    const map = makeMap();
+    expect(() =>
+      initState({
+        map: { ...map, trigger_schema_version: 4 as const, triggers: [trigger], macros: [] },
+        seatAssignments: [
+          { seat: 1, playerId: 1, isAI: false },
+          { seat: 2, playerId: null, isAI: true },
+        ],
+        seed: 'macro-missing',
+        timeSettings: { stepTime: 0, gameTime: 0, additionalTime: 0 },
+        triggerMode: true,
+        controlledSeat: 1,
+        humanPlayerId: 1,
+      }),
+    ).toThrow(/缺少宏/);
+  });
 });
+
+function spawnAtMacro(version: number, strength: number): MacroDef {
+  return {
+    id: 'cp2_spawn_at',
+    schemaVersion: 1,
+    version,
+    kind: 'component',
+    family: 'effect',
+    slots: [],
+    body: {
+      op: 'spawn_soldier',
+      params: {
+        tile: { kind: 'hole', name: 'target' },
+        force: { kind: 'literal', value: 1 },
+        strength: { kind: 'literal', value: strength },
+        movement: { kind: 'literal', value: false },
+      },
+    },
+    display: {
+      label: '在目标生成兵',
+      template: [{ kind: 'text', text: '在目标生成兵' }],
+    },
+  };
+}

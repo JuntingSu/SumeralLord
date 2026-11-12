@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../../store/editorStore';
 import { useTriggerWorkspace } from '../v4/store';
+import { TriggerDebugPanel } from './TriggerDebugPanel';
 
 interface FolderModel {
   id: string;
@@ -308,6 +309,7 @@ export function TriggerManagerPanel() {
       <div id="trigger-list" className="tws-trigger-list">
         {roots.map(renderFolder)}
       </div>
+      <TriggerDebugPanel />
       <p className="tws-hint">点击「编辑」回到左侧脚本区；拖动触发器可跨文件夹排序。</p>
     </div>
   );
