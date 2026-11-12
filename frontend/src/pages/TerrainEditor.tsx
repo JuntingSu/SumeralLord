@@ -21,6 +21,7 @@ import { createTerrainAsset, createTerrainVersion, getAsset, getAssetVersion, pu
 import { useAuth } from '../stores/auth';
 import { HexCropEditor } from '../components/HexCropEditor';
 import { NeighborEditor } from '../components/NeighborEditor';
+import { TerrainRulesPanel } from '../components/TerrainRulesPanel';
 
 type Tool = 'none' | 'image' | 'neighbor' | 'rules';
 type ImageTab = 'texture' | 'preview';
@@ -525,12 +526,12 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
               }}
             />
           ) : activeTool === 'rules' ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-              <p className="text-sm text-slate-400">地形规则编辑器正在迁移到 v4 组件模型</p>
-              <p className="text-xs text-slate-500">
-                现有规则仍会按 v4 运行；规则内容的可视化编辑将在本轮后续提交中恢复。
-              </p>
-            </div>
+            <TerrainRulesPanel
+              key={`${assetId ?? 'new'}:${savedAsset?.version ?? 0}`}
+              rules={draft.logic.rules}
+              readOnly={readOnly}
+              onChange={(rules) => updateLogic({ rules })}
+            />
           ) : (
             <div className="flex h-full items-center justify-center">
               <p className="text-sm text-slate-500">从左侧底部选择工具开始编辑</p>

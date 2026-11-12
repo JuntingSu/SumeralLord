@@ -24,3 +24,5 @@ export * from './macro/validate.js';
 export * from './validate/issues.js';
 export * from './validate/context.js';
 export * from './validate/instance.js';
+// 编辑器只需要路径选项；其余 state-paths 符号暂不导出，避免与旧 game/trigger/state 同名。
+export { statePathOptions, stateArgTypeId } from './state-paths.js';

@@ -47,4 +47,13 @@ describe('v4 编辑器契约', () => {
     const ids = { nextUid: () => 1, nextCid: () => 'c1' };
     expect(toComponent(fromComponent(node, ids))).toEqual(node);
   });
+
+  it('地形规则只暴露 terrain 上下文的组件', () => {
+    const terrainCondition = getComponent('condition', 'soldier_enter');
+    const terrainEffect = getComponent('effect', 'spawn_soldier');
+    if (!terrainCondition || !terrainEffect) throw new Error('missing terrain ops');
+    expect(terrainCondition.allowedIn).toEqual(['terrain']);
+    expect(terrainEffect.allowedIn).toContain('terrain');
+    expect(getComponent('effect', 'set_terrain')?.allowedIn).not.toContain('terrain');
+  });
 });

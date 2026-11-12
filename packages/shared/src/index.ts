@@ -2,7 +2,6 @@ export * from './constants.js';
 export * from './protocol.js';
 export * from './types.js';
 export * from './assets.js';
-export * from './terrain-rules.js';
 export * from './terrain-catalog.js';
 export * from './workshop.js';
 export * from './game/index.js';
