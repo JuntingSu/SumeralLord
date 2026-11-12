@@ -1117,3 +1117,136 @@ body.tws-picking .new-map-editor .trg-value-overlay {
   border: 1px solid #2c313c;
   border-radius: 6px;
 }
+
+/* ---- P5-A 值系统：chip / 列表 / 枚举面板 ---- */
+.tws-value-dialog {
+  width: min(560px, 92vw);
+}
+.new-map-editor .tws-value-chip {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 320px;
+  border: 1px solid #8a6a1f;
+  border-radius: 4px;
+  background: #3a2e12;
+  color: #f3d19a;
+  overflow: hidden;
+}
+.new-map-editor .tws-value-chip-main {
+  min-width: 0;
+  padding: 1px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.new-map-editor .tws-value-chip-main:hover {
+  background: #4a3a17;
+}
+.new-map-editor .tws-value-chip-x {
+  flex: none;
+  padding: 0 5px;
+  color: #d9b372;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid #6b5318;
+  cursor: pointer;
+}
+.new-map-editor .tws-value-chip-x:hover {
+  background: #5a4518;
+  color: #fff;
+}
+.new-map-editor .tws-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.new-map-editor .tws-list-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.new-map-editor .tws-enum {
+  position: relative;
+  display: inline-flex;
+}
+.new-map-editor .tws-enum-btn {
+  min-width: 88px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: #e6e8ee;
+  text-align: left;
+  background: #232833;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .tws-enum-btn:hover {
+  border-color: #5b6478;
+}
+.new-map-editor .tws-enum-caret {
+  float: right;
+  margin-left: 6px;
+  color: #8b93a5;
+}
+.new-map-editor .tws-enum-panel {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 3px;
+  background: #1b1f27;
+  border: 1px solid #3a4050;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.new-map-editor .tws-enum-option {
+  padding: 3px 8px;
+  font-size: 11px;
+  color: #c9cfdb;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .tws-enum-option:hover {
+  background: #2a3140;
+}
+.new-map-editor .tws-enum-option-on {
+  background: #2f6f4f;
+  color: #fff;
+}
+.new-map-editor .tws-value-source {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  font-size: 11px;
+  color: #8b93a5;
+}
+.new-map-editor .tws-value-source button {
+  padding: 2px 6px;
+  font-size: 11px;
+  color: #c9cfdb;
+  background: #232833;
+  border: 1px solid #3a4050;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.new-map-editor .tws-value-source button:hover {
+  border-color: #6b8f6f;
+  color: #fff;
+}

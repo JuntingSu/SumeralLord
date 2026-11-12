@@ -110,4 +110,36 @@ describe('地形规则 v4 编辑器', () => {
     const duplicate = validateTerrainRulesV4([rule, rule]);
     expect(duplicate.some((issue) => issue.code.includes('id_duplicate'))).toBe(true);
   });
+
+  it('list_value 列表值按 List<元素类型> 保存并通过校验', () => {
+    const rule: TriggerDefV4 = {
+      id: 'list',
+      when: { op: 'turn_start', params: { turn: { kind: 'literal', type: 'int', value: 1 } } },
+      effects: [
+        {
+          op: 'spawn_soldier',
+          params: {
+            tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
+            force: { kind: 'literal', type: 'seat', value: 1 },
+            strength: {
+              kind: 'value',
+              node: {
+                op: 'list_value',
+                params: { items: { kind: 'literal', type: 'List<int>', value: [1, 2] } },
+              },
+            },
+            movement: { kind: 'literal', type: 'bool', value: false },
+          },
+        },
+      ],
+    };
+    expect(validateTerrainRulesV4([rule])).toEqual([]);
+    const normalized = normalizeTerrainLogic(logicWith([rule]));
+    expect(normalized).not.toBeNull();
+    const params = (normalized!.rules[0].effects[0] as { params: Record<string, unknown> }).params;
+    expect(params.strength).toMatchObject({
+      kind: 'value',
+      node: { op: 'list_value', params: { items: { type: 'List<int>', value: [1, 2] } } },
+    });
+  });
 });

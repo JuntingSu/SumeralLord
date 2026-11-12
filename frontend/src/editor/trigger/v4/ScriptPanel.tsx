@@ -16,6 +16,7 @@ import {
   domainOptions,
   getTypeDef,
   paramSelectedType,
+  parseGenericTypeId,
   typeDefault,
 } from '@dl/shared';
 import { canFill } from '../registry/cascade';
@@ -24,10 +25,12 @@ import { useEditorStore } from '../../store/editorStore';
 import {
   defOfDraft,
   isDraftMacro,
+  toComponent,
   type DraftComponent,
   type DraftParam,
 } from '../model/draft';
 import { useTriggerWorkspace } from './store';
+import { valueSummary } from '../registry/value-summary';
 
 const PATH_KIND_TYPE: Record<string, TypeId> = {
   int: 'int',
@@ -430,6 +433,191 @@ function Card({ node, root = false }: { node: DraftComponent; root?: boolean }) 
   );
 }
 
+function ValueChip({
+  node,
+  onOpen,
+  onRemove,
+}: {
+  node: DraftComponent;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <span className="tws-value-chip">
+      <button type="button" className="tws-value-chip-main" title="配置值组件" onClick={onOpen}>
+        {valueSummary(toComponent(node))}
+      </button>
+      <button type="button" className="tws-value-chip-x" title="移除值组件" onClick={onRemove}>
+        ×
+      </button>
+    </span>
+  );
+}
+
+function ValueDialog({
+  node,
+  accepted,
+  onClose,
+  onReplace,
+}: {
+  node: DraftComponent;
+  accepted: TypeId[];
+  onClose: () => void;
+  onReplace: (op: string) => void;
+}) {
+  const options = componentsOf('value').filter((def) => canFill(def, accepted, { types: {} }));
+  return (
+    <div className="tws-modal-backdrop" onClick={onClose}>
+      <div className="tws-modal tws-value-dialog" onClick={(event) => event.stopPropagation()}>
+        <div className="tws-modal-head">
+          <strong>{valueSummary(toComponent(node))}</strong>
+          <button type="button" title="关闭" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div className="tws-modal-body">
+          <Card node={node} />
+        </div>
+        <div className="tws-modal-foot tws-value-source">
+          <span>游离值：</span>
+          {options.map((def) => (
+            <button key={def.op} type="button" onClick={() => onReplace(def.op)}>
+              {def.display.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SimpleLiteralInput({
+  typeId,
+  value,
+  onChange,
+}: {
+  typeId: TypeId;
+  value: LiteralValue | undefined;
+  onChange: (value: LiteralValue) => void;
+}) {
+  const type = getTypeDef(typeId);
+  if (type?.shape === 'wildcard') return <span className="tws-sentinel">任意</span>;
+  if (!type) {
+    return <input className="tws-input" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />;
+  }
+  if (type.shape === 'enum' || type.widget === 'select' || type.widget === 'positionPicker') {
+    return (
+      <EnumControl
+        typeId={typeId}
+        options={type.values ?? []}
+        value={value}
+        onChange={onChange}
+      />
+    );
+  }
+  if (type.runtimeType === 'boolean') {
+    return <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+  }
+  if (type.runtimeType === 'number') {
+    return (
+      <input
+        className="tws-input"
+        type="number"
+        value={typeof value === 'number' ? value : 0}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    );
+  }
+  return (
+    <input
+      className="tws-input"
+      value={String(value ?? '')}
+      onChange={(e) => onChange(parseLiteral(typeId, e.target.value))}
+    />
+  );
+}
+
+function ListLiteralEditor({
+  element,
+  items,
+  onChange,
+}: {
+  element: TypeId;
+  items: LiteralValue[];
+  onChange: (items: LiteralValue[]) => void;
+}) {
+  return (
+    <span className="tws-list">
+      {items.map((item, index) => (
+        <span key={index} className="tws-list-row">
+          <SimpleLiteralInput
+            typeId={element}
+            value={item}
+            onChange={(next) => onChange(items.map((entry, i) => (i === index ? next : entry)))}
+          />
+          <button
+            type="button"
+            title="删除元素"
+            onClick={() => onChange(items.filter((_, i) => i !== index))}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <button type="button" title="添加元素" onClick={() => onChange([...items, defaultValue(element, null)])}>
+        ＋
+      </button>
+    </span>
+  );
+}
+
+function EnumControl({
+  typeId,
+  options,
+  value,
+  onChange,
+}: {
+  typeId: TypeId;
+  options: Array<{ value: LiteralValue; label: string }>;
+  value: LiteralValue | undefined;
+  onChange: (value: LiteralValue) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = options.find((entry) => String(entry.value) === String(value));
+  return (
+    <span className="tws-enum">
+      <button
+        type="button"
+        className="tws-enum-btn"
+        disabled={options.length === 0}
+        title={typeId}
+        onClick={() => setOpen((next) => !next)}
+      >
+        {current?.label ?? String(value ?? '—')} <span className="tws-enum-caret">▾</span>
+      </button>
+      {open && (
+        <span className="tws-enum-panel">
+          {options.map((entry) => (
+            <button
+              key={String(entry.value)}
+              type="button"
+              className={
+                String(entry.value) === String(value) ? 'tws-enum-option tws-enum-option-on' : 'tws-enum-option'
+              }
+              onClick={() => {
+                onChange(entry.value);
+                setOpen(false);
+              }}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ParamRow({
   node,
   param,
@@ -439,8 +627,9 @@ function ParamRow({
   param: ParamDef;
   mapView: MapView | null;
 }) {
-  const { updateParam, setPatchField, replaceWithValue, toLiteral, setListFromArg } =
+  const { updateParam, setPatchField, replaceWithValue, replacePatchWithValue, toLiteral, setListFromArg } =
     useTriggerWorkspace.getState();
+  const [dialogOpen, setDialogOpen] = useState(false);
   const accepted = acceptedTypes(node, param, mapView);
   const current = param.patch ? patchValue(node, param.key) : node.params[param.key];
   const label = param.label ?? param.key;
@@ -477,6 +666,21 @@ function ParamRow({
             node={node}
             paramKey={param.key}
             onChange={(value) => set({ kind: 'literal', type: typeId, value })}
+          />
+        )}
+        {!unchanged && current?.kind === 'value' && (
+          <ValueChip
+            node={current.node}
+            onOpen={() => setDialogOpen(true)}
+            onRemove={() => set({ kind: 'modifier', modifier: 'unchanged' })}
+          />
+        )}
+        {dialogOpen && current?.kind === 'value' && (
+          <ValueDialog
+            node={current.node}
+            accepted={accepted}
+            onClose={() => setDialogOpen(false)}
+            onReplace={(op) => replacePatchWithValue(node.uid, param.key, op)}
           />
         )}
       </div>
@@ -522,8 +726,52 @@ function ParamRow({
     return (
       <div className="tws-param-row">
         <span className="tws-param-label">{label}</span>
-        <Card node={current.node} />
-        <button onClick={() => toLiteral(node.uid, param.key)}>改字面量</button>
+        <ValueChip
+          node={current.node}
+          onOpen={() => setDialogOpen(true)}
+          onRemove={() => toLiteral(node.uid, param.key)}
+        />
+        {dialogOpen && (
+          <ValueDialog
+            node={current.node}
+            accepted={accepted}
+            onClose={() => setDialogOpen(false)}
+            onReplace={(op) => replaceWithValue(node.uid, param.key, op)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (!isDraftMacro(node) && node.op === 'list_value' && param.key === 'items') {
+    const declared =
+      current?.kind === 'literal' && current.type ? parseGenericTypeId(current.type)?.element : undefined;
+    const element = declared ?? paramSelectedType(param) ?? 'int';
+    const items = current?.kind === 'literal' && Array.isArray(current.value) ? current.value : [];
+    return (
+      <div className="tws-param-row">
+        <span className="tws-param-label">{label}</span>
+        {accepted.length > 1 && (
+          <select
+            className="tws-input"
+            value={element}
+            title="列表元素类型"
+            onChange={(event) =>
+              set({ kind: 'literal', type: `List<${event.target.value}>`, value: [] })
+            }
+          >
+            {accepted.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
+        )}
+        <ListLiteralEditor
+          element={element}
+          items={items}
+          onChange={(next) => set({ kind: 'literal', type: `List<${element}>`, value: next })}
+        />
       </div>
     );
   }
@@ -662,31 +910,22 @@ function LiteralControl({
   }
   if (type.widget === 'listEditor' || type.shape === 'list') {
     const element = type.element ?? 'int';
-    const text = Array.isArray(value) ? value.map((item) => String(item)).join(',') : '';
     return (
-      <input
-        className="tws-input"
-        placeholder="逗号分隔"
-        value={text}
-        onChange={(e) => {
-          const parts = e.target.value
-            .split(',')
-            .map((part) => part.trim())
-            .filter(Boolean);
-          onChange(parts.map((part) => parseLiteral(element, part)));
-        }}
+      <ListLiteralEditor
+        element={element}
+        items={Array.isArray(value) ? value : []}
+        onChange={(items) => onChange(items)}
       />
     );
   }
   if (type.shape === 'enum' || type.widget === 'select' || type.widget === 'positionPicker') {
     return (
-      <select className="tws-input" value={String(value ?? '')} onChange={(e) => onChange(parseLiteral(typeId ?? 'int', e.target.value))}>
-        {(type.values ?? []).map((entry) => (
-          <option key={String(entry.value)} value={String(entry.value)}>
-            {entry.label}
-          </option>
-        ))}
-      </select>
+      <EnumControl
+        typeId={typeId ?? 'int'}
+        options={type.values ?? []}
+        value={value}
+        onChange={onChange}
+      />
     );
   }
   if (type.widget === 'toggle') {
