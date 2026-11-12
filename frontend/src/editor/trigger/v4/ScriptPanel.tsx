@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type {
   ComponentDef,
   LiteralValue,
+  MacroDef,
   MapView,
   ParamDef,
   SlotDef,
@@ -11,6 +12,7 @@ import type {
 } from '@dl/shared';
 import {
   componentsOf,
+  deriveMacroHoles,
   domainOptions,
   getTypeDef,
   paramSelectedType,
@@ -174,6 +176,8 @@ export function TriggerScriptPanelV4() {
   const [effectOp, setEffectOp] = useState('show_text');
   const [valueOp, setValueOp] = useState('current_player');
   const library = useEditorLibrary();
+  const macros = useMapMacros();
+  const effectMacros = macros.filter((macro) => macro.family === 'effect');
 
   if (!editing || !trigger) {
     return <div className="tws-empty">选择一个触发器开始编辑，或在右侧新建。</div>;
@@ -230,15 +234,38 @@ export function TriggerScriptPanelV4() {
         ))}
         <div className="tws-add-row">
           <select className="tws-input" value={effectOp} onChange={(event) => setEffectOp(event.target.value)}>
-            {componentsOf('effect')
-              .filter((def) => def.allowedIn.includes('map'))
-              .map((def) => (
-                <option key={def.op} value={def.op}>
-                  {def.display.label}
-                </option>
-              ))}
+            <optgroup label="内置效果">
+              {componentsOf('effect')
+                .filter((def) => def.allowedIn.includes('map'))
+                .map((def) => (
+                  <option key={def.op} value={def.op}>
+                    {def.display.label}
+                  </option>
+                ))}
+            </optgroup>
+            {effectMacros.length > 0 && (
+              <optgroup label="宏">
+                {effectMacros.map((macro) => (
+                  <option key={`macro:${macro.id}@${macro.version}`} value={`macro:${macro.id}@${macro.version}`}>
+                    {macro.display.label}（{macro.id}@{macro.version}）
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
-          <button onClick={() => addEffect(effectOp)}>＋ 添加效果</button>
+          <button
+            onClick={() => {
+              if (effectOp.startsWith('macro:')) {
+                const key = effectOp.slice('macro:'.length);
+                const macro = effectMacros.find((entry) => `${entry.id}@${entry.version}` === key);
+                if (macro) useTriggerWorkspace.getState().addMacroEffect(macro);
+                return;
+              }
+              addEffect(effectOp);
+            }}
+          >
+            ＋ 添加效果
+          </button>
         </div>
       </section>
 
@@ -279,6 +306,11 @@ function useEditorLibrary(): ValueLibraryEntry[] {
   return useMemo(() => map?.value_library ?? [], [map]);
 }
 
+function useMapMacros(): MacroDef[] {
+  const map = useEditorStore((s) => s.map);
+  return useMemo(() => map?.macros ?? [], [map]);
+}
+
 function DelayedControl({
   delay,
   onChange,
@@ -315,11 +347,56 @@ function DelayedControl({
 
 function Card({ node, root = false }: { node: DraftComponent; root?: boolean }) {
   const mapView = useTriggerWorkspace((s) => s.mapView);
+  const macros = useMapMacros();
   const def = defOfDraft(node);
   const { removeNode, copyNode } = useTriggerWorkspace.getState();
 
-  if (isDraftMacro(node) || !def) {
-    return <div className="tws-comp">宏实例（P6）</div>;
+  if (isDraftMacro(node)) {
+    const macro = macros.find((entry) => entry.id === node.macroId && entry.version === node.version);
+    const holes = macro ? deriveMacroHoles(macro).holes : [];
+    return (
+      <div className="tws-comp" data-uid={node.uid}>
+        <div className="tws-card-head">
+          <span className="tws-card-title">
+            宏 {node.macroId}@{node.version}
+          </span>
+          {macro && <span className="tws-cid">{macro.display.label}</span>}
+          <button title="复制" onClick={() => copyNode(node.uid)}>
+            ⧉
+          </button>
+          {!root && (
+            <button title="删除" onClick={() => removeNode(node.uid)}>
+              ×
+            </button>
+          )}
+        </div>
+        {!macro && <div className="tws-hint tws-error">地图未内嵌该宏，运行时将报缺失宏</div>}
+        {macro && holes.length > 0 && (
+          <div className="tws-param-list">
+            {holes.map((hole) => {
+              const type = macro.holeDefaults?.[hole.name] ?? hole.types[0];
+              const param: ParamDef = {
+                key: hole.name,
+                label: hole.name,
+                type: {
+                  kind: 'static',
+                  accepted: hole.types,
+                  ...(hole.types.length > 1 && type ? { defaultType: type } : {}),
+                },
+              };
+              return <ParamRow key={hole.name} node={node} param={param} mapView={mapView} />;
+            })}
+          </div>
+        )}
+        {(macro?.slots ?? []).map((slot) => (
+          <SlotEditor key={slot.name} node={node} slot={slot} macros={macros} />
+        ))}
+      </div>
+    );
+  }
+
+  if (!def) {
+    return <div className="tws-comp">不支持的组件</div>;
   }
 
   return (
@@ -347,7 +424,7 @@ function Card({ node, root = false }: { node: DraftComponent; root?: boolean }) 
       </div>
 
       {(def.slots ?? []).map((slot) => (
-        <SlotEditor key={slot.name} node={node} slot={slot} />
+        <SlotEditor key={slot.name} node={node} slot={slot} macros={macros} />
       ))}
     </div>
   );
@@ -715,15 +792,25 @@ function PathControl({
   );
 }
 
-function SlotEditor({ node, slot }: { node: DraftComponent; slot: SlotDef }) {
+function SlotEditor({
+  node,
+  slot,
+  macros,
+}: {
+  node: DraftComponent;
+  slot: SlotDef;
+  macros: MacroDef[];
+}) {
   const [op, setOp] = useState('');
   const mapView = useTriggerWorkspace((s) => s.mapView);
-  const { addSlotChild, removeNode } = useTriggerWorkspace.getState();
+  const { addSlotChild, addMacroSlotChild, removeNode } = useTriggerWorkspace.getState();
   void mapView;
-  if (isDraftMacro(node)) return null;
   const current = node.slots?.[slot.name];
   const children = current ? (Array.isArray(current) ? current : [current]) : [];
   const options = componentsOf(slot.slotKind).filter((def) => def.allowedIn.includes('map'));
+  const macroOptions = macros.filter(
+    (macro) => macro.family === slot.slotKind && (slot.cardinality === 'list' || macro.kind === 'component'),
+  );
 
   return (
     <div className="tws-slot">
@@ -740,17 +827,34 @@ function SlotEditor({ node, slot }: { node: DraftComponent; slot: SlotDef }) {
       <div className="tws-add-row">
         <select className="tws-input" value={op} onChange={(e) => setOp(e.target.value)}>
           <option value="">添加{slot.slotKind === 'condition' ? '条件' : '效果'}…</option>
-          {options.map((def) => (
-            <option key={def.op} value={def.op}>
-              {def.display.label}
-            </option>
-          ))}
+          <optgroup label="内置">
+            {options.map((def) => (
+              <option key={def.op} value={def.op}>
+                {def.display.label}
+              </option>
+            ))}
+          </optgroup>
+          {macroOptions.length > 0 && (
+            <optgroup label="宏">
+              {macroOptions.map((macro) => (
+                <option key={`macro:${macro.id}@${macro.version}`} value={`macro:${macro.id}@${macro.version}`}>
+                  {macro.display.label}（{macro.id}@{macro.version}）
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
         <button
           disabled={!op}
           onClick={() => {
             if (!op) return;
-            addSlotChild(node.uid, slot.name, op);
+            if (op.startsWith('macro:')) {
+              const key = op.slice('macro:'.length);
+              const macro = macroOptions.find((entry) => `${entry.id}@${entry.version}` === key);
+              if (macro) addMacroSlotChild(node.uid, slot.name, macro);
+            } else {
+              addSlotChild(node.uid, slot.name, op);
+            }
             setOp('');
           }}
         >

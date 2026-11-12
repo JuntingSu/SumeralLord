@@ -545,6 +545,10 @@ export class AssetStore {
     if (scope === 'mine') where.push(sql`a.owner_id = ${userId}`);
     if (scope === 'subscribed') where.push(sql`s.user_id = ${userId}`);
     if (opts.kind && opts.kind !== 'all') where.push(sql`a.kind = ${opts.kind}`);
+    // 旧 combo 资产（logic schema v1）只读保留，不再出现在列表与使用侧
+    where.push(
+      sql`(a.kind <> 'trigger_combo' OR instr(v.logic, '"schema_version":2') > 0 OR instr(v.logic, '"schema_version": 2') > 0)`,
+    );
     const search = (opts.search ?? '').trim();
     if (search) {
       const pattern = `%${search}%`;
@@ -633,7 +637,11 @@ export class AssetStore {
     const search = (opts.search ?? '').trim();
     const pattern = `%${search}%`;
 
-    const assetWhere: SQL[] = [sql`a.kind IN ('terrain', 'trigger_combo')`];
+    const assetWhere: SQL[] = [
+      sql`a.kind IN ('terrain', 'trigger_combo')`,
+      // 旧 combo 资产（logic schema v1）只读保留，不在创意工坊列出
+      sql`(a.kind <> 'trigger_combo' OR instr(v.logic, '"schema_version":2') > 0 OR instr(v.logic, '"schema_version": 2') > 0)`,
+    ];
     const mapWhere: SQL[] = [sql`m.published = 1`];
     if (type === 'terrain' || type === 'trigger_combo') {
       assetWhere.push(sql`a.kind = ${type}`);

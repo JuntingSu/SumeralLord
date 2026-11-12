@@ -4,6 +4,7 @@ import type {
   ComponentFamily,
   ComponentNode,
   DefaultContext,
+  MacroDef,
   MapFileData,
   MapView,
   TriggerDefV4,
@@ -13,6 +14,7 @@ import { getComponent, parseGenericTypeId, paramSelectedType, typeDefault, walkC
 import { useEditorStore } from '../../store/editorStore';
 import { createTriggerFolders } from '../model/folders';
 import { buildEditorMapView } from '../model/map-context';
+import { createMacroDraft } from '../model/macro-draft';
 import {
   cloneDraft,
   createDraftDefault,
@@ -224,7 +226,9 @@ export interface TriggerWorkspaceState {
     before: boolean,
   ) => void;
   addEffect: (op: string) => void;
+  addMacroEffect: (macro: MacroDef) => void;
   addSlotChild: (parentUid: number, slot: string, op: string) => void;
+  addMacroSlotChild: (parentUid: number, slot: string, macro: MacroDef) => void;
   removeNode: (uid: number) => void;
   moveEffect: (index: number, delta: number) => void;
   updateParam: (uid: number, key: string, value: DraftParam) => void;
@@ -594,6 +598,16 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
     refresh();
   },
 
+  addMacroEffect: (macro) => {
+    const state = get();
+    if (!state.trigger) return;
+    const map = currentMap();
+    const mapView = map ? buildEditorMapView(map, toTriggerDef(state.trigger)) : null;
+    if (!mapView) return;
+    state.trigger.effects.push(createMacroDraft(macro, ids, defaultsForMap(mapView)));
+    refresh();
+  },
+
   addSlotChild: (parentUid, slot, op) => {
     const state = get();
     if (!state.trigger) return;
@@ -607,6 +621,26 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
     const mapView = map ? buildEditorMapView(map, toTriggerDef(state.trigger)) : null;
     if (!mapView) return;
     const child = createDraftDefault(def, defaultsForMap(mapView), ids);
+    if (!insertSlotChild(state.trigger.when, parentUid, slot, child)) {
+      for (const effect of state.trigger.effects) {
+        if (insertSlotChild(effect, parentUid, slot, child)) break;
+      }
+    }
+    for (const component of state.trigger.components) {
+      if (insertSlotChild(component, parentUid, slot, child)) break;
+    }
+    refresh();
+  },
+
+  addMacroSlotChild: (parentUid, slot, macro) => {
+    const state = get();
+    if (!state.trigger) return;
+    const parent = findNode(state.trigger, parentUid);
+    if (!parent) return;
+    const map = currentMap();
+    const mapView = map ? buildEditorMapView(map, toTriggerDef(state.trigger)) : null;
+    if (!mapView) return;
+    const child = createMacroDraft(macro, ids, defaultsForMap(mapView));
     if (!insertSlotChild(state.trigger.when, parentUid, slot, child)) {
       for (const effect of state.trigger.effects) {
         if (insertSlotChild(effect, parentUid, slot, child)) break;

@@ -895,6 +895,40 @@ async function createCombo(
   return res.json().data as Record<string, unknown>;
 }
 
+function macroLogic(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schema_version: 2,
+    macro: {
+      id: 'hint',
+      schemaVersion: 1,
+      version: 1,
+      kind: 'component',
+      family: 'effect',
+      slots: [],
+      body: {
+        op: 'show_text',
+        params: {
+          text_id: { kind: 'literal', value: 'hint' },
+          text: { kind: 'literal', value: '提示' },
+          placement: { kind: 'literal', type: 'position', value: 2 },
+        },
+      },
+      display: { label: '显示提示', template: [{ kind: 'text', text: '提示' }] },
+      ...overrides,
+    },
+  };
+}
+
+function macroPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    kind: 'trigger_combo',
+    name: '宏提示',
+    tags: ['宏'],
+    logic: macroLogic(),
+    ...overrides,
+  };
+}
+
 describe('触发器组合素材', () => {
   it('创建组合：v1 未发布、逻辑回读、默认图标、暴露槽清除字面值', async () => {
     const alice = await registerAndLogin('alice');
@@ -917,14 +951,14 @@ describe('触发器组合素材', () => {
 
   it('新版本 + 发布 + 社区列表 + kind 过滤', async () => {
     const alice = await registerAndLogin('alice');
-    const created = await createCombo(alice.token);
+    const created = await createCombo(alice.token, macroPayload());
     const id = created.id as string;
 
     const versionRes = await app.inject({
       method: 'POST',
       url: `/api/assets/${id}/versions`,
       headers: auth(alice.token),
-      payload: comboPayload({ name: '地形断言组合 v2' }),
+      payload: macroPayload({ name: '宏提示 v2' }),
     });
     expect(versionRes.statusCode).toBe(200);
     expect(versionRes.json().data.version).toBe(2);
@@ -948,7 +982,29 @@ describe('触发器组合素材', () => {
 
     const detail = await app.inject({ method: 'GET', url: `/api/assets/${id}` });
     expect(detail.statusCode).toBe(200);
-    expect((detail.json().data.logic as Record<string, unknown>).combo_kind).toBe('condition');
+    expect((detail.json().data.logic as Record<string, unknown>).schema_version).toBe(2);
+  });
+
+  it('旧 combo（logic v1）不再出现在我的素材与创意工坊', async () => {
+    const alice = await registerAndLogin('alice');
+    const created = await createCombo(alice.token);
+    const id = created.id as string;
+    const publish = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${id}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(publish.statusCode).toBe(200);
+
+    const mine = await listAssets('?scope=mine&kind=trigger_combo', alice.token);
+    expect(mine.total).toBe(0);
+    const community = await listAssets('?scope=community&kind=trigger_combo');
+    expect(community.total).toBe(0);
+
+    // 详情仍可读，便于作者查看旧资产
+    const detail = await app.inject({ method: 'GET', url: `/api/assets/${id}` });
+    expect(detail.statusCode).toBe(200);
+    expect((detail.json().data.logic as Record<string, unknown>).schema_version).toBe(1);
   });
 
   it('未使用的暴露参数阻止发布', async () => {
