@@ -236,6 +236,7 @@ export interface TriggerWorkspaceState {
   attachRefTo: (uid: number, key: string, cid: string) => void;
   replaceWithValue: (uid: number, key: string, op: string) => void;
   replacePatchWithValue: (uid: number, key: string, op: string) => void;
+  replaceArgWithValue: (uid: number, arg: string, op: string) => void;
   toLiteral: (uid: number, key: string) => void;
   setListFromArg: (uid: number, arg: string | null) => void;
   addFreeValue: (op: string) => void;
@@ -730,6 +731,21 @@ export const useTriggerWorkspace = create<TriggerWorkspaceState>((set, get) => (
     if (!def) return;
     if (node.params.patch?.kind !== 'patch') node.params.patch = { kind: 'patch', fields: {} };
     (node.params.patch as { fields: Record<string, DraftParam> }).fields[key] = {
+      kind: 'value',
+      node: createDraftDefault(def, defaultsForMap(state.mapView), ids),
+    };
+    refresh();
+  },
+
+  replaceArgWithValue: (uid, arg, op) => {
+    const state = get();
+    if (!state.trigger || !state.mapView) return;
+    const node = findNode(state.trigger, uid);
+    if (!node || isDraftMacro(node)) return;
+    const def = getComponent('value', op);
+    if (!def) return;
+    if (node.params.args?.kind !== 'args') node.params.args = { kind: 'args', fields: {} };
+    (node.params.args as { fields: Record<string, DraftParam> }).fields[arg] = {
       kind: 'value',
       node: createDraftDefault(def, defaultsForMap(state.mapView), ids),
     };

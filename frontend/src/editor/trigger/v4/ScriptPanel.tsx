@@ -977,6 +977,121 @@ function parseLiteral(typeId: TypeId, raw: string): LiteralValue {
   return raw;
 }
 
+const PATH_GROUP_LABEL: Record<string, string> = {
+  global: '全局',
+  force: '势力',
+  tile: '地块',
+  fog: '迷雾',
+  trigger: '触发器',
+  text: '文本',
+  var: '变量',
+};
+
+function PathArg({
+  node,
+  argKey,
+  argType,
+  field,
+  listAllowed,
+}: {
+  node: DraftComponent;
+  argKey: string;
+  argType: TypeId;
+  field: DraftParam | undefined;
+  listAllowed: boolean;
+}) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const mapView = useTriggerWorkspace((s) => s.mapView);
+  const { updateParam, replaceArgWithValue } = useTriggerWorkspace.getState();
+  const args = node.params.args;
+  const fields = args?.kind === 'args' ? args.fields : {};
+  const setField = (next: DraftParam) =>
+    updateParam(node.uid, 'args', { kind: 'args', fields: { ...fields, [argKey]: next } });
+  const mode =
+    field?.kind === 'value'
+      ? 'value'
+      : field?.kind === 'literal' && field.type?.startsWith('Any<')
+        ? 'any'
+        : field?.kind === 'literal' && Array.isArray(field.value)
+          ? 'list'
+          : 'literal';
+  const options = componentsOf('value').filter((def) => canFill(def, [argType], { types: {} }));
+
+  return (
+    <span className="tws-path-arg">
+      <span>{argKey}</span>
+      <select
+        className="tws-input"
+        value={mode}
+        title="参数模式"
+        onChange={(event) => {
+          const next = event.target.value;
+          if (next === 'any') setField({ kind: 'literal', type: `Any<${argType}>`, value: null });
+          else if (next === 'list') setField({ kind: 'literal', type: `List<${argType}>`, value: [] });
+          else if (next === 'literal') setField({ kind: 'literal', type: argType, value: defaultValue(argType, null) });
+          else setField({ kind: 'literal', type: argType, value: defaultValue(argType, null) });
+        }}
+      >
+        <option value="literal">具体</option>
+        <option value="any">任意</option>
+        {listAllowed && <option value="list">列表</option>}
+        <option value="value">值组件</option>
+      </select>
+      {mode === 'literal' && (
+        <LiteralControl
+          typeId={argType}
+          value={field?.kind === 'literal' ? field.value : undefined}
+          mapView={mapView}
+          node={node}
+          paramKey="args"
+          onChange={(next) => setField({ kind: 'literal', type: argType, value: next })}
+        />
+      )}
+      {mode === 'any' && <span className="tws-sentinel">任意值</span>}
+      {mode === 'list' && (
+        <ListLiteralEditor
+          element={argType}
+          items={field?.kind === 'literal' && Array.isArray(field.value) ? field.value : []}
+          onChange={(items) => setField({ kind: 'literal', type: `List<${argType}>`, value: items })}
+        />
+      )}
+      {mode === 'value' && field?.kind === 'value' && (
+        <>
+          <ValueChip
+            node={field.node}
+            onOpen={() => setDialogOpen(true)}
+            onRemove={() => setField({ kind: 'literal', type: argType, value: defaultValue(argType, null) })}
+          />
+          {dialogOpen && (
+            <ValueDialog
+              node={field.node}
+              accepted={[argType]}
+              onClose={() => setDialogOpen(false)}
+              onReplace={(op) => replaceArgWithValue(node.uid, argKey, op)}
+            />
+          )}
+        </>
+      )}
+      {mode === 'value' && field?.kind !== 'value' && (
+        <select
+          className="tws-input"
+          value=""
+          onChange={(event) => {
+            if (event.target.value) replaceArgWithValue(node.uid, argKey, event.target.value);
+          }}
+        >
+          <option value="">选择值组件…</option>
+          {options.map((def) => (
+            <option key={def.op} value={def.op}>
+              {def.display.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </span>
+  );
+}
+
 function PathControl({
   node,
   paramKey,
@@ -990,43 +1105,45 @@ function PathControl({
   value: LiteralValue | undefined;
   onChange: (value: LiteralValue) => void;
 }) {
+  void paramKey;
   if (isDraftMacro(node) || !mapView) return null;
   const options = mapView.paths();
   const path = typeof value === 'string' ? value : String(value ?? '');
   const option = options.find((entry) => entry.value === path);
-  const params = Array.isArray(option?.meta?.params) ? (option?.meta?.params as string[]) : [];
+  const params = Array.isArray(option?.meta?.params) ? (option.meta!.params as string[]) : [];
   const args = node.params.args;
   const fields = args?.kind === 'args' ? args.fields : {};
-  const updateArg = (key: string, next: LiteralValue) => {
-    const nextFields = { ...fields, [key]: { kind: 'literal' as const, value: next } };
-    useTriggerWorkspace.getState().updateParam(node.uid, 'args', { kind: 'args', fields: nextFields });
-  };
+  const groups = new Map<string, typeof options>();
+  for (const entry of options) {
+    const group = String(entry.group ?? 'global');
+    const list = groups.get(group) ?? [];
+    list.push(entry);
+    groups.set(group, list);
+  }
+
   return (
     <span className="tws-path">
       <select className="tws-input" value={path} onChange={(e) => onChange(e.target.value)}>
-        {options.map((entry) => (
-          <option key={String(entry.value)} value={String(entry.value)}>
-            {entry.label}
-          </option>
+        {[...groups.entries()].map(([group, list]) => (
+          <optgroup key={group} label={PATH_GROUP_LABEL[group] ?? group}>
+            {list.map((entry) => (
+              <option key={String(entry.value)} value={String(entry.value)}>
+                {entry.label}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
-      {params.map((key) => {
-        const field = fields[key];
-        const argType = ARG_TYPE[key] ?? 'int';
-        return (
-          <span key={key} className="tws-path-arg">
-            <span>{key}</span>
-            <LiteralControl
-              typeId={argType}
-              value={field?.kind === 'literal' ? field.value : undefined}
-              mapView={mapView}
-              node={node}
-              paramKey={paramKey}
-              onChange={(next) => updateArg(key, next)}
-            />
-          </span>
-        );
-      })}
+      {params.map((key) => (
+        <PathArg
+          key={key}
+          node={node}
+          argKey={key}
+          argType={ARG_TYPE[key] ?? 'int'}
+          field={fields[key]}
+          listAllowed={!isDraftMacro(node) && (node.op === 'state_assert' || node.listFromArg === key)}
+        />
+      ))}
     </span>
   );
 }
