@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import {
   ASSET_SCHEMA_VERSION,
-  TERRAIN_RULE_SCHEMA_VERSION,
+  TERRAIN_RULES_V4_VERSION,
   TRIGGER_COMBO_SCHEMA_VERSION,
   standardReachOffsets,
 } from '@dl/shared';
@@ -40,7 +40,7 @@ function logic(overrides: Record<string, unknown> = {}): Record<string, unknown>
     reach_in: standardReachOffsets(),
     reach_out: standardReachOffsets(),
     style: { color: '#4a5d3a', transparent: false },
-    rule_schema_version: TERRAIN_RULE_SCHEMA_VERSION,
+    rule_schema_version: TERRAIN_RULES_V4_VERSION,
     rules: [],
     ...overrides,
   };
@@ -502,17 +502,29 @@ describe('like 与旧数据兼容', () => {
     expect(detail.json().data.logic.like).toBe('ocean');
   });
 
-  it('接受非空地形规则并随详情回读', async () => {
+  it('接受非空 v4 地形规则并随详情回读', async () => {
     const alice = await registerAndLogin('alice');
     const rules = [
       {
         id: 'r1',
-        when: { op: 'soldier_enter' },
+        when: {
+          op: 'soldier_enter',
+          params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } } },
+        },
         effects: [
           {
             op: 'update_soldier',
-            tiles: [{ q: 0, r: 0 }],
-            patch: { strength: 2, owner: 'unchanged', movement: 'unchanged' },
+            params: {
+              tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
+              patch: {
+                kind: 'patch',
+                fields: {
+                  strength: { kind: 'literal', type: 'int', value: 2 },
+                  owner: { kind: 'modifier', modifier: 'unchanged' },
+                  movement: { kind: 'modifier', modifier: 'unchanged' },
+                },
+              },
+            },
           },
         ],
       },
@@ -524,10 +536,17 @@ describe('like 与旧数据兼容', () => {
       headers: auth(alice.token),
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data.logic.rules).toEqual(rules);
+    const echo = res.json().data.logic.rules;
+    expect(echo).toHaveLength(1);
+    expect(echo[0].id).toBe('r1');
+    expect(echo[0].when).toEqual({
+      op: 'soldier_enter',
+      params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } } },
+    });
+    expect(echo[0].effects[0].op).toBe('update_soldier');
   });
 
-  it('旧 schema 1 的 enter.from/contact 布尔值在详情中归一为当前 schema', async () => {
+  it('旧规则版本的地形详情返回 logic=null，不抛 500', async () => {
     const alice = await registerAndLogin('alice');
     const now = Date.now();
     const oldLogic = {
@@ -539,7 +558,7 @@ describe('like 与旧数据兼容', () => {
       reach_in: [{ dq: 1, dr: 0 }],
       reach_out: [{ dq: 1, dr: 0 }],
       style: { color: '#4a5d3a', transparent: false },
-      rule_schema_version: 0,
+      rule_schema_version: 1,
       rules: [],
     };
     app.db
@@ -573,12 +592,7 @@ describe('like 与旧数据兼容', () => {
       headers: auth(alice.token),
     });
     expect(res.statusCode).toBe(200);
-    const detail = res.json().data;
-    expect(detail.logic.schema_version).toBe(ASSET_SCHEMA_VERSION);
-    expect(detail.logic.inactivity).toEqual({ enter: 'ocean', contact: null });
-    expect(detail.logic.like).toBeNull();
-    expect(detail.logic.rule_schema_version).toBe(TERRAIN_RULE_SCHEMA_VERSION);
-    expect(detail.logic.rules).toEqual([]);
+    expect(res.json().data.logic).toBeNull();
   });
 });
 

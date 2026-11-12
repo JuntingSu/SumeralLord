@@ -171,7 +171,7 @@ function parseTags(raw: string): string[] {
 
 function parseLogic(raw: string): TerrainLogic | null {
   try {
-    // 读取时把旧 schema（enter.from 数组 / contact 布尔 / 无 like）升级为当前 schema
+    // 只接受当前地形规则版本；旧版规则返回 null，由调用方给出“需重新创建”的原因
     return normalizeTerrainLogic(JSON.parse(raw));
   } catch {
     return null;
@@ -920,7 +920,7 @@ export class AssetStore {
           id: ref.asset_id,
           version: ref.version,
           slot: ref.slot,
-          reason: 'missing',
+          reason: 'outdated',
         });
         continue;
       }

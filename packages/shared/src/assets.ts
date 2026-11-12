@@ -10,17 +10,17 @@
 // - 半径上限 6，与地形编辑器的正六边形网格一致。
 // - 失活字段为单值：基础地形名 / any / null（无）。
 // - like 为单值：基础地形名 / null；仅在该地块作为出发地形时用于失活判定。
-import {
-  TERRAIN_RULE_SCHEMA_VERSION,
-  allowedTerrainTileKeys,
-  validateTerrainRules,
-} from './terrain-rules.js';
-import type { TerrainRule } from './terrain-rules.js';
 import type { TerrainRuntimeDef } from './terrain-catalog.js';
-import type { MacroDef, TriggerDefV4 } from './trigger/model.js';
+import type { MacroDef, TriggerDefV4, ValidationIssue } from './trigger/model.js';
 import { validateMacroDef } from './trigger/macro/validate.js';
+import { normalizeTriggerDef, parseTriggerDef } from './trigger/serialize.js';
+import { makeContext } from './trigger/validate/context.js';
+import { validateTriggerList } from './trigger/validate/instance.js';
 
 export const ASSET_SCHEMA_VERSION = 2 as const;
+/** 地形规则版本：规则本体是 v4 TriggerDefV4 组件树。 */
+export const TERRAIN_RULES_V4_VERSION = 4 as const;
+export const TERRAIN_RULES_V4_LIMIT = 64;
 export const REACH_RADIUS_MAX = 6;
 export const ASSET_COUNTER_MAX = 1_000_000_000;
 export const ASSET_NAME_MAX = 32;
@@ -89,11 +89,9 @@ export interface TerrainLogic {
   /** 站在本地形上可以走向哪些相对位置；空数组表示无法离开 */
   reach_out: TerrainAxialOffset[];
   style: TerrainStyle;
-  rule_schema_version: typeof TERRAIN_RULE_SCHEMA_VERSION;
-  /** 地形触发器规则（本期只存不跑） */
-  rules: TerrainRule[];
-  /** v4 地形规则：组件树 + 地图加载时按 anchor 编译 */
-  rules_v4?: TriggerDefV4[];
+  rule_schema_version: typeof TERRAIN_RULES_V4_VERSION;
+  /** 地形规则：v4 组件树；对局加载时按地形实例 anchor 编译 */
+  rules: TriggerDefV4[];
 }
 
 /** 地形素材的创建/新版本请求体（贴图为 base64 data URL）：
@@ -278,8 +276,8 @@ export interface AssetBatchResult {
   missing: AssetRefKey[];
 }
 
-/** 地形解析缺失原因：素材/版本不存在、版本未发布、素材不是地形 */
-export type TerrainResolveMissingReason = 'missing' | 'unpublished' | 'not_terrain';
+/** 地形解析缺失原因：素材/版本不存在、版本未发布、素材不是地形、旧版规则不支持 */
+export type TerrainResolveMissingReason = 'missing' | 'unpublished' | 'not_terrain' | 'outdated';
 
 export interface TerrainResolveMissing extends AssetRefKey {
   slot?: number;
@@ -447,6 +445,27 @@ function validateStyle(raw: unknown): string | null {
   return null;
 }
 
+/** 地形规则模板校验上下文：anchor 用 0 哨兵，运行时按真实地块编译。 */
+function terrainRuleContext() {
+  return makeContext({ context: 'terrain', anchor: 0 });
+}
+
+/** 校验 v4 地形规则列表；返回带 path 的 issue（结构错误也按 issue 返回）。 */
+export function validateTerrainRulesV4(rules: unknown): ValidationIssue[] {
+  const structural = (message: string): ValidationIssue[] => [
+    { code: 'terrain.rules.structure', message, path: 'rules', severity: 'error', source: 'instance' },
+  ];
+  if (!Array.isArray(rules)) return structural('地形规则必须是数组');
+  if (rules.length > TERRAIN_RULES_V4_LIMIT) return structural(`地形规则最多 ${TERRAIN_RULES_V4_LIMIT} 条`);
+  let parsed: TriggerDefV4[];
+  try {
+    parsed = rules.map((rule) => parseTriggerDef(rule));
+  } catch (error) {
+    return structural(`地形规则结构非法：${error instanceof Error ? error.message : String(error)}`);
+  }
+  return validateTriggerList(parsed, terrainRuleContext());
+}
+
 /** 校验地形逻辑；返回错误消息，合法返回 null */
 export function validateTerrainLogic(raw: unknown): string | null {
   if (!isRecord(raw)) return '地形逻辑必须是对象';
@@ -473,14 +492,13 @@ export function validateTerrainLogic(raw: unknown): string | null {
   const styleError = validateStyle(raw.style);
   if (styleError) return styleError;
 
-  if (raw.rule_schema_version !== TERRAIN_RULE_SCHEMA_VERSION) {
-    return `地形规则 schema_version 必须为 ${TERRAIN_RULE_SCHEMA_VERSION}`;
+  if (raw.rule_schema_version !== TERRAIN_RULES_V4_VERSION) {
+    return `地形规则版本 ${String(raw.rule_schema_version)} 不受支持；旧版地形规则需用新版编辑器重新创建（当前 ${TERRAIN_RULES_V4_VERSION}）`;
   }
-  const allowedTiles = allowedTerrainTileKeys(
-    raw.reach_in as TerrainAxialOffset[],
-    raw.reach_out as TerrainAxialOffset[],
-  );
-  return validateTerrainRules(raw.rules, { allowedTiles });
+  const ruleIssues = validateTerrainRulesV4(raw.rules);
+  const firstRuleIssue = ruleIssues.find((item) => item.severity === 'error');
+  if (firstRuleIssue) return firstRuleIssue.message;
+  return null;
 }
 
 /** 校验完整的创建/新版本请求体（名称、tag、逻辑） */
@@ -807,12 +825,28 @@ function normalizeLike(raw: unknown): BuiltinTerrainKind | null {
   return null;
 }
 
+function normalizeTerrainRules(raw: unknown): TriggerDefV4[] | null {
+  if (!Array.isArray(raw) || raw.length > TERRAIN_RULES_V4_LIMIT) return null;
+  try {
+    const parsed = raw.map((rule) => parseTriggerDef(rule));
+    const issues = validateTriggerList(parsed, terrainRuleContext());
+    if (issues.some((item) => item.severity === 'error')) return null;
+    return parsed.map((rule) => normalizeTriggerDef(rule));
+  } catch {
+    return null;
+  }
+}
+
 /**
- * 把旧版地形逻辑（schema 1：enter.from 数组、contact 布尔值、无 like）规范化为当前 schema。
- * 读取旧素材时使用；保存时始终写当前 schema。
+ * 把地形逻辑规范化为当前 schema。
+ * rule_schema_version 必须是 4；旧版规则（含 v1 DSL、v0 无版本）视为不支持返回 null，
+ * 由调用方给出“旧版地形规则需重新创建”的可操作提示。
  */
 export function normalizeTerrainLogic(raw: unknown): TerrainLogic | null {
   if (!isRecord(raw)) return null;
+  if (raw.rule_schema_version !== TERRAIN_RULES_V4_VERSION) return null;
+  const rules = normalizeTerrainRules(raw.rules);
+  if (!rules) return null;
   const connectivity = (TERRAIN_CONNECTIVITIES as readonly string[]).includes(raw.connectivity as string)
     ? (raw.connectivity as TerrainConnectivity)
     : 'NORMAL';
@@ -841,12 +875,8 @@ export function normalizeTerrainLogic(raw: unknown): TerrainLogic | null {
       color,
       transparent: typeof style.transparent === 'boolean' ? style.transparent : false,
     },
-    rule_schema_version: TERRAIN_RULE_SCHEMA_VERSION,
-    // v0 历史素材没有规则；只有已是 v1 的数据才保留规则
-    rules:
-      raw.rule_schema_version === TERRAIN_RULE_SCHEMA_VERSION && Array.isArray(raw.rules)
-        ? (raw.rules as TerrainRule[])
-        : [],
+    rule_schema_version: TERRAIN_RULES_V4_VERSION,
+    rules,
   };
 }
 

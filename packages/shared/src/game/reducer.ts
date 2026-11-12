@@ -989,7 +989,7 @@ function compileAllTriggers(state: GameState): CompiledTrigger[] {
   const macros = state.macros ?? [];
   const terrain: CompiledTrigger[] = [];
   for (const def of state.terrainDefs ?? []) {
-    const rules = def.logic.rules_v4 ?? [];
+    const rules = def.logic.rules;
     if (rules.length === 0) continue;
     for (let tile = 0; tile < state.tiles.length; tile += 1) {
       if (state.tiles[tile].terrain !== def.slot) continue;
@@ -1218,9 +1218,7 @@ export function initState(input: InitStateInput): InitStateResult {
       `该地图使用旧版触发器（trigger_schema_version=${String(map.trigger_schema_version)}），需要作者用新编辑器重新保存`,
     );
   }
-  const terrainRuleMode = terrainDefs.some(
-    (def) => def.logic.rules.length > 0 || (def.logic.rules_v4?.length ?? 0) > 0,
-  );
+  const terrainRuleMode = terrainDefs.some((def) => def.logic.rules.length > 0);
   const triggerMode = input.triggerMode === true && (hasTriggers || terrainRuleMode);
   const initialHuman = seatAssignments.find((a) => a.playerId !== null) ?? null;
   const controlledSeat = triggerMode ? (input.controlledSeat ?? initialHuman?.seat ?? null) : null;

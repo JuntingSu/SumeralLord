@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ASSET_COUNTER_MAX,
   ASSET_SCHEMA_VERSION,
-  TERRAIN_RULE_SCHEMA_VERSION,
+  TERRAIN_RULES_V4_VERSION,
   normalizeTerrainLogic,
   standardReachOffsets,
   validateTerrainDraft,
@@ -21,7 +21,6 @@ import { createTerrainAsset, createTerrainVersion, getAsset, getAssetVersion, pu
 import { useAuth } from '../stores/auth';
 import { HexCropEditor } from '../components/HexCropEditor';
 import { NeighborEditor } from '../components/NeighborEditor';
-import { TerrainRuleEditor } from '../components/TerrainRuleEditor';
 
 type Tool = 'none' | 'image' | 'neighbor' | 'rules';
 type ImageTab = 'texture' | 'preview';
@@ -91,7 +90,7 @@ function defaultLogic(): TerrainLogic {
     reach_in: standardReachOffsets(),
     reach_out: standardReachOffsets(),
     style: { color: '#4a5d3a', transparent: false },
-    rule_schema_version: TERRAIN_RULE_SCHEMA_VERSION,
+    rule_schema_version: TERRAIN_RULES_V4_VERSION,
     rules: [],
   };
 }
@@ -161,7 +160,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
         }
         const logic = normalizeTerrainLogic(detail.logic);
         if (!logic) {
-          setLoadError('地形逻辑数据损坏');
+          setLoadError('该地形使用旧版规则，当前版本不支持编辑；请新建地形并重新配置');
           setLoading(false);
           return;
         }
@@ -526,13 +525,12 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
               }}
             />
           ) : activeTool === 'rules' ? (
-            <TerrainRuleEditor
-              readOnly={readOnly}
-              rules={draft.logic.rules}
-              reachIn={draft.logic.reach_in}
-              reachOut={draft.logic.reach_out}
-              onChange={readOnly ? () => {} : (rules) => updateLogic({ rules })}
-            />
+            <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+              <p className="text-sm text-slate-400">地形规则编辑器正在迁移到 v4 组件模型</p>
+              <p className="text-xs text-slate-500">
+                现有规则仍会按 v4 运行；规则内容的可视化编辑将在本轮后续提交中恢复。
+              </p>
+            </div>
           ) : (
             <div className="flex h-full items-center justify-center">
               <p className="text-sm text-slate-500">从左侧底部选择工具开始编辑</p>

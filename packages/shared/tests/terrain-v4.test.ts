@@ -1,12 +1,14 @@
 // P7 地形运行时：地形 v4 规则按 anchor 编译，relativeTile 解析为绝对地块。
 import { describe, expect, it } from 'vitest';
-import type { TerrainRuntimeDef } from '../src/index.js';
-import { initState } from '../src/index.js';
+import type { TerrainRuntimeDef, TriggerDefV4 } from '../src/index.js';
+import { applyIntent, compileTrigger, initState, standardReachOffsets } from '../src/index.js';
 import { makeMap } from './helpers.js';
 
-function terrainDef(rulesV4: unknown[]): TerrainRuntimeDef {
+const SLOT = 64;
+
+function terrainDef(rules: TriggerDefV4[]): TerrainRuntimeDef {
   return {
-    slot: 64,
+    slot: SLOT,
     asset_id: 't_aaaaaaaa',
     version: 1,
     name: '测试地形',
@@ -16,80 +18,254 @@ function terrainDef(rulesV4: unknown[]): TerrainRuntimeDef {
       connectivity: 'NORMAL',
       is_stronghold: false,
       counter: 1,
-      inactivity: { enter: 0, contact: 0 },
+      inactivity: { enter: null, contact: null },
       like: null,
-      reach_in: [],
-      reach_out: [],
+      reach_in: standardReachOffsets(),
+      reach_out: standardReachOffsets(),
       style: { color: '#888888', transparent: false },
-      rule_schema_version: 1,
-      rules: [],
-      rules_v4: rulesV4,
+      rule_schema_version: 4,
+      rules,
     },
     textureUrl: null,
     previewUrl: null,
   } as unknown as TerrainRuntimeDef;
 }
 
+function initWith(
+  rules: TriggerDefV4[],
+  tiles: Record<number, [number, number, number]>,
+  rows = 3,
+  columns = 3,
+) {
+  const map = makeMap({ rows, columns, tiles });
+  return initState({
+    map: { ...map, terrain_defs: [terrainDef(rules)] },
+    seatAssignments: [
+      { seat: 1, playerId: 1, isAI: false },
+      { seat: 2, playerId: null, isAI: true },
+    ],
+    seed: 'terrain',
+    timeSettings: { stepTime: 0, gameTime: 0, additionalTime: 0 },
+    triggerMode: true,
+    controlledSeat: 1,
+    humanPlayerId: 1,
+  });
+}
+
+function moveIntent(from: number, to: number) {
+  return {
+    actor: { kind: 'PLAYER' as const, seat: 1 },
+    intent: { intentType: 'MOVE' as const, from, to },
+  };
+}
+
+function atAnchorRelative(q: number, r: number) {
+  return { kind: 'literal' as const, type: 'relativeTile' as const, value: { q, r } };
+}
+
 describe('地形 v4 规则', () => {
   it('anchor + relativeTile 更新自身与相邻地块', () => {
-    const map = makeMap({
-      rows: 3,
-      columns: 3,
-      tiles: { 3: [64, 1, 1] },
-    });
-    const def = terrainDef([
-      {
-        id: 'boost',
-        when: {
-          op: 'turn_start',
-          params: { turn: { kind: 'literal', type: 'int', value: 1 } },
-        },
-        effects: [
-          {
-            op: 'update_soldier',
-            params: {
-              tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
-              patch: {
-                kind: 'patch',
-                fields: {
-                  strength: { kind: 'literal', value: 5 },
-                  owner: { kind: 'modifier', modifier: 'unchanged' },
-                  movement: { kind: 'modifier', modifier: 'unchanged' },
+    const { state, chain } = initWith(
+      [
+        {
+          id: 'boost',
+          when: {
+            op: 'turn_start',
+            params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+          },
+          effects: [
+            {
+              op: 'update_soldier',
+              params: {
+                tile: atAnchorRelative(0, 0),
+                patch: {
+                  kind: 'patch',
+                  fields: {
+                    strength: { kind: 'literal', value: 5 },
+                    owner: { kind: 'modifier', modifier: 'unchanged' },
+                    movement: { kind: 'modifier', modifier: 'unchanged' },
+                  },
                 },
               },
             },
-          },
-          {
-            op: 'spawn_soldier',
-            params: {
-              tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } },
-              force: { kind: 'literal', value: 1 },
-              strength: { kind: 'literal', value: 2 },
-              movement: { kind: 'literal', value: false },
+            {
+              op: 'spawn_soldier',
+              params: {
+                tile: atAnchorRelative(1, 0),
+                force: { kind: 'literal', value: 1 },
+                strength: { kind: 'literal', value: 2 },
+                movement: { kind: 'literal', value: false },
+              },
             },
-          },
-        ],
-      },
-    ]);
-    const { state, chain } = initState({
-      map: { ...map, terrain_defs: [def] },
-      seatAssignments: [
-        { seat: 1, playerId: 1, isAI: false },
-        { seat: 2, playerId: null, isAI: true },
+          ],
+        },
       ],
-      seed: 'terrain',
-      timeSettings: { stepTime: 0, gameTime: 0, additionalTime: 0 },
-      triggerMode: true,
-      controlledSeat: 1,
-      humanPlayerId: 1,
-    });
+      { 3: [SLOT, 1, 1] },
+    );
 
     expect(chain).toContainEqual({
       level: 5,
       kind: 'TRIGGER_FIRE',
-      triggerId: 'terrain:64:3:boost',
+      triggerId: `terrain:${SLOT}:3:boost`,
     });
     expect(state.tiles[3].soldier?.strength).toBe(5);
     expect(state.tiles[4].soldier).toMatchObject({ owner: 1, strength: 2 });
+  });
+
+  it('soldier_enter 在兵进入地形格时触发', () => {
+    const { state } = initWith(
+      [
+        {
+          id: 'enter',
+          when: { op: 'soldier_enter', params: { tile: atAnchorRelative(0, 0) } },
+          effects: [
+            {
+              op: 'update_soldier',
+              params: {
+                tile: atAnchorRelative(0, 0),
+                patch: {
+                  kind: 'patch',
+                  fields: {
+                    strength: { kind: 'literal', value: 9 },
+                    owner: { kind: 'modifier', modifier: 'unchanged' },
+                    movement: { kind: 'modifier', modifier: 'unchanged' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      ],
+      { 3: [SLOT, 1, 0], 4: [0, 1, 1] },
+    );
+
+    const result = applyIntent(state, moveIntent(4, 3));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.chain).toContainEqual({ level: 5, kind: 'TRIGGER_FIRE', triggerId: `terrain:${SLOT}:3:enter` });
+    expect(result.state.tiles[3].soldier?.strength).toBe(9);
+  });
+
+  it('soldier_leave 在兵离开地形格时触发', () => {
+    const { state } = initWith(
+      [
+        {
+          id: 'leave',
+          when: { op: 'soldier_leave', params: { tile: atAnchorRelative(0, 0) } },
+          effects: [
+            {
+              op: 'declare',
+              params: {
+                var_id: { kind: 'literal', value: 'left' },
+                init: { kind: 'literal', value: 7 },
+              },
+            },
+          ],
+        },
+      ],
+      { 3: [SLOT, 1, 1], 4: [0, 0, 0] },
+    );
+
+    const result = applyIntent(state, moveIntent(3, 4));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.chain).toContainEqual({ level: 5, kind: 'TRIGGER_FIRE', triggerId: `terrain:${SLOT}:3:leave` });
+    expect(result.state.triggerRuntime?.numberVars?.[`terrain:${SLOT}:3:left`]).toBe(7);
+  });
+
+  it('同一规则在地形多实例上独立执行，变量按实例隔离', () => {
+    const { state } = initWith(
+      [
+        {
+          id: 'init',
+          when: {
+            op: 'turn_start',
+            params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+          },
+          effects: [
+            {
+              op: 'declare',
+              params: {
+                var_id: { kind: 'literal', value: 'v' },
+                init: { kind: 'literal', value: 0 },
+              },
+            },
+            {
+              op: 'change',
+              params: {
+                var_id: { kind: 'literal', value: 'v' },
+                operator: { kind: 'literal', value: '+' },
+                param: { kind: 'literal', value: 1 },
+              },
+            },
+          ],
+        },
+      ],
+      { 3: [SLOT, 1, 1], 5: [SLOT, 1, 1] },
+    );
+
+    const vars = state.triggerRuntime?.numberVars ?? {};
+    expect(vars[`terrain:${SLOT}:3:v`]).toBe(1);
+    expect(vars[`terrain:${SLOT}:5:v`]).toBe(1);
+  });
+
+  it('relativeTile 越界按 no-op 处理', () => {
+    const { state, chain } = initWith(
+      [
+        {
+          id: 'out',
+          when: {
+            op: 'turn_start',
+            params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+          },
+          effects: [
+            {
+              op: 'spawn_soldier',
+              params: {
+                tile: atAnchorRelative(9, 9),
+                force: { kind: 'literal', value: 1 },
+                strength: { kind: 'literal', value: 3 },
+                movement: { kind: 'literal', value: false },
+              },
+            },
+          ],
+        },
+      ],
+      { 3: [SLOT, 1, 0] },
+    );
+
+    expect(chain.some((event) => event.kind === 'TRIGGER_FIRE' && event.triggerId === `terrain:${SLOT}:3:out`)).toBe(true);
+    expect(state.tiles.every((tile) => !tile.soldier)).toBe(true);
+  });
+
+  it('compileTrigger 为地形实例补变量前缀', () => {
+    const rule: TriggerDefV4 = {
+      id: 'v',
+      when: { op: 'turn_start', params: { turn: { kind: 'literal', type: 'int', value: 1 } } },
+      effects: [
+        {
+          op: 'declare',
+          params: {
+            var_id: { kind: 'literal', value: 'shared' },
+            init: { kind: 'literal', value: 1 },
+          },
+        },
+      ],
+    };
+    const first = compileTrigger(
+      { ...rule, id: 'terrain:64:3:v', terrain: { slot: SLOT, tile: 3, rule_id: 'v' } },
+      { anchor: 3 },
+    );
+    const second = compileTrigger(
+      { ...rule, id: 'terrain:64:5:v', terrain: { slot: SLOT, tile: 5, rule_id: 'v' } },
+      { anchor: 5 },
+    );
+    const varOf = (compiled: typeof first) => {
+      const effect = compiled.source.effects[0];
+      if ('kind' in effect) throw new Error('unexpected macro');
+      return effect.params.var_id;
+    };
+    expect(varOf(first)).toMatchObject({ kind: 'literal', value: `terrain:${SLOT}:3:shared` });
+    expect(varOf(second)).toMatchObject({ kind: 'literal', value: `terrain:${SLOT}:5:shared` });
   });
 });

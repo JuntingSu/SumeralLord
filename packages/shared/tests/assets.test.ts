@@ -3,7 +3,7 @@ import {
   ASSET_SCHEMA_VERSION,
   REACH_RADIUS_MAX,
   STANDARD_REACH_OFFSETS,
-  TERRAIN_RULE_SCHEMA_VERSION,
+  TERRAIN_RULES_V4_VERSION,
   isOffsetWithinRadius,
   matchesInactivityFrom,
   normalizeTerrainLogic,
@@ -15,7 +15,7 @@ import {
   validateTerrainDraft,
   validateTerrainLogic,
   type TerrainLogic,
-  type TerrainRule,
+  type TriggerDefV4,
 } from '../src/index.js';
 
 function validLogic(overrides: Partial<TerrainLogic> = {}): TerrainLogic {
@@ -29,7 +29,7 @@ function validLogic(overrides: Partial<TerrainLogic> = {}): TerrainLogic {
     reach_in: standardReachOffsets(),
     reach_out: standardReachOffsets(),
     style: { color: '#4a5d3a', transparent: false },
-    rule_schema_version: TERRAIN_RULE_SCHEMA_VERSION,
+    rule_schema_version: TERRAIN_RULES_V4_VERSION,
     rules: [],
     ...overrides,
   };
@@ -110,21 +110,51 @@ describe('validateTerrainLogic', () => {
     ).not.toBeNull();
   });
 
-  it('接受合法的 v1 规则，拒绝旧版本与非法规则', () => {
-    const rule: TerrainRule = {
+  it('接受合法的 v4 规则，拒绝旧版本与非法规则', () => {
+    const rule: TriggerDefV4 = {
       id: 'r1',
-      when: { op: 'soldier_enter' },
+      when: {
+        op: 'soldier_enter',
+        params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } } },
+      },
       effects: [
         {
           op: 'update_soldier',
-          tiles: [{ q: 0, r: 0 }],
-          patch: { strength: 2, owner: 'unchanged', movement: 'unchanged' },
+          params: {
+            tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
+            patch: {
+              kind: 'patch',
+              fields: {
+                strength: { kind: 'literal', type: 'int', value: 2 },
+                owner: { kind: 'modifier', modifier: 'unchanged' },
+                movement: { kind: 'modifier', modifier: 'unchanged' },
+              },
+            },
+          },
         },
       ],
     };
     expect(validateTerrainLogic(validLogic({ rules: [rule] }))).toBeNull();
-    expect(validateTerrainLogic(validLogic({ rules: [{} as never] }))).not.toBeNull();
-    expect(validateTerrainLogic(validLogic({ rule_schema_version: 0 as never }))).not.toBeNull();
+    expect(validateTerrainLogic(validLogic({ rules: [{ id: 'x' } as never] }))).not.toBeNull();
+    expect(validateTerrainLogic(validLogic({ rule_schema_version: 1 as never }))).not.toBeNull();
+    expect(validateTerrainLogic(validLogic({ rules: [rule, rule] }))).not.toBeNull();
+  });
+
+  it('v4 规则拒绝未知 op、宏与重复 id', () => {
+    const base = {
+      id: 'r1',
+      when: { op: 'turn_start', params: { turn: { kind: 'literal' as const, type: 'int' as const, value: 1 } } },
+      effects: [{ op: 'spawn_soldier', params: { tile: { kind: 'literal' as const, value: 3 }, force: { kind: 'literal' as const, value: 1 } } }],
+    };
+    expect(validateTerrainLogic(validLogic({ rules: [{ ...base, id: 'a', when: { op: 'nope', params: {} } } as never] }))).not.toBeNull();
+    expect(
+      validateTerrainLogic(
+        validLogic({
+          rules: [{ ...base, id: 'm', when: { kind: 'macro', macroId: 'x', version: 1, params: {} } } as never],
+        }),
+      ),
+    ).not.toBeNull();
+    expect(validateTerrainLogic(validLogic({ rules: [{ ...base, id: 'dup' }, { ...base, id: 'dup' }] }))).not.toBeNull();
   });
 });
 
@@ -156,49 +186,50 @@ describe('validateTerrainDraft', () => {
   });
 });
 
-describe('normalizeTerrainLogic（旧 schema 兼容）', () => {
-  it('schema 1 的 enter.from 数组 → 单值，contact 布尔 → any/null，like 缺失 → null', () => {
-    const normalized = normalizeTerrainLogic({
-      schema_version: 1,
-      connectivity: 'NORMAL',
-      is_stronghold: false,
-      counter: 1,
-      inactivity: { enter: { from: ['ocean'] }, contact: false },
-      reach_in: [{ dq: 1, dr: 0 }],
-      reach_out: [{ dq: 1, dr: 0 }],
-      style: { color: '#4a5d3a', transparent: false },
-      rule_schema_version: 0,
-      rules: [],
-    });
+describe('normalizeTerrainLogic（v4）', () => {
+  it('保留并规范化 v4 规则', () => {
+    const rule: TriggerDefV4 = {
+      id: 'r1',
+      when: {
+        op: 'soldier_enter',
+        params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } } },
+      },
+      effects: [
+        {
+          op: 'spawn_soldier',
+          params: {
+            tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
+            force: { kind: 'literal', value: 1 },
+            strength: { kind: 'literal', value: 1 },
+            movement: { kind: 'literal', value: false },
+          },
+        },
+      ],
+    };
+    const normalized = normalizeTerrainLogic(validLogic({ rules: [rule] }));
     expect(normalized).not.toBeNull();
     expect(normalized!.schema_version).toBe(ASSET_SCHEMA_VERSION);
-    expect(normalized!.inactivity.enter).toBe('ocean');
-    expect(normalized!.inactivity.contact).toBeNull();
-    expect(normalized!.like).toBeNull();
-    expect(normalized!.reach_in).toEqual([{ dq: 1, dr: 0 }]);
-    expect(normalized!.rule_schema_version).toBe(TERRAIN_RULE_SCHEMA_VERSION);
-    expect(normalized!.rules).toEqual([]);
+    expect(normalized!.rule_schema_version).toBe(TERRAIN_RULES_V4_VERSION);
+    expect(normalized!.rules).toHaveLength(1);
+    expect(normalized!.rules[0].id).toBe('r1');
+    expect(normalized!.rules[0].when).toEqual({
+      op: 'soldier_enter',
+      params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } } },
+    });
+    // 规范化必须幂等（round-trip 稳定）
+    expect(normalizeTerrainLogic(normalized)!.rules).toEqual(normalized!.rules);
   });
 
-  it('旧 contact=true → any；enter=any 数组 → any；空数组 → null', () => {
-    const trueContact = normalizeTerrainLogic({
-      schema_version: 1,
-      inactivity: { enter: { from: ['any'] }, contact: true },
-    });
-    expect(trueContact!.inactivity.enter).toBe('any');
-    expect(trueContact!.inactivity.contact).toBe('any');
-
-    const emptyEnter = normalizeTerrainLogic({
-      schema_version: 1,
-      inactivity: { enter: { from: [] }, contact: false },
-    });
-    expect(emptyEnter!.inactivity.enter).toBeNull();
+  it('旧规则版本（v0/v1）返回 null', () => {
+    expect(normalizeTerrainLogic({ schema_version: 1, rule_schema_version: 1, rules: [] })).toBeNull();
+    expect(normalizeTerrainLogic({ schema_version: 1, rule_schema_version: 0, rules: [] })).toBeNull();
+    expect(normalizeTerrainLogic({ schema_version: 1 })).toBeNull();
   });
 
-  it('like 兼容单值与旧数组：数组取第一个基础地形', () => {
-    expect(normalizeTerrainLogic({ schema_version: 1, like: 'ocean' })!.like).toBe('ocean');
-    expect(normalizeTerrainLogic({ schema_version: 1, like: ['plain', 'ocean'] })!.like).toBe('plain');
-    expect(normalizeTerrainLogic({ schema_version: 1, like: ['any'] })!.like).toBeNull();
+  it('非法规则结构返回 null', () => {
+    expect(
+      normalizeTerrainLogic(validLogic({ rules: [{ id: 'x', when: { op: 'turn_start' } } as never] })),
+    ).toBeNull();
   });
 
   it('非法输入返回 null', () => {

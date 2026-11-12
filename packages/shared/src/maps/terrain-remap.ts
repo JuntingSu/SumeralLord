@@ -1,11 +1,11 @@
 // 地图自定义地形引用的删除/归一化：槽位重编号 + 棋盘地形 + 触发器地形值同步。
-// 仅处理静态字面量；动态“当前值”引用（{ gamestate } / { ref }）无法预知，保持原样。
+// 只处理静态字面量；值组件里的“当前值”等动态求值结果无法预知，保持原样。
 import { TERRAIN, TERRAIN_SLOT_MIN, type MapFileData } from '../types.js';
-import { parseStatePathTemplate } from '../game/trigger/state.js';
-import { EFFECT_PARAM_SPECS } from '../game/trigger/params.js';
-import type { TriggerEffect } from '../game/trigger/types.js';
-import { isConditionExprValueRef } from '../game/trigger/values.js';
-import { forEachEffect } from '../game/trigger/walk.js';
+import type { ComponentNode, ComponentNodeObject, ParamValue } from '../trigger/model.js';
+import { flattenParamValues } from '../trigger/params.js';
+import { getComponent } from '../trigger/spec/registry.js';
+import { parseStatePathTemplate } from '../trigger/state-paths.js';
+import { walkComponent } from '../trigger/validate/context.js';
 
 export interface TerrainUsage {
   /** 使用该槽位的地块数 */
@@ -33,123 +33,69 @@ function pathKindIsTerrain(path: unknown): boolean {
   return parseStatePathTemplate(path)?.kind === 'terrain';
 }
 
-/** 遍历/重写参数值组件（list / assert / 嵌套 list） */
-function processValueRef(
-  ref: unknown,
-  mapper: NumMapper,
-  visit: NumVisitor | undefined,
-  terrainValue: boolean,
-): void {
-  if (!isRecord(ref)) return;
-  if (isConditionExprValueRef(ref)) {
-    processCondition(ref.condition, mapper, visit);
+/** 重写字面量（数字或数字列表）；值组件由 walkComponent 单独递归。 */
+function remapLiteral(value: ParamValue, mapper: NumMapper, visit: NumVisitor | undefined): void {
+  if (value.kind !== 'literal') return;
+  if (typeof value.value === 'number') {
+    visit?.(value.value);
+    value.value = mapper(value.value);
     return;
   }
-  if (Array.isArray(ref.list)) {
-    for (let i = 0; i < ref.list.length; i += 1) {
-      const item = ref.list[i];
-      if (typeof item === 'number') {
-        visit?.(item);
-        ref.list[i] = mapper(item);
-      } else {
-        processValueRef(item, mapper, visit, terrainValue);
-      }
-    }
-    return;
-  }
-  if (isRecord(ref.assert)) {
-    const assert = ref.assert;
-    const isTerrain = pathKindIsTerrain(assert.path);
-    if (isTerrain && typeof assert.value === 'number') {
-      visit?.(assert.value);
-      assert.value = mapper(assert.value);
-    }
-    if (isRecord(assert.args)) {
-      for (const arg of Object.values(assert.args)) processValueRef(arg, mapper, visit, false);
-    }
-  }
-  // { gamestate } / { ref } / 具体值：不处理
-  void terrainValue;
-}
-
-function processRefs(
-  refs: unknown,
-  terrainKeys: ReadonlySet<string>,
-  mapper: NumMapper,
-  visit: NumVisitor | undefined,
-): void {
-  if (!isRecord(refs)) return;
-  for (const [key, raw] of Object.entries(refs)) {
-    if (terrainKeys.has(key) && typeof raw === 'number') {
-      visit?.(raw);
-      refs[key] = mapper(raw);
-      continue;
-    }
-    processValueRef(raw, mapper, visit, terrainKeys.has(key));
+  if (Array.isArray(value.value)) {
+    value.value = value.value.map((item) => {
+      if (typeof item !== 'number') return item;
+      visit?.(item);
+      return mapper(item);
+    });
   }
 }
 
-function processCondition(c: unknown, mapper: NumMapper, visit: NumVisitor | undefined): void {
-  if (!isRecord(c) || typeof c.op !== 'string') return;
-  switch (c.op) {
-    case 'and':
-    case 'or':
-      if (Array.isArray(c.items)) {
-        for (const item of c.items) processCondition(item, mapper, visit);
-      }
-      break;
-    case 'not':
-      processCondition(c.item, mapper, visit);
-      break;
-    case 'if':
-      processRefs(c.refs, new Set(), mapper, visit);
-      processCondition(c.then, mapper, visit);
-      if (c.else !== undefined) processCondition(c.else, mapper, visit);
-      break;
-    case 'state_assert': {
-      const isTerrain = pathKindIsTerrain(c.path);
-      if (isTerrain && typeof c.value === 'number') {
-        visit?.(c.value);
-        c.value = mapper(c.value);
-      }
-      if (isTerrain) processRefs(c.refs, new Set(['value']), mapper, visit);
-      else processRefs(c.refs, new Set(), mapper, visit);
-      break;
-    }
-    default:
-      processRefs(c.refs, new Set(), mapper, visit);
-      break;
+/** 判断参数是否承载地形值（静态 terrain 类型，或 state_assert 的地形路径预期值）。 */
+function isTerrainParam(node: ComponentNodeObject, key: string, flat: Record<string, ParamValue>): boolean {
+  const def =
+    getComponent('condition', node.op) ??
+    getComponent('effect', node.op) ??
+    getComponent('value', node.op);
+  if (!def) return false;
+  const param = def.params.find((entry) => entry.key === key);
+  if (!param) return false;
+  if (param.type.kind === 'static' && param.type.accepted.includes('terrain')) return true;
+  if (node.op === 'state_assert' && key === 'value') {
+    const path = flat.path;
+    return path?.kind === 'literal' && pathKindIsTerrain(path.value);
+  }
+  return false;
+}
+
+function processNode(node: ComponentNodeObject, mapper: NumMapper, visit: NumVisitor | undefined): void {
+  if (!node.params || typeof node.params !== 'object') return;
+  const flat = flattenParamValues(node.params);
+  for (const [key, value] of Object.entries(flat)) {
+    if (isTerrainParam(node, key, flat)) remapLiteral(value, mapper, visit);
   }
 }
 
-function processTrigger(
-  trigger: unknown,
-  mapper: NumMapper,
-  visit: NumVisitor | undefined,
-): void {
+/** 遍历触发器内的 when / effects / 组件表（含 patch、args、值组件与 slot 嵌套）。 */
+function processTrigger(trigger: unknown, mapper: NumMapper, visit: NumVisitor | undefined): void {
   if (!isRecord(trigger)) return;
-  processCondition(trigger.when, mapper, visit);
-  if (!Array.isArray(trigger.effects)) return;
-  forEachEffect(trigger.effects as TriggerEffect[], (effect) => {
-    if (!isRecord(effect)) return;
-    const spec = EFFECT_PARAM_SPECS[effect.op];
-    const terrainKeys = new Set<string>();
-    if (spec) {
-      for (const [key, param] of Object.entries(spec)) {
-        if (param.kind === 'terrain') terrainKeys.add(key);
-      }
+  const id = typeof trigger.id === 'string' ? trigger.id : '';
+  const visitRoot = (node: ComponentNode, path: string): void => {
+    walkComponent(node, path, (component) => processNode(component, mapper, visit));
+  };
+  if (isRecord(trigger.when)) visitRoot(trigger.when as unknown as ComponentNode, `${id}.when`);
+  if (Array.isArray(trigger.effects)) {
+    trigger.effects.forEach((effect, index) => {
+      if (!isRecord(effect)) return;
+      visitRoot(effect as unknown as ComponentNode, `${id}.effects.${index}`);
+    });
+  }
+  if (Array.isArray(trigger.components)) {
+    for (const entry of trigger.components) {
+      if (!isRecord(entry) || !isRecord(entry.node)) continue;
+      const cid = typeof entry.cid === 'string' ? entry.cid : '';
+      visitRoot(entry.node as unknown as ComponentNode, `${id}.components.${cid}`);
     }
-    // set_terrain 的 terrain 可能是字面量；有 refs.terrain 时由 processRefs 处理组件
-    if (effect.op === 'set_terrain') {
-      const hasTerrainRef =
-        isRecord(effect.refs) && Object.prototype.hasOwnProperty.call(effect.refs, 'terrain');
-      if (!hasTerrainRef && typeof effect.terrain === 'number') {
-        visit?.(effect.terrain);
-        effect.terrain = mapper(effect.terrain);
-      }
-    }
-    processRefs(effect.refs, terrainKeys, mapper, visit);
-  });
+  }
 }
 
 /** 统计某槽位在地图中的使用量 */

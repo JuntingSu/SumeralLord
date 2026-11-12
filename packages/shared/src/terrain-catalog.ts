@@ -19,13 +19,9 @@ export interface TerrainRuntimeDef {
   previewUrl: string | null;
 }
 
-/** 地形是否带触发规则（v1 旧规则或 v4 组件规则） */
+/** 地形是否带触发规则（v4 组件规则） */
 export function hasTerrainRules(defs: readonly TerrainRuntimeDef[] | undefined): boolean {
-  return (
-    defs?.some(
-      (def) => def.logic.rules.length > 0 || (def.logic.rules_v4?.length ?? 0) > 0,
-    ) ?? false
-  );
+  return defs?.some((def) => def.logic.rules.length > 0) ?? false;
 }
 
 /** 带运行时地形解析结果的地图（服务端下发/前端 initState 使用） */

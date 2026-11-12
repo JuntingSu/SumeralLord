@@ -9,6 +9,7 @@ import type {
   MacroInstance,
   ParamDef,
   ParamValue,
+  TriggerDefV4,
 } from './model.js';
 import { findParam, flattenParamValues, groupParamValues, isParamActive } from './params.js';
 import { componentsOf, getComponent } from './spec/registry.js';
@@ -108,9 +109,12 @@ function normalizeParamValue(value: ParamValue, param: ParamDef | undefined): Pa
     }
     case 'literal': {
       const accepted = param?.type.kind === 'static' ? param.type.accepted : [];
-      const type = value.type ?? (param ? paramSelectedType(param) : undefined);
+      const selected = param ? paramSelectedType(param) : undefined;
+      const type = value.type ?? selected;
       const needsType =
-        accepted.length > 1 || (type !== undefined && parseGenericTypeId(type) !== null);
+        accepted.length > 1 ||
+        (type !== undefined && parseGenericTypeId(type) !== null) ||
+        (type !== undefined && type !== selected);
       return needsType && type
         ? { kind: 'literal', type, value: value.value }
         : { kind: 'literal', value: value.value };
@@ -224,6 +228,72 @@ export function cloneComponentNode(node: ComponentNode): ComponentNode {
     }
   }
   return clone;
+}
+
+function normalizeComponentEntry(node: ComponentNode): ComponentNode {
+  if (isMacroInstance(node)) return cloneComponentNode(node);
+  const condition = getComponent('condition', node.op);
+  if (condition) return normalizeComponentNode(node, condition);
+  const value = getComponent('value', node.op);
+  if (value) return normalizeComponentNode(node, value);
+  return cloneComponentNode(node);
+}
+
+function normalizeNodeByFamily(node: ComponentNode, family: ComponentFamily): ComponentNode {
+  if (isMacroInstance(node)) return cloneComponentNode(node);
+  const def = getComponent(family, node.op);
+  return def ? normalizeComponentNode(node, def) : cloneComponentNode(node);
+}
+
+/**
+ * 整条触发器的结构解析：只做形状检查，不校验类型语义。
+ * 地形资产等外部来源的规则先走这里，避免 validate 因缺字段抛异常。
+ */
+export function parseTriggerDef(raw: unknown): TriggerDefV4 {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('触发器必须是对象');
+  const record = raw as Record<string, unknown>;
+  if (typeof record.id !== 'string' || record.id.length === 0) throw new Error('触发器缺少 id');
+  if (!Array.isArray(record.effects)) throw new Error(`触发器 ${record.id} 缺少 effects`);
+  const trigger: TriggerDefV4 = {
+    id: record.id,
+    when: parseComponentNode(record.when),
+    effects: record.effects.map((effect) => parseComponentNode(effect)),
+  };
+  if (record.priority !== undefined) trigger.priority = record.priority as number;
+  if (record.once !== undefined) trigger.once = record.once as boolean;
+  if (record.repeatable !== undefined) trigger.repeatable = record.repeatable as boolean;
+  if (record.delay !== undefined) trigger.delay = record.delay as TriggerDefV4['delay'];
+  if (Array.isArray(record.components)) {
+    trigger.components = record.components.map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('组件表项必须是对象');
+      const item = entry as Record<string, unknown>;
+      if (typeof item.cid !== 'string' || item.cid.length === 0) throw new Error('组件表项缺少 cid');
+      return { cid: item.cid, node: parseComponentNode(item.node) };
+    });
+  }
+  if (record.terrain !== undefined) trigger.terrain = record.terrain as TriggerDefV4['terrain'];
+  return trigger;
+}
+
+/** 整条触发器规范化；假定实例已通过校验。 */
+export function normalizeTriggerDef(trigger: TriggerDefV4): TriggerDefV4 {
+  const normalized: TriggerDefV4 = {
+    id: trigger.id,
+    when: normalizeNodeByFamily(trigger.when, 'condition'),
+    effects: trigger.effects.map((effect) => normalizeNodeByFamily(effect, 'effect')),
+  };
+  if (trigger.priority !== undefined) normalized.priority = trigger.priority;
+  if (trigger.once !== undefined) normalized.once = trigger.once;
+  if (trigger.repeatable !== undefined) normalized.repeatable = trigger.repeatable;
+  if (trigger.delay !== undefined) normalized.delay = { ...trigger.delay };
+  if (trigger.components?.length) {
+    normalized.components = trigger.components.map((entry) => ({
+      cid: entry.cid,
+      node: normalizeComponentEntry(entry.node),
+    }));
+  }
+  if (trigger.terrain !== undefined) normalized.terrain = { ...trigger.terrain };
+  return normalized;
 }
 
 function canonicalize(value: unknown): unknown {
