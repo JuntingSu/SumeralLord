@@ -1,5 +1,5 @@
 // P5 v4 脚本面板：当/则卡片、通用参数控件、槽位与值槽。
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type {
   ComponentDef,
   LiteralValue,
@@ -31,6 +31,7 @@ import {
 } from '../model/draft';
 import { useTriggerWorkspace } from './store';
 import { valueSummary } from '../registry/value-summary';
+import { insertTokenAt } from '../registry/text-token';
 
 const PATH_KIND_TYPE: Record<string, TypeId> = {
   int: 'int',
@@ -537,24 +538,119 @@ function SimpleLiteralInput({
   );
 }
 
+function TextWithVars({
+  value,
+  onChange,
+  paths,
+  multiline,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  paths: Array<{ value: LiteralValue; label: string }>;
+  multiline?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const insert = (path: LiteralValue) => {
+    const token = `{${String(path)}}`;
+    const element: HTMLInputElement | HTMLTextAreaElement | null = multiline ? areaRef.current : inputRef.current;
+    const start = element?.selectionStart ?? value.length;
+    const end = element?.selectionEnd ?? start;
+    const inserted = insertTokenAt(value, start, end, token);
+    onChange(inserted.text);
+    requestAnimationFrame(() => {
+      const target: HTMLInputElement | HTMLTextAreaElement | null = multiline ? areaRef.current : inputRef.current;
+      target?.focus();
+      target?.setSelectionRange(inserted.cursor, inserted.cursor);
+    });
+  };
+  return (
+    <span className="tws-text-vars">
+      {multiline ? (
+        <textarea
+          ref={areaRef}
+          className="tws-input tws-textarea"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input
+          ref={inputRef}
+          className="tws-input"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+      <select
+        className="tws-input"
+        value=""
+        title="插入文本变量"
+        onChange={(e) => {
+          if (e.target.value) insert(e.target.value);
+        }}
+      >
+        <option value="">插入变量…</option>
+        {paths.map((entry) => (
+          <option key={String(entry.value)} value={String(entry.value)}>
+            {entry.label}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
 function ListLiteralEditor({
   element,
   items,
   onChange,
+  paths,
+  reorderable = false,
+  suggested,
 }: {
   element: TypeId;
   items: LiteralValue[];
   onChange: (items: LiteralValue[]) => void;
+  paths?: Array<{ value: LiteralValue; label: string }>;
+  reorderable?: boolean;
+  suggested?: LiteralValue[];
 }) {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const move = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || to >= items.length) return;
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    onChange(next);
+  };
   return (
     <span className="tws-list">
       {items.map((item, index) => (
-        <span key={index} className="tws-list-row">
-          <SimpleLiteralInput
-            typeId={element}
-            value={item}
-            onChange={(next) => onChange(items.map((entry, i) => (i === index ? next : entry)))}
-          />
+        <span
+          key={index}
+          className="tws-list-row"
+          draggable={reorderable}
+          onDragStart={() => setDragIndex(index)}
+          onDragOver={(event) => {
+            if (reorderable) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            if (!reorderable || dragIndex === null) return;
+            event.preventDefault();
+            move(dragIndex, index);
+            setDragIndex(null);
+          }}
+        >
+          {reorderable && <span className="tws-drag-handle" title="拖拽排序">⠿</span>}
+          {paths ? (
+            <TextWithVars value={String(item ?? '')} paths={paths} onChange={(next) => onChange(items.map((entry, i) => (i === index ? next : entry)))} />
+          ) : (
+            <SimpleLiteralInput
+              typeId={element}
+              value={item}
+              onChange={(next) => onChange(items.map((entry, i) => (i === index ? next : entry)))}
+            />
+          )}
           <button
             type="button"
             title="删除元素"
@@ -567,6 +663,11 @@ function ListLiteralEditor({
       <button type="button" title="添加元素" onClick={() => onChange([...items, defaultValue(element, null)])}>
         ＋
       </button>
+      {items.length === 0 && suggested && suggested.length > 0 && (
+        <button type="button" title="按地图座次填入" onClick={() => onChange([...suggested])}>
+          填入全部
+        </button>
+      )}
     </span>
   );
 }
@@ -889,6 +990,7 @@ function LiteralControl({
   onChange: (value: LiteralValue) => void;
 }) {
   const type = typeId ? getTypeDef(typeId) : undefined;
+  const op = isDraftMacro(node) ? '' : node.op;
   if (type?.shape === 'wildcard') return <span className="tws-sentinel">任意</span>;
   if (!type) return <input className="tws-input" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />;
 
@@ -910,11 +1012,17 @@ function LiteralControl({
   }
   if (type.widget === 'listEditor' || type.shape === 'list') {
     const element = type.element ?? 'int';
+    const isOptions = op === 'show_choice_text' && paramKey === 'options';
+    const isOrder = op === 'set_turn_order' && paramKey === 'order';
+    const suggested = isOrder ? (mapView?.seats().map((entry) => entry.value) ?? []) : undefined;
     return (
       <ListLiteralEditor
         element={element}
         items={Array.isArray(value) ? value : []}
         onChange={(items) => onChange(items)}
+        paths={isOptions ? mapView?.paths() : undefined}
+        reorderable={isOrder}
+        suggested={suggested}
       />
     );
   }
@@ -946,6 +1054,20 @@ function LiteralControl({
         </select>
       );
     }
+  }
+  if (
+    type.runtimeType === 'string' &&
+    paramKey === 'text' &&
+    (op === 'show_text' || op === 'show_choice_text')
+  ) {
+    return (
+      <TextWithVars
+        multiline
+        value={String(value ?? '')}
+        paths={mapView?.paths() ?? []}
+        onChange={onChange}
+      />
+    );
   }
   if (type.widget === 'number' || type.runtimeType === 'number' || type.runtimeType === 'object') {
     return (

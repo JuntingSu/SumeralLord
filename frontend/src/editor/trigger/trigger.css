@@ -1250,3 +1250,21 @@ body.tws-picking .new-map-editor .trg-value-overlay {
   border-color: #6b8f6f;
   color: #fff;
 }
+
+/* ---- P5-C 文本变量与行动顺序 ---- */
+.new-map-editor .tws-textarea {
+  min-height: 48px;
+  resize: vertical;
+}
+.new-map-editor .tws-text-vars {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.new-map-editor .tws-drag-handle {
+  cursor: grab;
+  color: #8b93a5;
+  user-select: none;
+}
