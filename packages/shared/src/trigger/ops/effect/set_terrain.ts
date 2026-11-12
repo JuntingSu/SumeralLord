@@ -55,3 +55,5 @@ export const setTerrain: EffectDef = {
     }
   },
 };
+
+export default setTerrain;

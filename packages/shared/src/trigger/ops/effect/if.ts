@@ -15,3 +15,5 @@ export const ifEffect: EffectDef = {
   display: display('如果', [text('如果 '), p('test'), text('，'), slot('then'), text('，否则 '), slot('else')]),
   execute: notImplementedExecute('if'),
 };
+
+export default ifEffect;

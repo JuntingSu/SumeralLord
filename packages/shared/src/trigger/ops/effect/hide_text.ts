@@ -16,3 +16,5 @@ export const hideText: EffectDef = {
     ctx.hideText(textId);
   },
 };
+
+export default hideText;

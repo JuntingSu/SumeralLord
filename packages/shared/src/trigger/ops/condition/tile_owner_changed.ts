@@ -55,3 +55,5 @@ export const tileOwnerChanged: ConditionDef = {
     return tile ? matches(tile) : false;
   },
 };
+
+export default tileOwnerChanged;

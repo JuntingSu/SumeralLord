@@ -17,3 +17,5 @@ export const clearForce: EffectDef = {
     ctx.clearForce(seat, { checkStronghold: false, reason: 'trigger' });
   },
 };
+
+export default clearForce;

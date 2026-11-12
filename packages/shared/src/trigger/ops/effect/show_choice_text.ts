@@ -77,3 +77,5 @@ export const showChoiceText: EffectDef = {
     ctx.showChoiceText({ textId, text: content, placement, options });
   },
 };
+
+export default showChoiceText;

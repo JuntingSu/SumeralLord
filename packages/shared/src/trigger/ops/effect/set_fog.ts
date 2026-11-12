@@ -38,3 +38,5 @@ export const setFog: EffectDef = {
     ctx.setFog({ enabled, reveal, hide });
   },
 };
+
+export default setFog;

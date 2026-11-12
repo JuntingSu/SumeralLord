@@ -13,3 +13,5 @@ export const currentPlayer: ValueDef = {
     return seat > 0 ? { ok: true, value: seat } : { ok: false };
   },
 };
+
+export default currentPlayer;

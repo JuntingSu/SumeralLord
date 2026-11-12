@@ -29,3 +29,5 @@ export const insertMoveIntent: EffectDef = {
     ctx.runInsertedIntent({ kind: 'move', force, from, to });
   },
 };
+
+export default insertMoveIntent;

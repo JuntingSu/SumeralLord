@@ -12,3 +12,5 @@ export const notCondition: ConditionDef = {
   display: display('不满足', [text('不满足：'), slot('item')]),
   evaluate: notImplementedEvaluate('not'),
 };
+
+export default notCondition;

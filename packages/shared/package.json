@@ -6,6 +6,10 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
+    "gen:ops": "node scripts/gen-op-index.mjs",
+    "check:ops": "node scripts/gen-op-index.mjs --check",
+    "pretest": "npm run gen:ops --silent",
+    "pretypecheck": "npm run gen:ops --silent",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

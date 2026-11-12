@@ -13,3 +13,5 @@ export const refValue: ValueDef = {
   display: display('值引用', [text('引用 '), p('cid')]),
   resolve: notImplementedResolve('ref_value'),
 };
+
+export default refValue;

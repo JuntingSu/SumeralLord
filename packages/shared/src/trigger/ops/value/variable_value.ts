@@ -17,3 +17,5 @@ export const variableValue: ValueDef = {
     return typeof value === 'number' ? { ok: true, value } : { ok: false };
   },
 };
+
+export default variableValue;

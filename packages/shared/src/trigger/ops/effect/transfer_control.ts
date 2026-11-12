@@ -33,3 +33,5 @@ export const transferControl: EffectDef = {
     ctx.transferControl(level);
   },
 };
+
+export default transferControl;

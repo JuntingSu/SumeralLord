@@ -24,3 +24,5 @@ export const declareVar: EffectDef = {
     ctx.declareVar(varId, asInt(params.init) ?? 0);
   },
 };
+
+export default declareVar;

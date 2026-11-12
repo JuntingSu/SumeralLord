@@ -66,3 +66,5 @@ export const updateSoldier: EffectDef = {
     }
   },
 };
+
+export default updateSoldier;

@@ -16,3 +16,5 @@ export const endGame: EffectDef = {
     ctx.endGame(team);
   },
 };
+
+export default endGame;

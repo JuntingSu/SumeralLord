@@ -35,3 +35,5 @@ export const stateAssert: ConditionDef = {
   ]),
   evaluate: notImplementedEvaluate('state_assert'),
 };
+
+export default stateAssert;

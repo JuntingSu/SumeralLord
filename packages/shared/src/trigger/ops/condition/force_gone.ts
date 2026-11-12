@@ -26,3 +26,5 @@ export const forceGone: ConditionDef = {
     return !!force && force.before.alive && !force.after.alive;
   },
 };
+
+export default forceGone;

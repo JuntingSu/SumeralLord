@@ -62,3 +62,5 @@ export const updateForce: EffectDef = {
     ctx.updateForce(seat, patch);
   },
 };
+
+export default updateForce;

@@ -24,3 +24,5 @@ export const triggerFired: ConditionDef = {
     return id !== null && fired.has(id);
   },
 };
+
+export default triggerFired;

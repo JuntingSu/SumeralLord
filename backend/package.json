@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node ../packages/shared/scripts/gen-op-index.mjs",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
+    "pretypecheck": "node ../packages/shared/scripts/gen-op-index.mjs",
     "typecheck": "tsc --noEmit",
+    "pretest": "node ../packages/shared/scripts/gen-op-index.mjs",
     "test": "vitest run",
     "gen:flags": "node scripts/gen-flags.mjs",
     "gen:maps": "node scripts/gen-maps.mjs"

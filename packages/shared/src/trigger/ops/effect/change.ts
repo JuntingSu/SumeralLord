@@ -29,3 +29,5 @@ export const changeVar: EffectDef = {
     ctx.changeVar(varId, operator, value);
   },
 };
+
+export default changeVar;

@@ -26,3 +26,5 @@ export const soldierLeave: ConditionDef = {
     return tile ? matches(tile) : false;
   },
 };
+
+export default soldierLeave;

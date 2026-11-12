@@ -26,3 +26,5 @@ export const soldierEnter: ConditionDef = {
     return tile ? matches(tile) : false;
   },
 };
+
+export default soldierEnter;

@@ -79,3 +79,5 @@ export const asValueComponents: ValueDef[] = AS_SPECS.map((spec) => ({
     return convert(spec.op, value, ctx);
   },
 }));
+
+export default asValueComponents;

@@ -12,3 +12,5 @@ export const andCondition: ConditionDef = {
   display: display('全部满足', [text('全部满足：'), slot('items')]),
   evaluate: notImplementedEvaluate('and'),
 };
+
+export default andCondition;

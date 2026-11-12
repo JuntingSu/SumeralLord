@@ -28,3 +28,5 @@ export const setTileFog: EffectDef = {
     ctx.setTileFog(tileIndex, mode as 'fog' | 'open' | 'global' | 'flip');
   },
 };
+
+export default setTileFog;

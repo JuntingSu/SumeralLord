@@ -81,3 +81,5 @@ export const spawnSoldier: EffectDef = {
     });
   },
 };
+
+export default spawnSoldier;

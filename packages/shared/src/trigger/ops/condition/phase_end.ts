@@ -41,3 +41,5 @@ export const phaseEnd: ConditionDef = {
     return true;
   },
 };
+
+export default phaseEnd;

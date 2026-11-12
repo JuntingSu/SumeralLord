@@ -41,3 +41,5 @@ export const listValue: ValueDef = {
   display: display('列表值', [text('列表：'), listSegment('items', { emptyText: '空' })]),
   resolve: notImplementedResolve('list_value'),
 };
+
+export default listValue;

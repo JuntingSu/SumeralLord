@@ -29,3 +29,5 @@ export const insertAttackIntent: EffectDef = {
     ctx.runInsertedIntent({ kind: 'attack', force, from, to });
   },
 };
+
+export default insertAttackIntent;

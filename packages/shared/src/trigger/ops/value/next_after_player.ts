@@ -28,3 +28,5 @@ export const nextAfterPlayer: ValueDef = {
     return { ok: false };
   },
 };
+
+export default nextAfterPlayer;

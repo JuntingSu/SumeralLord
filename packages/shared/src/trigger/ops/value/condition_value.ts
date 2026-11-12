@@ -12,3 +12,5 @@ export const conditionValue: ValueDef = {
   display: display('条件值', [text('条件：'), slot('condition')]),
   resolve: notImplementedResolve('condition_value'),
 };
+
+export default conditionValue;

@@ -22,3 +22,5 @@ export const stateValue: ValueDef = {
   display: display('状态值', [text('状态 '), p('path')]),
   resolve: notImplementedResolve('state_value'),
 };
+
+export default stateValue;

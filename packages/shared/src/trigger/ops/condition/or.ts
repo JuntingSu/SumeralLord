@@ -12,3 +12,5 @@ export const orCondition: ConditionDef = {
   display: display('任一满足', [text('任一满足：'), slot('items')]),
   evaluate: notImplementedEvaluate('or'),
 };
+
+export default orCondition;

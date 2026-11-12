@@ -9,6 +9,14 @@
     "train"
   ],
   "scripts": {
+    "gen:ops": "npm run gen:ops -w @dl/shared",
+    "check:ops": "npm run check:ops -w @dl/shared",
+    "predev:backend": "npm run gen:ops",
+    "predev:frontend": "npm run gen:ops",
+    "prebuild:frontend": "npm run gen:ops",
+    "pretypecheck:backend": "npm run gen:ops",
+    "pretypecheck:frontend": "npm run gen:ops",
+    "pretest:backend": "npm run gen:ops",
     "dev:backend": "npm run dev -w backend",
     "dev:frontend": "npm run dev -w frontend",
     "test:backend": "npm run test -w backend",

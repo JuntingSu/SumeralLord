@@ -4,10 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node ../packages/shared/scripts/gen-op-index.mjs",
     "dev": "vite",
+    "prebuild": "node ../packages/shared/scripts/gen-op-index.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "pretypecheck": "node ../packages/shared/scripts/gen-op-index.mjs",
     "typecheck": "tsc --noEmit",
+    "pretest": "node ../packages/shared/scripts/gen-op-index.mjs",
     "test": "vitest run",
     "test:editor-contracts": "vitest run tests/contracts",
     "test:editor-e2e": "node tests/e2e/run.mjs"

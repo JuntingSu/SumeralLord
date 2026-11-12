@@ -66,3 +66,5 @@ export const setTurnOrder: EffectDef = {
     ctx.setTurnOrder(order);
   },
 };
+
+export default setTurnOrder;

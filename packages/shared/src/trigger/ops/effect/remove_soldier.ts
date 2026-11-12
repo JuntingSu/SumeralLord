@@ -17,3 +17,5 @@ export const removeSoldier: EffectDef = {
     ctx.despawn(tileIndex);
   },
 };
+
+export default removeSoldier;

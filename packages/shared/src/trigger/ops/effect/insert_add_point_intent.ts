@@ -29,3 +29,5 @@ export const insertAddPointIntent: EffectDef = {
     ctx.runInsertedIntent({ kind: 'add_point', force, coordinate, amount });
   },
 };
+
+export default insertAddPointIntent;

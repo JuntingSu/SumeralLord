@@ -44,3 +44,5 @@ export const showText: EffectDef = {
     ctx.showText({ textId, text: content, placement });
   },
 };
+
+export default showText;
