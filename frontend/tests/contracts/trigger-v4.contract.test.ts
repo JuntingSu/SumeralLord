@@ -4,7 +4,9 @@ import { NAMED_TYPES, TYPE_IDS, allComponents, getComponent } from '@dl/shared';
 import { canFill } from '../../src/editor/trigger/registry/cascade';
 import { formatDisplay } from '../../src/editor/trigger/registry/display';
 import { getWidget } from '../../src/editor/trigger/registry/widgets';
-import { fromComponent, toComponent } from '../../src/editor/trigger/model/draft';
+import { fromTriggerDef } from '../../src/editor/trigger/editor/model/from-shared';
+import { buildTriggerDef } from '../../src/editor/trigger/editor/model/to-shared';
+import { createAllocator } from '../../src/editor/trigger/editor/model/types';
 
 describe('v4 编辑器契约', () => {
   it('49 个组件与控件注册完整', () => {
@@ -34,7 +36,7 @@ describe('v4 编辑器契约', () => {
     expect(text).toBe('在 右上 显示文本 欢迎');
   });
 
-  it('ComponentNode ⇄ 草稿 round-trip', () => {
+  it('ComponentNode ⇄ 编辑器模型 round-trip', () => {
     const node = {
       op: 'spawn_soldier',
       params: {
@@ -44,8 +46,14 @@ describe('v4 编辑器契约', () => {
         movement: { kind: 'literal' as const, value: false },
       },
     };
-    const ids = { nextUid: () => 1, nextCid: () => 'c1' };
-    expect(toComponent(fromComponent(node, ids))).toEqual(node);
+    const def = {
+      id: 'roundtrip',
+      when: { op: 'turn_start', params: { turn: { kind: 'literal' as const, type: 'int', value: 1 } } },
+      effects: [node],
+    };
+    const doc = fromTriggerDef(def, createAllocator());
+    const out = buildTriggerDef(doc, { id: 'roundtrip', priority: 0, once: false, repeatable: false });
+    expect(out.effects[0]).toEqual(node);
   });
 
   it('地形规则只暴露 terrain 上下文的组件', () => {

@@ -21,7 +21,7 @@ import { createTerrainAsset, createTerrainVersion, getAsset, getAssetVersion, pu
 import { useAuth } from '../stores/auth';
 import { HexCropEditor } from '../components/HexCropEditor';
 import { NeighborEditor } from '../components/NeighborEditor';
-import { TerrainRulesPanel } from '../components/TerrainRulesPanel';
+import { TerrainTriggerEditorHost } from '../editor/trigger/editor/hosts/TerrainTriggerEditorHost';
 
 type Tool = 'none' | 'image' | 'neighbor' | 'rules';
 type ImageTab = 'texture' | 'preview';
@@ -526,7 +526,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
               }}
             />
           ) : activeTool === 'rules' ? (
-            <TerrainRulesPanel
+            <TerrainTriggerEditorHost
               key={`${assetId ?? 'new'}:${savedAsset?.version ?? 0}`}
               rules={draft.logic.rules}
               readOnly={readOnly}

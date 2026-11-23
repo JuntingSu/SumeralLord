@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentDef, MapFileData, TriggerDefV4, ValueDef } from '@dl/shared';
 import { getComponent } from '@dl/shared';
-import { buildEditorMapView } from '../src/editor/trigger/model/map-context';
+import { buildEditorMapView } from '../src/editor/trigger/editor/model/map-view';
 import { cascadeParamTypes, canFill } from '../src/editor/trigger/registry/cascade';
 import { formatDisplay, formatLiteral } from '../src/editor/trigger/registry/display';
 import { getWidget } from '../src/editor/trigger/registry/widgets';

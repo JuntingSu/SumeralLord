@@ -6,7 +6,7 @@ import { terrainLabel } from '../core/terrain-display';
 import { computeLayout, pickIndex } from '../canvas/geometry';
 import { draw, onSpriteReady, preloadAllFlags, preloadEditorTerrains } from '../canvas/renderer';
 import { useEditorStore } from '../store/editorStore';
-import { useTriggerWorkspace } from '../trigger/v4/store';
+import { useMapTriggerSession as useTriggerWorkspace } from '../trigger/editor/state/map-session';
 
 const PAN_CLICK_SLOP = 4;
 const SQRT3 = Math.sqrt(3);

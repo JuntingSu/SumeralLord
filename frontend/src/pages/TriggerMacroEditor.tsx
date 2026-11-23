@@ -5,7 +5,7 @@ import type { MacroDef, TriggerMacroLogic } from '@dl/shared';
 import { validateMacroDef } from '@dl/shared';
 import { createComboAsset, createComboVersion, getAsset, publishAsset } from '../api/assets';
 import { defaultMacro, toMacroLogic } from '../editor/trigger/macro/design';
-import { MacroDesigner } from '../editor/trigger/macro/MacroDesigner';
+import { MacroTriggerEditorHost } from '../editor/trigger/editor/hosts/MacroTriggerEditorHost';
 
 export default function TriggerMacroEditor() {
   const { id } = useParams();
@@ -80,26 +80,25 @@ export default function TriggerMacroEditor() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6 text-slate-200">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-[1400px] space-y-3 p-4 text-slate-200">
+      <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold">触发器宏</h1>
+        <input
+          className="w-64 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <span className="text-xs text-slate-500">{assetId ?? '新宏'}</span>
+        <span className="flex-1" />
         <button className="text-sm text-slate-400 hover:text-slate-200" onClick={() => navigate(-1)}>
           返回
         </button>
       </div>
 
-      <label className="block text-sm">
-        名称
-        <input
-          className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-3 py-2"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-
-      <MacroDesigner
+      <MacroTriggerEditorHost
         key={`${assetId ?? 'new'}:${designerKey}`}
         initial={macro}
+        assetId={assetId}
         onChange={setMacro}
       />
 

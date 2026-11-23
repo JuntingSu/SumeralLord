@@ -940,6 +940,7 @@ describe('触发器组合素材', () => {
     expect(data.published).toBe(false);
     expect(data.iconUrl).toBe('/static/combo-default.svg');
     expect(data.previewUrl).toBe('/static/combo-default.svg');
+    expect(data.macroId).toBeUndefined();
 
     const logic = data.logic as Record<string, unknown>;
     expect(logic.combo_kind).toBe('condition');
@@ -983,6 +984,20 @@ describe('触发器组合素材', () => {
     const detail = await app.inject({ method: 'GET', url: `/api/assets/${id}` });
     expect(detail.statusCode).toBe(200);
     expect((detail.json().data.logic as Record<string, unknown>).schema_version).toBe(2);
+  });
+
+  it('列表/详情暴露 v2 宏元数据', async () => {
+    const alice = await registerAndLogin('alice');
+    const created = await createCombo(alice.token, macroPayload());
+    expect(created.macroFamily).toBe('effect');
+    expect(created.macroId).toBe('hint');
+    expect(created.macroLabel).toBe('显示提示');
+
+    const mine = await listAssets('?scope=mine&kind=trigger_combo', alice.token);
+    const item = (mine.assetList as Array<Record<string, unknown>>)[0];
+    expect(item.macroFamily).toBe('effect');
+    expect(item.macroId).toBe('hint');
+    expect(item.macroLabel).toBe('显示提示');
   });
 
   it('旧 combo（logic v1）不再出现在我的素材与创意工坊', async () => {

@@ -6,8 +6,7 @@ import { useAuth } from '../stores/auth';
 import { EditorCanvas } from './components/EditorCanvas';
 import { LeftPanel } from './components/LeftPanel';
 import { RightPanel } from './components/RightPanel';
-import { TriggerScriptPanelV4 } from './trigger/v4/ScriptPanel';
-import { TriggerWorkspaceHostV4 } from './trigger/v4/Host';
+import { MapTriggerEditorHost } from './trigger/editor/hosts/MapTriggerEditorHost';
 import { Topbar } from './components/Topbar';
 import { drawPreview } from './canvas/renderer';
 import {
@@ -565,6 +564,36 @@ export default function NewMapEditorPage() {
     };
   }, []);
 
+  // ---------- 触发器编辑器宽度拖拽 ----------
+  useEffect(() => {
+    let start: { x: number; w: number } | null = null;
+    const onMove = (e: MouseEvent): void => {
+      if (!start) return;
+      const left = document.getElementById('left');
+      if (!left) return;
+      const w = Math.max(420, Math.min(680, start.w + (e.clientX - start.x)));
+      left.style.width = `${w}px`;
+    };
+    const onUp = (): void => {
+      start = null;
+    };
+    const resizer = document.getElementById('left-resizer');
+    const onDown = (e: MouseEvent): void => {
+      const left = document.getElementById('left');
+      if (!left || left.classList.contains('collapsed')) return;
+      e.preventDefault();
+      start = { x: e.clientX, w: left.getBoundingClientRect().width };
+    };
+    resizer?.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      resizer?.removeEventListener('mousedown', onDown);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [tool, mobile]);
+
   return (
     <div className={`new-map-editor${mobile ? ' mobile' : ''}`}>
       <Topbar
@@ -578,7 +607,8 @@ export default function NewMapEditorPage() {
       />
 
       <main>
-        {!mobile ? <LeftPanel scriptPanel={<TriggerScriptPanelV4 />} /> : null}
+        {!mobile ? <LeftPanel scriptPanel={<MapTriggerEditorHost />} /> : null}
+        {!mobile && tool === 'script' ? <div id="left-resizer" title="拖动调整触发器编辑器宽度" /> : null}
         <EditorCanvas>
           <div id="board-actions">
             <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" onClick={undo}>
@@ -653,8 +683,6 @@ export default function NewMapEditorPage() {
         {!mobile ? <div id="right-resizer" title="拖动调整右侧面板宽度" /> : null}
         {!mobile ? <RightPanel /> : null}
       </main>
-
-      <TriggerWorkspaceHostV4 />
 
       <div id="m-toast" className={status.kind === 'error' ? 'error show' : status.text !== '就绪' ? 'ok show' : ''}>
         {status.text}

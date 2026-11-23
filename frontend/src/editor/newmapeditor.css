@@ -1432,3 +1432,20 @@
   gap: 4px;
   margin-left: 4px;
 }
+
+/* 触发器编辑器左抽屉拖拽分隔条 */
+.new-map-editor #left-resizer {
+  width: 5px;
+  flex: none;
+  cursor: col-resize;
+  background: var(--border);
+  align-self: stretch;
+}
+.new-map-editor #left-resizer:hover,
+.new-map-editor #left-resizer.active {
+  background: var(--accent);
+}
+.new-map-editor:not(.mobile) #left.mode-script #script-panel {
+  height: 100%;
+  overflow: auto;
+}

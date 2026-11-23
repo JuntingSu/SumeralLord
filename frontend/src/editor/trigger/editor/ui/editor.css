@@ -1,0 +1,937 @@
+/* 触发器编辑器视觉系统：全部 .tge- 前缀 + --tge-* 变量，隔离宿主样式。 */
+.tge-root,
+.tge-macro-layout,
+.tge-terrain,
+.tge-modal-backdrop,
+.tge-modal {
+  --tge-bg: #0b0d12;
+  --tge-panel: #12151d;
+  --tge-card: #171b25;
+  --tge-line: #262c3a;
+  --tge-line-2: #303849;
+  --tge-text: #d7dae0;
+  --tge-muted: #8b94a6;
+  --tge-dim: #667086;
+  --tge-condition: #5d9cec;
+  --tge-effect: #57c78a;
+  --tge-value: #e0b25a;
+  --tge-radius: 10px;
+  --tge-radius-sm: 8px;
+  --tge-radius-xs: 6px;
+}
+.tge-root {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 360px;
+  padding: 12px;
+  background: var(--tge-bg);
+  color: var(--tge-text);
+  font: 13px/1.5 "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+  outline: none;
+}
+.tge-root *,
+.tge-root *::before,
+.tge-root *::after {
+  box-sizing: border-box;
+}
+.tge-root button,
+.tge-root input,
+.tge-root select,
+.tge-root textarea {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+.tge-root button {
+  cursor: pointer;
+}
+.tge-root button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* ---------- header ---------- */
+.tge-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line);
+  border-radius: var(--tge-radius-sm);
+  font-size: 12px;
+}
+.tge-header strong {
+  color: #eef2f8;
+  font-size: 13px;
+}
+.tge-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--tge-muted);
+}
+.tge-header .tge-spacer {
+  flex: 1;
+}
+
+/* ---------- 新建区 ---------- */
+.tge-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line);
+  border-radius: var(--tge-radius);
+}
+.tge-create-component {
+  flex: 1;
+  min-width: 0;
+}
+.tge-add {
+  flex: none;
+  width: 36px;
+  height: 33px;
+  border: 1px solid #3f6ea8;
+  border-radius: var(--tge-radius-xs);
+  background: #1b3554;
+  color: #cfe4ff;
+  font-size: 18px;
+  line-height: 1;
+}
+.tge-add:not(:disabled):hover {
+  background: #23446c;
+}
+.tge-picker-error {
+  color: #ff8a8a;
+  border: 1px solid #7a2c2c;
+  background: #2a1414;
+  border-radius: 4px;
+}
+.tge-picker-error-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e05656;
+}
+
+/* ---------- 通用控件 ---------- */
+.tge-input {
+  height: 24px;
+  max-width: 100%;
+  padding: 0 6px;
+  background: #1c2230;
+  border: 1px solid #313b4e;
+  border-radius: 5px;
+  color: #c9d2e2;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tge-input:focus {
+  outline: none;
+  border-color: var(--tge-condition);
+}
+.tge-select {
+  padding-right: 18px;
+  appearance: auto;
+}
+.tge-textarea {
+  width: 100%;
+  min-height: 54px;
+  height: auto;
+  padding: 4px 6px;
+  white-space: pre-wrap;
+  resize: vertical;
+}
+.tge-mini {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  background: #1c2230;
+  border: 1px solid #313b4e;
+  border-radius: 4px;
+  color: #9aa6ba;
+  font-size: 12px;
+  line-height: 1;
+}
+.tge-mini:hover {
+  color: #d7dae0;
+  border-color: #44506a;
+}
+.tge-mini-on {
+  color: #1b1510;
+  background: var(--tge-value);
+  border-color: #c39a49;
+}
+.tge-sentinel {
+  color: var(--tge-dim);
+  font-size: 11px;
+}
+.tge-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--tge-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tge-check input {
+  accent-color: var(--tge-condition);
+}
+.tge-pick {
+  height: 24px;
+  max-width: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #1c2230;
+  border: 1px dashed #44506a;
+  border-radius: 5px;
+  color: #c9d2e2;
+  font-size: 12px;
+}
+
+/* ---------- 区域 ---------- */
+.tge-region {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line);
+  border-radius: var(--tge-radius);
+}
+.tge-region-head {
+  color: #c9d2e2;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tge-head-cond {
+  color: #8db7ea;
+}
+.tge-head-eff {
+  color: #8fd6ad;
+}
+.tge-empty-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px;
+  border: 1px dashed #3a465c;
+  border-radius: var(--tge-radius-sm);
+  color: var(--tge-dim);
+  font-size: 12px;
+  transition: border-color 0.12s, background 0.12s;
+}
+.tge-empty-text {
+  color: var(--tge-dim);
+  font-size: 12px;
+}
+.tge-cond-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tge-effect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.tge-effect-gap {
+  height: 6px;
+  margin: -1px 0;
+  border-radius: 4px;
+  transition: height 0.12s, background 0.12s;
+}
+.tge-effect-gap-end {
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed transparent;
+  color: var(--tge-dim);
+  font-size: 12px;
+}
+.tge-effect-gap-end:hover {
+  border-color: #3a465c;
+}
+.tge-gap-plus {
+  color: var(--tge-dim);
+}
+
+/* ---------- 卡片 ---------- */
+.tge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  background: var(--tge-card);
+  border: 1px solid var(--tge-line-2);
+  border-radius: var(--tge-radius-sm);
+  transition: border-color 0.12s, outline-color 0.12s;
+}
+.tge-card + .tge-card {
+  margin-top: 8px;
+}
+.tge-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+}
+.tge-card-title {
+  color: #e2e8f3;
+  font-weight: 600;
+  font-size: 13px;
+}
+.tge-drag-handle {
+  color: #59657a;
+  letter-spacing: -2px;
+  cursor: grab;
+  user-select: none;
+}
+.tge-cid,
+.tge-macro-badge {
+  padding: 1px 5px;
+  border: 1px solid #2d3a4d;
+  border-radius: 4px;
+  background: #151d28;
+  color: #8fa3bf;
+  font-size: 10px;
+}
+.tge-macro-badge {
+  color: #bfa66b;
+  border-color: #4a3f2a;
+  background: #1e1a12;
+}
+.tge-card-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.tge-error-count {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #4a1d1d;
+  color: #ff9a9a;
+  font-size: 10px;
+}
+.tge-error {
+  border-color: #b34b4b !important;
+}
+.tge-focus {
+  outline: 1px solid var(--tge-condition);
+  outline-offset: 1px;
+}
+.tge-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* ---------- 参数 ---------- */
+.tge-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.tge-param {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 6px;
+  background: #1c2230;
+  border: 1px solid #313b4e;
+  border-radius: 5px;
+  color: #c9d2e2;
+  font-size: 12px;
+}
+.tge-param-label {
+  color: #7f8ca2;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tge-param .tge-input,
+.tge-param .tge-pick {
+  height: 20px;
+  padding: 0 4px;
+  background: #161b25;
+  border-color: #2a3446;
+}
+.tge-param .tge-select {
+  padding-right: 16px;
+}
+.tge-path {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tge-path-arg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.tge-arg-key {
+  color: var(--tge-dim);
+  font-size: 10px;
+}
+.tge-text-vars {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+}
+.tge-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tge-list-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 3px;
+  background: #161b25;
+  border: 1px solid #2a3446;
+  border-radius: 4px;
+}
+.tge-value-chip {
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid #4a3f2a;
+  border-radius: 5px;
+  background: #1e1a12;
+}
+.tge-value-chip-main {
+  max-width: 24ch;
+  padding: 1px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tge-value);
+  font-size: 12px;
+}
+.tge-value-chip-x {
+  padding: 0 5px;
+  border-left: 1px solid #4a3f2a;
+  color: #a58c58;
+  font-size: 11px;
+}
+.tge-source-select {
+  max-width: 12ch;
+}
+
+/* ---------- slot ---------- */
+.tge-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-basis: 100%;
+  padding-left: 10px;
+  border-left: 1px solid #2d3a4d;
+}
+.tge-slot-label {
+  color: var(--tge-dim);
+  font-size: 11px;
+}
+.tge-slot-child {
+  display: flex;
+  flex-direction: column;
+}
+.tge-slot-empty {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #3a465c;
+  border-radius: 6px;
+  color: var(--tge-dim);
+  font-size: 11px;
+}
+.tge-slot-gap {
+  min-height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  color: var(--tge-dim);
+  font-size: 11px;
+}
+.tge-slot-gap:hover {
+  border-color: #3a465c;
+}
+.tge-slot-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 1px dashed #4a3f2a;
+  border-radius: 5px;
+  color: var(--tge-value);
+  font-size: 11px;
+}
+.tge-slot-ref-select {
+  max-width: 16ch;
+}
+
+/* ---------- 拖拽状态 ---------- */
+.tge-drop-on {
+  border-color: var(--tge-condition) !important;
+  background: rgba(93, 156, 236, 0.12) !important;
+}
+.tge-drop-blocked {
+  opacity: 0.6;
+}
+.tge-drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  padding: 3px 8px;
+  background: #1b3554;
+  border: 1px solid #3f6ea8;
+  border-radius: 5px;
+  color: #cfe4ff;
+  font-size: 12px;
+  opacity: 0.92;
+}
+
+/* ---------- 游离区 ---------- */
+.tge-free-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tge-value-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 8px;
+  background: #1e1a12;
+  border: 1px solid #4a3f2a;
+  border-radius: 6px;
+  color: #d8c69a;
+  font-size: 12px;
+  cursor: grab;
+}
+.tge-value-row-on {
+  outline: 1px solid var(--tge-value);
+}
+.tge-value-name {
+  color: #e0b25a;
+}
+.tge-ref-count {
+  margin-left: auto;
+  color: #8f7b4c;
+  font-size: 10px;
+}
+
+/* ---------- 值编辑区 ---------- */
+.tge-value-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+.tge-value-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  background: #1e1a12;
+  border: 1px solid #4a3f2a;
+  border-radius: 14px;
+  color: #cbb276;
+  font-size: 12px;
+}
+.tge-value-tab-on {
+  border-color: var(--tge-value);
+  color: #f0d49a;
+}
+.tge-value-tab-cid {
+  color: #8f7b4c;
+  font-size: 10px;
+}
+.tge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tge-value);
+}
+.tge-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-breadcrumb-sep {
+  color: var(--tge-dim);
+}
+.tge-breadcrumb-current {
+  color: var(--tge-value);
+}
+.tge-value-body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 状态栏 ---------- */
+.tge-hint {
+  padding: 5px 8px;
+  border: 1px solid #3a465c;
+  border-radius: 5px;
+  background: #141a24;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+.tge-issue-count {
+  padding: 3px 8px;
+  border: 1px solid #313b4e;
+  border-radius: 5px;
+  background: #141a24;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-submit {
+  min-width: 96px;
+  height: 32px;
+  padding: 0 16px;
+  border: 1px solid #3f6ea8;
+  border-radius: 6px;
+  background: #1b3554;
+  color: #dfeeff;
+  font-size: 13px;
+}
+.tge-submit:not(:disabled):hover {
+  background: #23446c;
+}
+
+/* ---------- 空态 / 布局辅助 ---------- */
+.tge-root-empty {
+  min-height: 120px;
+  align-items: center;
+  justify-content: center;
+  color: var(--tge-dim);
+  font-size: 12px;
+}
+.tge-spacer {
+  flex: 1;
+}
+
+/* ---------- Picker 模态 ---------- */
+.tge-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 6, 10, 0.62);
+}
+.tge-modal {
+  width: min(520px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line-2);
+  border-radius: var(--tge-radius);
+  color: var(--tge-text);
+  font: 13px/1.5 "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+}
+.tge-modal-head {
+  color: #e2e8f3;
+  font-size: 13px;
+}
+.tge-modal-body {
+  overflow: auto;
+}
+.tge-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.tge-modal-foot .tge-submit {
+  height: 26px;
+  min-width: 64px;
+  font-size: 12px;
+}
+.tge-hex-grid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.tge-hex-row {
+  display: flex;
+  gap: 2px;
+}
+.tge-hex {
+  width: 40px;
+  height: 24px;
+  border: 1px solid #313b4e;
+  border-radius: 4px;
+  background: #161b25;
+  color: var(--tge-muted);
+  font-size: 9px;
+}
+.tge-hex:hover {
+  border-color: #4a5a78;
+}
+.tge-hex-on {
+  border-color: var(--tge-condition);
+  background: rgba(93, 156, 236, 0.18);
+  color: #d8e6fb;
+}
+.tge-hex-center {
+  color: var(--tge-value);
+}
+.tge-seat-order {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tge-seat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  background: #171b25;
+  border: 1px solid #313b4e;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.tge-seat-row span {
+  flex: 1;
+}
+
+/* ---------- 地形 ---------- */
+.tge-terrain {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 10px;
+  min-height: 420px;
+  color: var(--tge-text);
+  font: 13px/1.5 "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+}
+.tge-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line);
+  border-radius: var(--tge-radius);
+  overflow: auto;
+}
+.tge-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--tge-muted);
+  font-size: 12px;
+}
+.tge-rule-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #161b25;
+  border: 1px solid #2a3446;
+  border-radius: 5px;
+  color: #c9d2e2;
+  font-size: 12px;
+  text-align: left;
+}
+.tge-rule-item-on {
+  border-color: var(--tge-condition);
+  background: rgba(93, 156, 236, 0.12);
+}
+.tge-rule-meta {
+  color: var(--tge-dim);
+  font-size: 10px;
+}
+.tge-rule-empty {
+  padding: 12px 4px;
+  color: var(--tge-dim);
+  font-size: 11px;
+  text-align: center;
+}
+.tge-terrain-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tge-terrain-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line);
+  border-radius: var(--tge-radius-sm);
+  color: var(--tge-muted);
+  font-size: 12px;
+}
+.tge-terrain-anchor {
+  color: #8db7ea;
+}
+.tge-terrain-vars {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 宏三栏 ---------- */
+.tge-macro-layout {
+  display: grid;
+  grid-template-columns: 2fr 4fr 4fr;
+  gap: 10px;
+  min-height: 520px;
+  color: var(--tge-text);
+  font: 13px/1.5 "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+}
+.tge-macro-nav,
+.tge-macro-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line);
+  border-radius: var(--tge-radius);
+  overflow: auto;
+}
+.tge-macro-center {
+  min-width: 0;
+}
+.tge-macro-nav-head,
+.tge-meta-head {
+  margin-top: 4px;
+  color: var(--tge-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.tge-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  background: #161b25;
+  border: 1px solid #2a3446;
+  border-radius: 5px;
+  color: #c9d2e2;
+  font-size: 12px;
+  text-align: left;
+}
+.tge-nav-item-on {
+  border-color: var(--tge-condition);
+  background: rgba(93, 156, 236, 0.12);
+}
+.tge-nav-ver {
+  color: var(--tge-value);
+  font-size: 10px;
+}
+.tge-nav-empty {
+  padding: 8px 4px;
+  color: var(--tge-dim);
+  font-size: 11px;
+}
+.tge-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-meta-row > span {
+  width: 46px;
+  flex: none;
+}
+.tge-meta-row .tge-input {
+  flex: 1;
+  min-width: 0;
+}
+.tge-slot-def,
+.tge-seg-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tge-slot-def .tge-input,
+.tge-seg-row .tge-input {
+  flex: 1;
+  min-width: 0;
+}
+.tge-seg-add {
+  display: flex;
+  gap: 4px;
+}
+.tge-display-preview {
+  padding: 5px 8px;
+  background: #161b25;
+  border: 1px solid #2a3446;
+  border-radius: 5px;
+  color: var(--tge-value);
+  font-size: 12px;
+}
+.tge-meta-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
+  background: #141a24;
+  border: 1px solid #313b4e;
+  border-radius: 5px;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+
+/* 宏/地形宿主容器同样使用编辑器字体与盒模型（内部样式仍全部 .tge-*） */
+.tge-macro-layout,
+.tge-terrain {
+  box-sizing: border-box;
+}
+.tge-macro-layout *,
+.tge-terrain * {
+  box-sizing: border-box;
+}
+.tge-macro-layout button,
+.tge-terrain button,
+.tge-macro-layout input,
+.tge-terrain input,
+.tge-macro-layout select,
+.tge-terrain select {
+  font: inherit;
+}

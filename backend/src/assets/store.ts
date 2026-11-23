@@ -121,6 +121,7 @@ interface MetaRow {
   ref_count: number;
   subscribed: number;
   subscribed_version: number | null;
+  logic: string;
 }
 
 interface WorkshopRow {
@@ -610,7 +611,8 @@ export class AssetStore {
         EXISTS(SELECT 1 FROM asset_subscriptions sb
           WHERE sb.asset_id = a.id AND sb.user_id = ${subscriberId}) AS subscribed,
         (SELECT sb.version FROM asset_subscriptions sb
-          WHERE sb.asset_id = a.id AND sb.user_id = ${subscriberId}) AS subscribed_version
+          WHERE sb.asset_id = a.id AND sb.user_id = ${subscriberId}) AS subscribed_version,
+        v.logic AS logic
       FROM ${fromSql}
       WHERE ${whereSql}
       ORDER BY ${orderFor(opts.sort)}
@@ -1053,6 +1055,23 @@ export class AssetStore {
     return row?.n ?? 0;
   }
 
+  /** 仅 trigger_combo 且当前展示版本是合法 v2 宏时填充；v1/非法返回空。 */
+  private macroMetaOf(raw: string | null | undefined): Pick<AssetMeta, 'macroFamily' | 'macroId' | 'macroLabel'> {
+    if (!raw) return {};
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!isTriggerMacroLogic(parsed)) return {};
+      const macro = parsed.macro;
+      return {
+        macroFamily: macro.family,
+        macroId: macro.id,
+        macroLabel: macro.display?.label,
+      };
+    } catch {
+      return {};
+    }
+  }
+
   private buildMeta(
     asset: AssetRow,
     version: AssetVersionRow,
@@ -1083,6 +1102,7 @@ export class AssetStore {
       previewUrl:
         this.fileUrl(asset.id, version.previewFile) ?? this.defaultIconUrl(asset.kind),
       updatedAt: version.updatedAt,
+      ...this.macroMetaOf(version.logic),
     };
   }
 
@@ -1110,6 +1130,7 @@ export class AssetStore {
       iconUrl: this.fileUrl(row.id, row.texture_file) ?? this.defaultIconUrl(row.kind),
       previewUrl: this.fileUrl(row.id, row.preview_file) ?? this.defaultIconUrl(row.kind),
       updatedAt: row.updated_at,
+      ...this.macroMetaOf(row.logic),
     };
   }
 
