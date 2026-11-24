@@ -184,6 +184,14 @@ function convertMacroParam(value: MacroParamValue, ctx: ImportContext): EditorPa
       registerValue(node, ctx);
       return { kind: 'value', node };
     }
+    case 'patch':
+    case 'args': {
+      const fields: Record<string, EditorParam> = {};
+      for (const [key, inner] of Object.entries(value.fields)) {
+        fields[key] = convertMacroParam(inner, ctx);
+      }
+      return { kind: value.kind, fields };
+    }
   }
 }
 
@@ -241,6 +249,7 @@ function convertMacroNode(
     slots: convertMacroSlots(node.slots, family, node.op, ctx),
   };
   if (node.cid) result.cid = node.cid;
+  if (node.listFromArg) result.listFromArg = node.listFromArg;
   return result;
 }
 

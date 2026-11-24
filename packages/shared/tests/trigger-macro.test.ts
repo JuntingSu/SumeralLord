@@ -7,6 +7,7 @@ import {
   expandComponentNode,
   expandFragmentInstance,
   initState,
+  macroIndex,
   validateMacroDef,
 } from '../src/index.js';
 import { makeMap } from './helpers.js';
@@ -295,3 +296,125 @@ function spawnAtMacro(version: number, strength: number): MacroDef {
     },
   };
 }
+
+describe('宏 patch / args / listFromArg', () => {
+  const patchMacro: MacroDef = {
+    id: 'weaken',
+    schemaVersion: 1,
+    version: 1,
+    kind: 'component',
+    family: 'effect',
+    slots: [],
+    body: {
+      op: 'update_soldier',
+      params: {
+        tile: { kind: 'literal', type: 'tile', value: 3 },
+        patch: {
+          kind: 'patch',
+          fields: {
+            strength: { kind: 'hole', name: 's' },
+          },
+        },
+      },
+    },
+    display: {
+      label: '削弱守军',
+      template: [
+        { kind: 'text', text: '把守军兵力改为 ' },
+        { kind: 'param', key: 's' },
+      ],
+    },
+  };
+
+  it('patch 字段上的 hole 参与类型推导并可展开', () => {
+    expect(validateMacroDef(patchMacro)).toEqual([]);
+    expect(deriveMacroHoles(patchMacro).holes).toEqual([{ name: 's', types: ['int'] }]);
+
+    const instance: MacroInstance = {
+      kind: 'macro',
+      macroId: 'weaken',
+      version: 1,
+      params: { s: { kind: 'literal', type: 'int', value: 4 } },
+    };
+    const expanded = expandComponentNode(instance, {
+      macros: macroIndex([patchMacro]),
+      nextCid: () => 'v1',
+    });
+    expect(expanded?.op).toBe('update_soldier');
+    expect(expanded?.params.patch).toEqual({
+      kind: 'patch',
+      fields: { strength: { kind: 'literal', type: 'int', value: 4 } },
+    });
+  });
+
+  const argsMacro: MacroDef = {
+    id: 'assert-points',
+    schemaVersion: 1,
+    version: 1,
+    kind: 'component',
+    family: 'condition',
+    slots: [],
+    body: {
+      op: 'state_assert',
+      params: {
+        path: { kind: 'literal', value: 'gamestate.forces.{seat}.points' },
+        args: {
+          kind: 'args',
+          fields: {
+            seat: { kind: 'hole', name: 'who' },
+          },
+        },
+        cmp: { kind: 'literal', value: 'gte' },
+        value: { kind: 'literal', type: 'int', value: 3 },
+      },
+      listFromArg: 'seat',
+    },
+    display: {
+      label: '点数断言',
+      template: [
+        { kind: 'text', text: '座次 ' },
+        { kind: 'param', key: 'who' },
+        { kind: 'text', text: ' 的点数足够' },
+      ],
+    },
+  };
+
+  it('args 字段 hole 用 stateArgTypeId 推导，listFromArg 保留', () => {
+    expect(validateMacroDef(argsMacro)).toEqual([]);
+    expect(deriveMacroHoles(argsMacro).holes).toEqual([{ name: 'who', types: ['seat'] }]);
+
+    const instance: MacroInstance = {
+      kind: 'macro',
+      macroId: 'assert-points',
+      version: 1,
+      params: { who: { kind: 'literal', type: 'seat', value: 2 } },
+    };
+    const expanded = expandComponentNode(instance, {
+      macros: macroIndex([argsMacro]),
+      nextCid: () => 'v1',
+    });
+    expect(expanded?.listFromArg).toBe('seat');
+    expect(expanded?.params.args).toEqual({
+      kind: 'args',
+      fields: { seat: { kind: 'literal', type: 'seat', value: 2 } },
+    });
+  });
+
+  it('args hole 指向不存在的字段时报错', () => {
+    const broken: MacroDef = {
+      ...argsMacro,
+      body: {
+        ...argsMacro.body,
+        params: {
+          ...argsMacro.body.params,
+          args: {
+            kind: 'args',
+            fields: { unknown: { kind: 'hole', name: 'who' } },
+          },
+        },
+      },
+    };
+    const issues = validateMacroDef(broken as MacroDef);
+    expect(issues.some((entry) => entry.code === 'macro.hole_target')).toBe(true);
+  });
+});

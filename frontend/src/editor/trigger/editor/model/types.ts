@@ -117,6 +117,8 @@ export interface MacroMeta {
   slots: SlotDef[];
   display: ComponentDisplay;
   holeDefaults?: Record<string, TypeId>;
+  /** 编辑期草稿：已创建但尚未进入宏体的参数洞；不序列化 */
+  orphanHoles?: string[];
 }
 
 export type HostMeta = TriggerMeta | TerrainRuleMeta | MacroMeta;

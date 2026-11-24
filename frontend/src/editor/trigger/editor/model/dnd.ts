@@ -2,7 +2,7 @@
 import type { ComponentFamily, MacroDef, TypeId } from '@dl/shared';
 import { canFill } from '../../registry/cascade';
 import { findNode, findValueMaster, isMacroNode, nodeDef } from './nodes';
-import type { EditorDoc } from './types';
+import type { EditorDoc, EditorNode } from './types';
 
 export interface ParamSource {
   ownerUid: string;
@@ -16,7 +16,13 @@ export type DragPayload =
       family: ComponentFamily;
       source: 'free' | 'condition' | 'effects' | 'slot';
     }
-  | { kind: 'value'; uid: string; fromParam?: ParamSource };
+  | { kind: 'value'; uid: string; fromParam?: ParamSource }
+  /** 宏参数洞（游离洞拖到参数位）。 */
+  | { kind: 'hole'; name: string }
+  /** 宏插槽引用（拖到槽位或参数位）。 */
+  | { kind: 'slotRef'; name: string }
+  /** 组件库模板：拖拽开始时已创建好默认节点。 */
+  | { kind: 'template'; node: EditorNode; values?: EditorNode[]; label?: string };
 
 export type DropTarget =
   | { kind: 'conditionRoot' }
@@ -86,6 +92,35 @@ function valueNodeFits(payload: DragPayload, accepted: TypeId[], ctx: DropContex
 
 /** 非法目标返回 false：UI 不 preventDefault、不高亮、不写状态。 */
 export function canDrop(payload: DragPayload, target: DropTarget, ctx: DropContext): boolean {
+  if (payload.kind === 'hole') return target.kind === 'valueParam';
+  if (payload.kind === 'slotRef') {
+    return (
+      target.kind === 'valueParam' ||
+      target.kind === 'conditionSlot' ||
+      target.kind === 'effectSlot'
+    );
+  }
+  if (payload.kind === 'template') {
+    const node = payload.node;
+    if (isMacroNode(node)) return ctx.allowMacros && target.kind === 'free';
+    switch (target.kind) {
+      case 'conditionRoot':
+      case 'conditionSlot':
+        return node.family === 'condition';
+      case 'effectGap':
+      case 'effectSlot':
+        return node.family === 'effect';
+      case 'valueParam': {
+        const def = nodeDef(node);
+        return !!def && def.family === 'value' && target.accepted.length > 0 && canFill(def, target.accepted);
+      }
+      case 'valueList':
+        return node.family === 'value';
+      case 'free':
+        return true;
+    }
+  }
+
   if (payloadIsMacro(payload, ctx) && !ctx.allowMacros) return false;
 
   if (payload.kind === 'value') {

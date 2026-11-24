@@ -177,8 +177,11 @@ function convertMacroParam(doc: EditorDoc, param: EditorParam, opts: ConvertOpti
       return { kind: 'slotRef', name: param.name };
     case 'patch':
     case 'args': {
-      // MacroParamValue 没有 patch/args；宏 body 参数组按字段展开成对象形状不可表达，直接拒绝。
-      throw new EditorBuildError('editor.macro_patch', '宏 body 暂不支持 patch/args 参数组');
+      const fields: Record<string, MacroParamValue> = {};
+      for (const [key, inner] of Object.entries(param.fields)) {
+        fields[key] = convertMacroParam(doc, inner, opts);
+      }
+      return { kind: param.kind, fields };
     }
     case 'value': {
       const master = isMacroNode(param.node) ? undefined : findValueMaster(doc, param.node.uid);
@@ -214,6 +217,7 @@ export function convertMacroNode(doc: EditorDoc, node: EditorNode, opts: Convert
     const slots = convertMacroSlots(doc, node.slots, opts);
     const out: MacroBodyNode = { op: node.op, params };
     if (node.cid) out.cid = node.cid;
+    if (node.listFromArg) out.listFromArg = node.listFromArg;
     if (Object.keys(slots).length > 0) out.slots = slots;
     return out;
   } finally {

@@ -120,7 +120,7 @@ export function createMacroProfile(meta: MacroMeta, pickers: PickerHost): Editor
     allowSlotRef: true,
     allowNestedMacros: false,
     ...(meta.kind === 'component' ? { maxEffects: 1 } : {}),
-    isOpAllowed: (family, op) => !!getComponent(family, op),
+    isOpAllowed: (family, op) => getComponent(family, op)?.allowedIn.includes('map') ?? false,
     pickers,
     validate: (doc, macroMeta) => validateMacroDoc(doc, macroMeta as MacroMeta),
     serialize: (doc, macroMeta) => buildMacroDef(doc, macroMeta as MacroMeta),

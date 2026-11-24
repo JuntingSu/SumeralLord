@@ -520,6 +520,8 @@ export interface MacroDef {
 export interface MacroBodyNode {
   op: string;
   cid?: string;
+  /** state_assert 的列表投影参数；与 ComponentNodeObject 对齐 */
+  listFromArg?: string;
   params: Record<string, MacroParamValue>;
   slots?: Record<string, MacroSlotValue>;
 }
@@ -529,7 +531,11 @@ export type MacroParamValue =
   | { kind: 'value'; node: MacroBodyNode }
   | { kind: 'modifier'; modifier: ParamModifier }
   | { kind: 'hole'; name: string }
-  | { kind: 'slotRef'; name: string };
+  | { kind: 'slotRef'; name: string }
+  /** patch 组：与 ParamValue.patch 对齐，宏 body 内可嵌套值/洞 */
+  | { kind: 'patch'; fields: Record<string, MacroParamValue> }
+  /** 动态路径参数组：与 ParamValue.args 对齐 */
+  | { kind: 'args'; fields: Record<string, MacroParamValue> };
 
 export type MacroSlotValue =
   | MacroBodyNode

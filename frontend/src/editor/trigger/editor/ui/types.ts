@@ -13,6 +13,8 @@ export interface ParamControlProps {
   profile: EditorProfile;
   focus: boolean;
   disabled?: boolean;
+  /** inline：句子内联；block：检查器/值编辑区（默认）。 */
+  variant?: 'block' | 'inline';
   onChange(next: EditorParam): void;
   onFocus(): void;
 }

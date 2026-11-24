@@ -6,6 +6,7 @@ import type {
   TypeId,
   ValidationIssue,
 } from '../model.js';
+import { stateArgTypeId } from '../state-paths.js';
 import { getComponent } from '../spec/registry.js';
 import { intersectTypes } from '../types/order.js';
 
@@ -25,11 +26,29 @@ function walkBody(body: MacroBodyNode, visit: (node: MacroBodyNode) => void): vo
   visit(body);
   for (const value of Object.values(body.params)) {
     if (value.kind === 'value') walkBody(value.node, visit);
+    else if (value.kind === 'patch' || value.kind === 'args') {
+      for (const inner of Object.values(value.fields)) {
+        if (inner.kind === 'value') walkBody(inner.node, visit);
+      }
+    }
   }
   for (const value of Object.values(body.slots ?? {})) {
     if (Array.isArray(value)) value.forEach((inner) => walkBody(inner, visit));
     else if (!('kind' in value)) walkBody(value, visit);
   }
+}
+
+const ARG_KEYS = new Set(['seat', 'tile', 'trigger', 'text', 'var']);
+
+/** patch 字段 / args 字段上的 hole 目标可接受类型。 */
+function groupHoleAccepted(def: ComponentDef, group: 'patch' | 'args', field: string): TypeId[] | null {
+  if (group === 'patch') {
+    const param = def.params.find((entry) => entry.key === field);
+    if (!param || param.type.kind !== 'static') return null;
+    return param.type.accepted;
+  }
+  if (!ARG_KEYS.has(field)) return null;
+  return [stateArgTypeId(field as 'seat' | 'tile' | 'trigger' | 'text' | 'var')];
 }
 
 export interface MacroHoleInfo {
@@ -69,17 +88,50 @@ export function deriveMacroHoles(macro: MacroDef): {
         return;
       }
       for (const [key, value] of Object.entries(node.params)) {
-        if (value.kind !== 'hole') continue;
-        const param = def.params.find((entry) => entry.key === key);
-        if (!param || param.type.kind !== 'static') {
-          issues.push(
-            issue('macro.hole_target', `宏 ${macro.id}: hole ${value.name} 的目标参数 ${node.op}.${key} 不支持`, key),
-          );
+        if (value.kind === 'hole') {
+          const param = def.params.find((entry) => entry.key === key);
+          if (!param || param.type.kind !== 'static') {
+            issues.push(
+              issue('macro.hole_target', `宏 ${macro.id}: hole ${value.name} 的目标参数 ${node.op}.${key} 不支持`, key),
+            );
+            continue;
+          }
+          const list = occurrences.get(value.name) ?? [];
+          list.push(param.type.accepted);
+          occurrences.set(value.name, list);
           continue;
         }
-        const list = occurrences.get(value.name) ?? [];
-        list.push(param.type.accepted);
-        occurrences.set(value.name, list);
+        if (value.kind !== 'patch' && value.kind !== 'args') continue;
+        for (const [field, inner] of Object.entries(value.fields)) {
+          if (inner.kind !== 'hole') continue;
+          const accepted = groupHoleAccepted(def, value.kind, field);
+          if (!accepted) {
+            issues.push(
+              issue(
+                'macro.hole_target',
+                `宏 ${macro.id}: hole ${inner.name} 的目标参数 ${node.op}.${key}.${field} 不支持`,
+                `${key}.${field}`,
+              ),
+            );
+            continue;
+          }
+          const list = occurrences.get(inner.name) ?? [];
+          list.push(accepted);
+          occurrences.set(inner.name, list);
+        }
+      }
+      if (node.listFromArg) {
+        const args = node.params.args;
+        const valid = args?.kind === 'args' && Object.prototype.hasOwnProperty.call(args.fields, node.listFromArg);
+        if (!valid) {
+          issues.push(
+            issue(
+              'macro.list_from_arg',
+              `宏 ${macro.id}: listFromArg ${node.listFromArg} 不是路径参数`,
+              node.listFromArg,
+            ),
+          );
+        }
       }
     });
   }
@@ -106,8 +158,16 @@ export function deriveMacroHoles(macro: MacroDef): {
 
 function collectSlotRefs(body: MacroBodyNode, counts: Map<string, number>): void {
   for (const value of Object.values(body.params)) {
-    if (value.kind === 'slotRef') counts.set(value.name, (counts.get(value.name) ?? 0) + 1);
-    else if (value.kind === 'value') collectSlotRefs(value.node, counts);
+    if (value.kind === 'slotRef') {
+      counts.set(value.name, (counts.get(value.name) ?? 0) + 1);
+    } else if (value.kind === 'value') {
+      collectSlotRefs(value.node, counts);
+    } else if (value.kind === 'patch' || value.kind === 'args') {
+      for (const inner of Object.values(value.fields)) {
+        if (inner.kind === 'slotRef') counts.set(inner.name, (counts.get(inner.name) ?? 0) + 1);
+        else if (inner.kind === 'value') collectSlotRefs(inner.node, counts);
+      }
+    }
   }
   for (const value of Object.values(body.slots ?? {})) {
     if (Array.isArray(value)) value.forEach((inner) => collectSlotRefs(inner, counts));

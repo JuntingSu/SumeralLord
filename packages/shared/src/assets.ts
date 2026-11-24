@@ -187,6 +187,8 @@ export const TRIGGER_MACRO_SCHEMA_VERSION = 2 as const;
 export interface TriggerMacroLogic {
   schema_version: typeof TRIGGER_MACRO_SCHEMA_VERSION;
   macro: MacroDef;
+  /** 宏资产描述；随逻辑 JSON 保存，资产列表暂不展示 */
+  description?: string;
 }
 
 export type TriggerAssetLogic = TriggerComboLogic | TriggerMacroLogic;

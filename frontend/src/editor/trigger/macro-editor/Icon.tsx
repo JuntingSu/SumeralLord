@@ -1,0 +1,69 @@
+// 原型 SVG sprite：图标 id 与原型保持一致，页面只维护一份 symbol 定义。
+const SYMBOLS = `
+<symbol id="i-back" viewBox="0 0 16 16"><path d="M9.8 3.2 5 8l4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-chev" viewBox="0 0 16 16"><path d="M4.2 6.2 8 10l3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+<symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.2 8h9.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+<symbol id="i-grip" viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r=".9"/><circle cx="10" cy="4" r=".9"/><circle cx="6" cy="8" r=".9"/><circle cx="10" cy="8" r=".9"/><circle cx="6" cy="12" r=".9"/><circle cx="10" cy="12" r=".9"/></symbol>
+<symbol id="i-trash" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.6h10M6 4.6V3h4v1.6M4.5 4.6l.6 8.6h5.8l.6-8.6M6.7 7.1v3.6M9.3 7.1v3.6"/></symbol>
+<symbol id="i-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><rect x="5.6" y="5.6" width="7.8" height="7.8" rx="1.5"/><path d="M10.4 5.6V3.7A1.7 1.7 0 0 0 8.7 2H3.7A1.7 1.7 0 0 0 2 3.7v5a1.7 1.7 0 0 0 1.7 1.7h1.9"/></symbol>
+<symbol id="i-search" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.1"/><path d="m10.2 10.2 3.3 3.3"/></symbol>
+<symbol id="i-close" viewBox="0 0 16 16"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+<symbol id="i-check" viewBox="0 0 16 16"><path d="M3.2 8.4 6.5 11.7 12.9 4.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-warn" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.3 14.1 13H1.9L8 2.3z"/><path d="M8 6.2v3.1M8 11.3v.1"/></symbol>
+<symbol id="i-info" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v3.4M8 5.1v.1"/></symbol>
+<symbol id="i-lock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.5"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7"/></symbol>
+<symbol id="i-locate" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="3.4"/><path d="M8 1.4v2.5M8 12.1v2.5M1.4 8h2.5M12.1 8h2.5"/></symbol>
+<symbol id="i-tag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.2 2.2h5.2l6.4 6.4-5.2 5.2-6.4-6.4V2.2z"/><circle cx="5.1" cy="5.1" r=".9"/></symbol>
+<symbol id="i-more" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12.5" cy="8" r="1"/></symbol>
+<symbol id="i-undo" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8.1a5 5 0 1 1-1.5-3.6"/><path d="M13.1 2.8v3.3H9.8"/></symbol>
+<symbol id="i-link" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6.4 9.6 9.6 6.4M6.2 4.3l1-1a2.8 2.8 0 0 1 4 4l-1 1M9.8 11.7l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></symbol>
+<symbol id="i-effect" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M9.3 1.8 4 9h3.2l-.6 5.2L12.4 7H9l.7-5.2z"/></symbol>
+<symbol id="i-condition" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.3 2.8h11.4L9.5 8v4.3L6.5 14V8L2.3 2.8z"/></symbol>
+<symbol id="i-value" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 2.2 13.8 8 8 13.8 2.2 8 8 2.2z"/></symbol>
+<symbol id="i-slot" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.2" stroke-dasharray="2.5 2.3"/><path d="M8 5.5v5M5.5 8h5"/></symbol>
+<symbol id="i-hole" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.4" stroke-dasharray="2.2 2.2"/><path d="M8 5.6v4.8M5.6 8h4.8"/></symbol>
+<symbol id="i-panel" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><rect x="2" y="2.6" width="12" height="10.8" rx="1.6"/><path d="M6.2 2.6v10.8"/></symbol>
+<symbol id="i-grid" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.3" y="2.3" width="4.4" height="4.4" rx="1"/><rect x="9.3" y="2.3" width="4.4" height="4.4" rx="1"/><rect x="2.3" y="9.3" width="4.4" height="4.4" rx="1"/><rect x="9.3" y="9.3" width="4.4" height="4.4" rx="1"/></symbol>
+<symbol id="i-layers" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M8 2 2.4 5.2 8 8.4l5.6-3.2L8 2z"/><path d="m2.4 8.4 5.6 3.2 5.6-3.2"/><path d="m2.4 11.2 5.6 3.2 5.6-3.2"/></symbol>
+<symbol id="i-up" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.6V3.6M4.4 7.2 8 3.6l3.6 3.6"/></symbol>
+<symbol id="i-down" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.4v9M4.4 8.8 8 12.4l3.6-3.6"/></symbol>
+<symbol id="i-edit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M10.6 2.7 13.3 5.4 6.2 12.5 2.8 13.2l.7-3.4 7.1-7.1z"/><path d="M9.3 4 12 6.7"/></symbol>
+<symbol id="i-image" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.8"/><circle cx="5.4" cy="6.2" r="1.1"/><path d="M2.6 11.4 6 8.4l2.4 2.1 1.9-1.6 3.1 2.7"/></symbol>
+<symbol id="i-save" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.6v7.1M5.2 7.3 8 10.1l2.8-2.8M2.9 12.9h10.2"/></symbol>
+`;
+
+export type IconName =
+  | 'back' | 'chev' | 'plus' | 'minus' | 'grip' | 'trash' | 'copy' | 'search'
+  | 'close' | 'check' | 'warn' | 'info' | 'lock' | 'locate' | 'tag' | 'more'
+  | 'undo' | 'link' | 'effect' | 'condition' | 'value' | 'slot' | 'hole'
+  | 'panel' | 'grid' | 'layers' | 'up' | 'down' | 'edit' | 'image' | 'save';
+
+export function IconSprite() {
+  return (
+    <svg
+      width="0"
+      height="0"
+      style={{ position: 'absolute' }}
+      aria-hidden="true"
+      focusable="false"
+      dangerouslySetInnerHTML={{ __html: SYMBOLS }}
+    />
+  );
+}
+
+export function Icon({
+  name,
+  size = 14,
+  className,
+}: {
+  name: IconName;
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <svg className={`ic${className ? ` ${className}` : ''}`} width={size} height={size} aria-hidden="true">
+      <use href={`#i-${name}`} />
+    </svg>
+  );
+}

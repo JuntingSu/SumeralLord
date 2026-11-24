@@ -1,129 +1,453 @@
-// P6 宏编辑器：结构化设计 MacroDef，保存为 trigger_combo v2 资产。
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import type { MacroDef, TriggerMacroLogic } from '@dl/shared';
-import { validateMacroDef } from '@dl/shared';
+// 宏编辑器页面：加载/新建宏资产、三区编辑器、保存版本、封面与发布。
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import type {
+  AssetDetail,
+  ComponentFamily,
+  MacroDef,
+  MacroKind,
+  TriggerComboAssetInput,
+  TriggerMacroLogic,
+} from '@dl/shared';
+import { isTriggerMacroLogic, validateMacroDef } from '@dl/shared';
 import { createComboAsset, createComboVersion, getAsset, publishAsset } from '../api/assets';
-import { defaultMacro, toMacroLogic } from '../editor/trigger/macro/design';
-import { MacroTriggerEditorHost } from '../editor/trigger/editor/hosts/MacroTriggerEditorHost';
+import { HexCropEditor } from '../components/HexCropEditor';
+import { useMacroCatalog } from '../editor/trigger/editor/ui/use-macro-catalog';
+import type { EditorDoc, MacroMeta } from '../editor/trigger/editor/model/types';
+import { emptyDoc } from '../editor/trigger/editor/model/types';
+import { Icon, IconSprite } from '../editor/trigger/macro-editor/Icon';
+import { MacroEditorShell, type ToastState } from '../editor/trigger/macro-editor/MacroEditorShell';
+import { NewMacroDialog, type NewMacroResult } from '../editor/trigger/macro-editor/NewMacroDialog';
+import {
+  macroInitFromDef,
+  useMacroEditor,
+  type MacroEditorInit,
+} from '../editor/trigger/macro-editor/use-macro-editor';
+
+interface SessionSeed {
+  init: MacroEditorInit;
+  assetName: string;
+  description: string;
+  tags: string[];
+  cover: string | null;
+  detail: AssetDetail | null;
+}
+
+function customPreview(url: string | null): string | null {
+  if (!url) return null;
+  return url.includes('combo-default') ? null : url;
+}
+
+function createEmptyMeta(name: string, family: ComponentFamily, kind: MacroKind): MacroMeta {
+  return {
+    id: `macro_${Date.now().toString(36)}`,
+    version: 1,
+    schemaVersion: 1,
+    kind,
+    family,
+    slots: [],
+    display: {
+      label: name,
+      template: [{ kind: 'text', text: name }],
+    },
+    orphanHoles: [],
+  };
+}
 
 export default function TriggerMacroEditor() {
-  const { id } = useParams();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [assetId, setAssetId] = useState<string | null>(id ?? null);
-  const [name, setName] = useState('新触发器宏');
-  const [macro, setMacro] = useState<MacroDef>(() => defaultMacro());
-  const [designerKey, setDesignerKey] = useState(0);
-  const [message, setMessage] = useState('');
-  const [isError, setIsError] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [searchParams] = useSearchParams();
+  const fromModes = searchParams.get('from') === 'modes';
+  const catalog = useMacroCatalog(true);
+
+  const [loading, setLoading] = useState(!!id);
+  const [loadError, setLoadError] = useState('');
+  const [seed, setSeed] = useState<SessionSeed | null>(null);
+  const [sessionKey, setSessionKey] = useState(0);
+  const [newOpen, setNewOpen] = useState(!id);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  const previousId = useRef(id);
+
+  const notify = useCallback((message: string, kind: ToastState['kind'] = 'ok') => {
+    setToast({ message, kind });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      // 从已有宏切换到“新建”时，清掉旧会话并重新弹出创建对话框。
+      if (previousId.current) {
+        setSeed(null);
+        setNewOpen(true);
+      }
+      previousId.current = id;
+      setLoading(false);
+      setLoadError('');
+      return;
+    }
+    previousId.current = id;
     let cancelled = false;
+    setLoading(true);
+    setLoadError('');
+    setSeed(null);
     void getAsset(id)
       .then((detail) => {
         if (cancelled) return;
-        setName(detail.name);
-        const logic = detail.logic as TriggerMacroLogic | null;
-        if (logic && logic.schema_version === 2 && logic.macro) {
-          setMacro(logic.macro);
-          setDesignerKey((key) => key + 1);
-        } else {
-          setIsError(true);
-          setMessage('该素材是旧版触发器组合，已弃用；请新建触发器宏。');
+        if (!isTriggerMacroLogic(detail.logic)) {
+          setLoadError('该素材不是 v2 触发器宏；旧版触发器组合已弃用。');
+          return;
         }
+        const logic = detail.logic as TriggerMacroLogic;
+        const init = macroInitFromDef(logic.macro);
+        init.meta = { ...init.meta, version: detail.version };
+        setSeed({
+          init,
+          assetName: detail.name,
+          description: logic.description ?? '',
+          tags: detail.tags ?? [],
+          cover: customPreview(detail.previewUrl),
+          detail,
+        });
+        setSessionKey((key) => key + 1);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setIsError(true);
-        setMessage(error instanceof Error ? error.message : String(error));
+        setLoadError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [id]);
 
-  const save = async (publish: boolean): Promise<void> => {
-    const issues = validateMacroDef(macro);
-    const errors = issues.filter((issue) => issue.severity === 'error');
-    if (errors.length > 0) {
-      setIsError(true);
-      setMessage(errors.map((issue) => issue.message).join('\n'));
+  const startNew = (result: NewMacroResult): void => {
+    const meta = createEmptyMeta(result.name, result.family, result.kind);
+    setSeed({
+      init: { doc: emptyDoc(), meta },
+      assetName: result.name,
+      description: '',
+      tags: [],
+      cover: null,
+      detail: null,
+    });
+    setSessionKey((key) => key + 1);
+    setNewOpen(false);
+    setLoadError('');
+    if (id) navigate(`/profile/assets/combo/new${fromModes ? '?from=modes' : ''}`);
+  };
+
+  const back = (): void => {
+    if (fromModes) navigate('/modes');
+    else if (id) navigate('/profile/assets');
+    else navigate(-1);
+  };
+
+  const switchMacro = (nextId: string): void => {
+    navigate(`/profile/assets/combo/${nextId}/edit${fromModes ? '?from=modes' : ''}`);
+  };
+
+  const createNewFromMenu = (): void => {
+    if (!id) {
+      setNewOpen(true);
       return;
     }
+    navigate(`/profile/assets/combo/new${fromModes ? '?from=modes' : ''}`);
+  };
+
+  if (loading) {
+    return (
+      <div className="mxe-app">
+        <IconSprite />
+        <div className="mxe-loading">正在加载宏资产…</div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mxe-app">
+        <IconSprite />
+        <div className="mxe-loading" style={{ gap: 12, textAlign: 'center' }}>
+          <span>{loadError}</span>
+          <button type="button" className="btn" onClick={back}>返回</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!seed) {
+    return (
+      <div className="mxe-app" style={{ display: 'grid', placeItems: 'center' }}>
+        <IconSprite />
+        <div className="preview-empty" style={{ maxWidth: 420 }}>
+          还没有打开宏。新建一个条件/效果/值宏，或者返回素材库选择已有宏。
+          <div className="empty-actions" style={{ marginTop: 12 }}>
+            <button type="button" className="btn primary" onClick={() => setNewOpen(true)}>
+              <Icon name="plus" size={13} />
+              新建宏
+            </button>
+            <button type="button" className="btn ghost" onClick={back}>返回</button>
+          </div>
+        </div>
+        <NewMacroDialog open={newOpen} onClose={() => setNewOpen(false)} onCreate={startNew} />
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <MacroEditorSession
+        key={sessionKey}
+        seed={seed}
+        assetId={id ?? null}
+        catalog={catalog.mine}
+        notify={notify}
+        toast={toast}
+        onBack={back}
+        onSwitch={switchMacro}
+        onNew={createNewFromMenu}
+        onSaved={(detail) => {
+          if (!id) {
+            navigate(`/profile/assets/combo/${detail.id}/edit${fromModes ? '?from=modes' : ''}`, {
+              replace: true,
+            });
+          }
+        }}
+      />
+      <NewMacroDialog open={newOpen} onClose={() => setNewOpen(false)} onCreate={startNew} />
+    </>
+  );
+}
+
+function MacroEditorSession({
+  seed,
+  assetId,
+  catalog,
+  notify,
+  toast,
+  onBack,
+  onSwitch,
+  onNew,
+  onSaved,
+}: {
+  seed: SessionSeed;
+  assetId: string | null;
+  catalog: ReturnType<typeof useMacroCatalog>['mine'];
+  notify: (message: string, kind?: ToastState['kind']) => void;
+  toast: ToastState | null;
+  onBack: () => void;
+  onSwitch: (assetId: string) => void;
+  onNew: () => void;
+  onSaved: (detail: AssetDetail) => void;
+}) {
+  const api = useMacroEditor(seed.init);
+  const [assetName, setAssetName] = useState(seed.assetName);
+  const [description, setDescription] = useState(seed.description);
+  const [tags, setTags] = useState(seed.tags);
+  const [cover, setCover] = useState<string | null>(seed.cover);
+  const [coverDirty, setCoverDirty] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [savedDetail, setSavedDetail] = useState<AssetDetail | null>(seed.detail);
+  const baseline = useRef<string | null>(null);
+
+  const fingerprint = JSON.stringify({
+    doc: stripSelection(api.state.doc),
+    meta: api.meta,
+    assetName,
+    description,
+    tags,
+    cover,
+    coverDirty,
+  });
+  if (baseline.current === null) baseline.current = fingerprint;
+  const dirty = baseline.current !== fingerprint;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+
+  const save = async (publish: boolean): Promise<void> => {
+    if (busy) return;
+    const errors = api.issues.filter((issue) => issue.severity === 'error');
+    if (errors.length > 0) {
+      notify(errors.map((issue) => issue.message).join('；'), 'error');
+      return;
+    }
+    const nextVersion = assetId ? (savedDetail?.version ?? api.meta.version) + 1 : 1;
+    let macro: MacroDef;
+    try {
+      macro = api.build(nextVersion);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error');
+      return;
+    }
+    const defIssues = validateMacroDef(macro).filter((issue) => issue.severity === 'error');
+    if (defIssues.length > 0) {
+      notify(defIssues.map((issue) => issue.message).join('；'), 'error');
+      return;
+    }
+
+    const payload: TriggerComboAssetInput = {
+      kind: 'trigger_combo',
+      name: assetName.trim() || '未命名宏',
+      tags,
+      logic: {
+        schema_version: 2,
+        macro,
+        ...(description.trim() ? { description: description.trim() } : {}),
+      },
+      ...(coverDirty ? { preview: cover } : {}),
+    };
+
     setBusy(true);
     try {
-      const payload = {
-        kind: 'trigger_combo' as const,
-        name: name.trim() || '未命名宏',
-        logic: toMacroLogic(macro),
-      };
       const detail = assetId
         ? await createComboVersion(assetId, payload)
         : await createComboAsset(payload);
-      setAssetId(detail.id);
-      if (publish) {
-        await publishAsset(detail.id);
-        setMessage('已保存并发布');
-      } else {
-        setMessage('已保存为新版本（未发布）');
-      }
-      setIsError(false);
-      if (!id) navigate(`/profile/assets/combo/${detail.id}/edit`, { replace: true });
+      const finalDetail = publish ? await publishAsset(detail.id) : detail;
+      setSavedDetail(finalDetail);
+      api.setMeta((current) => ({ ...current, version: finalDetail.version }));
+      setAssetName(finalDetail.name);
+      setTags(finalDetail.tags ?? tags);
+      setCover(customPreview(finalDetail.previewUrl) ?? (coverDirty ? cover : null));
+      setCoverDirty(false);
+      baseline.current = null;
+      notify(
+        publish ? `已保存并发布 v${finalDetail.version}` : `已保存 v${finalDetail.version}`,
+        'ok',
+      );
+      onSaved(finalDetail);
     } catch (error) {
-      setIsError(true);
-      setMessage(error instanceof Error ? error.message : String(error));
+      notify(error instanceof Error ? error.message : String(error), 'error');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-3 p-4 text-slate-200">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">触发器宏</h1>
-        <input
-          className="w-64 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <span className="text-xs text-slate-500">{assetId ?? '新宏'}</span>
-        <span className="flex-1" />
-        <button className="text-sm text-slate-400 hover:text-slate-200" onClick={() => navigate(-1)}>
-          返回
-        </button>
-      </div>
-
-      <MacroTriggerEditorHost
-        key={`${assetId ?? 'new'}:${designerKey}`}
-        initial={macro}
+    <>
+      <MacroEditorShell
+        api={api}
         assetId={assetId}
-        onChange={setMacro}
+        assetName={assetName}
+        setAssetName={setAssetName}
+        description={description}
+        setDescription={setDescription}
+        tags={tags}
+        setTags={setTags}
+        cover={cover}
+        onPickCover={() => setCoverOpen(true)}
+        onRemoveCover={() => {
+          setCover(null);
+          setCoverDirty(true);
+        }}
+        dirty={dirty}
+        busy={busy}
+        catalog={catalog}
+        onBack={() => {
+          if (dirty && !window.confirm('当前宏有未保存修改，确定离开？')) return;
+          onBack();
+        }}
+        onSave={() => void save(false)}
+        onPublish={() => void save(true)}
+        onSwitch={(next) => {
+          if (dirty && !window.confirm('当前宏有未保存修改，确定切换宏？')) return;
+          onSwitch(next);
+        }}
+        onNew={() => {
+          if (dirty && !window.confirm('当前宏有未保存修改，确定新建宏？')) return;
+          onNew();
+        }}
+        toast={toast}
       />
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          className="rounded bg-sky-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          disabled={busy}
-          onClick={() => void save(false)}
-        >
-          保存新版本
-        </button>
-        <button
-          className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          disabled={busy}
-          onClick={() => void save(true)}
-        >
-          保存并发布
-        </button>
-      </div>
-
-      {message && (
-        <pre className={`whitespace-pre-wrap text-xs ${isError ? 'text-red-400' : 'text-emerald-400'}`}>
-          {message}
-        </pre>
-      )}
-    </div>
+      <CropDialog
+        open={coverOpen}
+        initialSrc={cover}
+        onCancel={() => setCoverOpen(false)}
+        onConfirm={(dataUrl) => {
+          setCover(dataUrl);
+          setCoverDirty(true);
+          setCoverOpen(false);
+          notify('封面临时更新，保存版本后生效', 'ok');
+        }}
+      />
+    </>
   );
+}
+
+function CropDialog({
+  open,
+  initialSrc,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  initialSrc: string | null;
+  onCancel: () => void;
+  onConfirm: (dataUrl: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="mxe-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      style={{ maxWidth: 560 }}
+    >
+      <div className="mxe-app" style={{ display: 'contents' }}>
+      <div className="dlg-head">
+        <Icon name="image" size={16} />
+        <div className="dlg-title">预览图 · 4:3</div>
+      </div>
+      <div className="mxe-crop-body">
+        {open && (
+          <HexCropEditor
+            shape="rect"
+            aspect={4 / 3}
+            outputWidth={480}
+            outputHeight={360}
+            initialSrc={initialSrc}
+            confirmLabel="使用此封面"
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+          />
+        )}
+      </div>
+      </div>
+    </dialog>
+  );
+}
+
+function stripSelection(doc: EditorDoc): Omit<EditorDoc, 'selection'> {
+  const { selection: _selection, ...rest } = doc;
+  return rest;
 }

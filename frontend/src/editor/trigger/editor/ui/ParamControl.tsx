@@ -1,7 +1,7 @@
 // 全区域共用参数控件：条件/效果/游离/值编辑区同一套渲染。
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LiteralValue, MapView, ParamDef, TypeId } from '@dl/shared';
-import { componentsOf, domainOptions, getTypeDef } from '@dl/shared';
+import { componentsOf, domainOptions, getTypeDef, intersectTypes, statePathOptions } from '@dl/shared';
 import { canFill } from '../../registry/cascade';
 import { formatLiteral } from '../../registry/display';
 import { insertTokenAt } from '../../registry/text-token';
@@ -34,7 +34,20 @@ function detachFallback(param: ParamDef, typeId: TypeId | undefined, mapView: Ma
 }
 
 export function ParamControl(props: ParamControlProps) {
-  const { node, param, value, path, accepted, profile, focus, disabled = false, onChange, onFocus } = props;
+  const {
+    node,
+    param,
+    value,
+    path,
+    accepted,
+    profile,
+    focus,
+    disabled = false,
+    variant = 'block',
+    onChange,
+    onFocus,
+  } = props;
+  const inline = variant === 'inline';
   const { state, mapView } = useEditorUi();
   const issues = useParamIssues(node.uid, path);
   const error = issues.some((issue) => issue.severity === 'error');
@@ -138,7 +151,7 @@ export function ParamControl(props: ParamControlProps) {
 
     return (
       <>
-        {profile.allowHole && (
+        {profile.allowHole && !inline && (
           <button
             type="button"
             className={`tge-mini${value?.kind === 'hole' ? ' tge-mini-on' : ''}`}
@@ -173,12 +186,12 @@ export function ParamControl(props: ParamControlProps) {
   return (
     <DropZone
       target={{ kind: 'valueParam', nodeUid: node.uid, path, accepted }}
-      className={`tge-param${focus ? ' tge-focus' : ''}${error ? ' tge-error' : ''}${disabled ? ' tge-disabled' : ''}`}
+      className={`tge-param${inline ? ' tge-param-inline' : ''}${focus ? ' tge-focus' : ''}${error ? ' tge-error' : ''}${disabled ? ' tge-disabled' : ''}`}
       title={tooltip}
       onActivate={onFocus}
       disabled={disabled}
     >
-      <span className="tge-param-label">{label}</span>
+      {!inline && <span className="tge-param-label">{label}</span>}
       {body}
     </DropZone>
   );
@@ -205,19 +218,24 @@ function ValueBody({
   registry: ReturnType<typeof resolveParamInput>;
   onChange(next: EditorParam): void;
 }) {
-  const { state, dispatch, mapView, profile } = useEditorUi();
+  const { state, dispatch, mapView, profile, slotLabels } = useEditorUi();
 
   if (value?.kind === 'hole') {
     return (
       <HoleInput
         name={value.name}
+        accepted={accepted}
         disabled={disabled}
         onChange={(name) => onChange({ kind: 'hole', name })}
       />
     );
   }
   if (value?.kind === 'slotRef') {
-    return <span className="tge-sentinel">槽位 {value.name}</span>;
+    return (
+      <span className="tge-sentinel tge-sentinel-slot">
+        槽位 {slotLabels?.[value.name] ?? value.name}
+      </span>
+    );
   }
   if (value?.kind === 'value') {
     const master = resolveValueNode(state.doc, value.node);
@@ -467,21 +485,63 @@ function LiteralControl({
 
 function HoleInput({
   name,
+  accepted,
   disabled,
   onChange,
 }: {
   name: string;
+  accepted: TypeId[];
   disabled: boolean;
   onChange(next: string): void;
 }) {
+  const { holeOptions, holeTypes, renameHole } = useEditorUi();
+  const [draft, setDraft] = useState(name);
+  const listId = useRef(`tge-hole-list-${Math.random().toString(36).slice(2)}`).current;
+  const options = (holeOptions ?? []).filter((option) => {
+    if (option === name) return false;
+    const types = holeTypes?.[option] ?? [];
+    if (types.length === 0 || accepted.length === 0) return true;
+    return types.some((left) => accepted.some((right) => intersectTypes(left, right) !== undefined));
+  });
+  useEffect(() => setDraft(name), [name]);
+
+  const commit = (): void => {
+    const next = draft.trim();
+    if (!next) {
+      setDraft(name);
+      return;
+    }
+    if (next === name) return;
+    if (renameHole) renameHole(name, next);
+    else onChange(next);
+  };
+
   return (
-    <input
-      className="tge-input"
-      style={{ width: useFitWidth(name, { minCh: 3 }) }}
-      value={name}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-    />
+    <>
+      <input
+        className="tge-input tge-hole-input"
+        style={{ width: useFitWidth(draft || name, { minCh: 4 }) }}
+        value={draft}
+        list={options.length > 0 ? listId : undefined}
+        disabled={disabled}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+          if (event.key === 'Escape') {
+            setDraft(name);
+            (event.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+      {options.length > 0 && (
+        <datalist id={listId}>
+          {options.map((option) => (
+            <option key={option} value={option} />
+          ))}
+        </datalist>
+      )}
+    </>
   );
 }
 
@@ -540,7 +600,7 @@ function TypeSelect({
     >
       {accepted.map((type) => (
         <option key={type} value={type}>
-          {type}
+          {getTypeDef(type)?.label ?? type}
         </option>
       ))}
     </select>
@@ -707,7 +767,7 @@ function PathControl({
   onChange(next: LiteralValue): void;
 }) {
   const { mapView } = useEditorUi();
-  const options = mapView ? mapView.paths() : [];
+  const options = mapView ? mapView.paths() : statePathOptions();
   const path = typeof value === 'string' ? value : String(value ?? '');
   const option = options.find((entry) => entry.value === path);
   const params = Array.isArray(option?.meta?.params) ? (option.meta.params as string[]) : [];
@@ -720,8 +780,6 @@ function PathControl({
   }
   const currentLabel = option?.label ?? path;
   const width = useFitWidth(currentLabel, { maxCh: 42, extra: SELECT_EXTRA });
-
-  if (!mapView) return <TextInput value={value} disabled={disabled} onChange={onChange} />;
 
   return (
     <>
@@ -775,11 +833,15 @@ function PathArg({
   const mode =
     field?.kind === 'value'
       ? 'value'
-      : field?.kind === 'literal' && field.type?.startsWith('Any<')
-        ? 'any'
-        : field?.kind === 'literal' && Array.isArray(field.value)
-          ? 'list'
-          : 'literal';
+      : field?.kind === 'hole'
+        ? 'hole'
+        : field?.kind === 'slotRef'
+          ? 'slot'
+          : field?.kind === 'literal' && field.type?.startsWith('Any<')
+            ? 'any'
+            : field?.kind === 'literal' && Array.isArray(field.value)
+              ? 'list'
+              : 'literal';
   const accepted = [argType];
   const path = `args.${argKey}`;
 
@@ -799,6 +861,7 @@ function PathArg({
           const next = event.target.value;
           if (next === 'any') setField({ kind: 'literal', type: `Any<${argType}>`, value: null });
           else if (next === 'list') setField({ kind: 'literal', type: `List<${argType}>`, value: [] });
+          else if (next === 'hole') setField({ kind: 'hole', name: argKey });
           else setField({ kind: 'literal', type: argType, value: defaultValueFor(argType, mapView) });
         }}
       >
@@ -806,6 +869,7 @@ function PathArg({
         <option value="any">任意</option>
         {listAllowed && <option value="list">列表</option>}
         <option value="value">值组件</option>
+        <option value="hole">参数</option>
       </select>
       {mode === 'literal' && (
         <LiteralControl
@@ -816,6 +880,17 @@ function PathArg({
           disabled={false}
           onChange={(next) => setField({ kind: 'literal', type: argType, value: next })}
         />
+      )}
+      {mode === 'hole' && field?.kind === 'hole' && (
+        <HoleInput
+          name={field.name}
+          accepted={accepted}
+          disabled={false}
+          onChange={(name) => setField({ kind: 'hole', name })}
+        />
+      )}
+      {mode === 'slot' && field?.kind === 'slotRef' && (
+        <span className="tge-sentinel">槽位 {field.name}</span>
       )}
       {mode === 'any' && <span className="tge-sentinel">任意值</span>}
       {mode === 'list' && (

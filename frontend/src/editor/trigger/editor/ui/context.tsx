@@ -14,6 +14,14 @@ export interface EditorUiValue {
   readOnly: boolean;
   /** 宏 profile 可用的槽引用名；其它 profile 为空 */
   slotRefs: string[];
+  /** 宏 profile 已有的参数洞注释（用于洞改名时的候选下拉） */
+  holeOptions?: string[];
+  /** 宏 profile：slot 内部名 → 展示注释 */
+  slotLabels?: Record<string, string>;
+  /** 宏 profile：洞注释 → 交集类型，用于改名候选的兼容过滤 */
+  holeTypes?: Record<string, string[]>;
+  /** 宏 profile：洞改名需同步全部出现位置与展示文本 */
+  renameHole?: (from: string, to: string) => void;
 }
 
 const EditorUiContext = createContext<EditorUiValue | null>(null);

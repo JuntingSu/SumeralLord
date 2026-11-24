@@ -12,6 +12,7 @@ import {
   removeUid,
   setParamAt,
   valueRefStub,
+  walkDoc,
 } from '../model/nodes';
 import {
   createAllocator,
@@ -46,6 +47,7 @@ export type EditorAction =
   | { type: 'detachParam'; nodeUid: string; path: string; fallback?: EditorParam }
   | { type: 'setListFromArg'; uid: string; arg: string | null }
   | { type: 'setSlotRef'; nodeUid: string; slot: string; name: string | null }
+  | { type: 'renameHole'; from: string; to: string }
   | { type: 'selectValue'; uid: string; trail?: string[] }
   | { type: 'setMacros'; macros: EditorDoc['macros'] }
   | { type: 'drop'; payload: DragPayload; target: DropTarget }
@@ -97,6 +99,19 @@ function ensureMaster(doc: EditorDoc, node: EditorNode, ids: UidAllocator, assig
 
 function clampIndex(index: number, length: number): number {
   return Math.max(0, Math.min(index, length));
+}
+
+function renameHoleInParams(
+  params: Record<string, EditorParam>,
+  from: string,
+  to: string,
+): void {
+  for (const param of Object.values(params)) {
+    if (param.kind === 'hole' && param.name === from) param.name = to;
+    else if (param.kind === 'patch' || param.kind === 'args') {
+      renameHoleInParams(param.fields, from, to);
+    }
+  }
 }
 
 function fixFocus(focus: EditorFocus, doc: EditorDoc): EditorFocus {
@@ -306,6 +321,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return withDoc(state, doc);
     }
 
+    case 'renameHole': {
+      if (!action.to.trim() || action.from === action.to) return state;
+      const doc = cloneDoc(state.doc);
+      walkDoc(doc, (node) => renameHoleInParams(node.params, action.from, action.to));
+      return withDoc(state, doc);
+    }
+
     case 'selectValue': {
       const trail = action.trail ?? [action.uid];
       return {
@@ -322,6 +344,52 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'drop': {
       const doc = cloneDoc(state.doc);
       const { payload, target } = action;
+
+      // 新符号：参数洞 / 槽引用 / 组件库模板
+      if (payload.kind === 'hole') {
+        if (target.kind !== 'valueParam') return hint(state, '参数只能放入参数位');
+        const owner = ownerOf(doc, target.nodeUid);
+        if (!owner) return hint(state, '找不到参数宿主');
+        setParamAt(owner, target.path, { kind: 'hole', name: payload.name });
+        return withDoc(state, doc);
+      }
+      if (payload.kind === 'slotRef') {
+        if (target.kind === 'conditionSlot' || target.kind === 'effectSlot') {
+          const owner = ownerOf(doc, target.nodeUid);
+          if (!owner) return hint(state, '找不到插槽宿主');
+          owner.slots[target.slot] = { kind: 'slotRef', name: payload.name };
+          return withDoc(state, doc, focusForDropTarget(target));
+        }
+        if (target.kind === 'valueParam') {
+          const owner = ownerOf(doc, target.nodeUid);
+          if (!owner) return hint(state, '找不到参数宿主');
+          setParamAt(owner, target.path, { kind: 'slotRef', name: payload.name });
+          return withDoc(state, doc);
+        }
+        return hint(state, '插槽只能放入槽位或参数位');
+      }
+      if (payload.kind === 'template') {
+        for (const value of payload.values ?? []) ensureMaster(doc, value, state.ids, false);
+        const node = cloneNode(payload.node, state.ids, true);
+        const addTarget: AddTarget | null =
+          target.kind === 'conditionRoot'
+            ? { kind: 'conditionRoot' }
+            : target.kind === 'conditionSlot'
+              ? { kind: 'slot', nodeUid: target.nodeUid, slot: target.slot, slotKind: 'condition' }
+              : target.kind === 'effectGap'
+                ? { kind: 'effect', index: target.index }
+                : target.kind === 'effectSlot'
+                  ? { kind: 'slot', nodeUid: target.nodeUid, slot: target.slot, slotKind: 'effect' }
+                  : target.kind === 'valueParam'
+                    ? { kind: 'param', nodeUid: target.nodeUid, path: target.path }
+                    : target.kind === 'valueList'
+                      ? { kind: 'values' }
+                      : { kind: 'free' };
+        const error = insertNodeAt(doc, node, addTarget, state.ids);
+        if (error) return hint(state, error);
+        return withDoc(state, doc, focusForDropTarget(target));
+      }
+
       const sourceTree = payload.kind === 'node' ? findNode(state.doc, payload.uid) : undefined;
       if (payload.kind === 'node' && !sourceTree) return hint(state, '找不到拖拽源');
 
@@ -331,7 +399,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           const owner = ownerOf(doc, payload.fromParam.ownerUid);
           if (owner) setParamAt(owner, payload.fromParam.path, undefined);
         }
-      } else {
+      } else if (payload.kind === 'node') {
         removeUid(doc, payload.uid);
       }
 

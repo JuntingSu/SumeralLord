@@ -184,7 +184,11 @@ function collectParamCids(
   map: Map<string, string>,
   ctx: MacroExpandContext,
 ): void {
-  if (value.kind === 'value') collectBodyCids(value.node, map, ctx);
+  if (value.kind === 'value') {
+    collectBodyCids(value.node, map, ctx);
+  } else if (value.kind === 'patch' || value.kind === 'args') {
+    for (const inner of Object.values(value.fields)) collectParamCids(inner, map, ctx);
+  }
 }
 
 function collectSlotCids(
@@ -225,6 +229,15 @@ function bodyParam(
       if (!slot) return null;
       const node = Array.isArray(slot) ? slot[0] : slot;
       return node ? { kind: 'value', node } : null;
+    }
+    case 'patch':
+    case 'args': {
+      const fields: Record<string, ParamValue> = {};
+      for (const [key, inner] of Object.entries(value.fields)) {
+        const expanded = bodyParam(inner, macro, instance, cidMap, ctx);
+        if (expanded) fields[key] = expanded;
+      }
+      return { kind: value.kind, fields };
     }
   }
 }
@@ -274,6 +287,7 @@ function bodyNode(
     const cid = cidMap.get(body.cid);
     if (cid) node.cid = cid;
   }
+  if (body.listFromArg) node.listFromArg = body.listFromArg;
   const slots = bodySlots(body.slots, macro, instance, cidMap, ctx);
   if (slots) node.slots = slots;
 
