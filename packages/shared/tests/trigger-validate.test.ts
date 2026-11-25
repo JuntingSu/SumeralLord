@@ -282,3 +282,37 @@ describe('值库作用域', () => {
     expect(codes(doc)).toContain('trigger.instance.cid_missing');
   });
 });
+
+describe('self_tile 上下文', () => {
+  const selfTileDoc = (): TriggerDocumentV4 => ({
+    trigger_schema_version: 4,
+    triggers: [
+      {
+        id: 'r1',
+        when: {
+          op: 'turn_start',
+          params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+        },
+        effects: [
+          {
+            op: 'spawn_soldier',
+            params: {
+              tile: { kind: 'value', node: { op: 'self_tile', params: {} } },
+              force: { kind: 'literal', type: 'seat', value: 1 },
+              strength: { kind: 'literal', type: 'int', value: 1 },
+              movement: { kind: 'literal', type: 'bool', value: false },
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  it('地形上下文允许，地图上下文报 op_context', () => {
+    const terrain = validateDocumentV4(selfTileDoc(), { context: 'terrain' });
+    expect(terrain.filter((item) => item.code === 'trigger.instance.op_context')).toEqual([]);
+
+    const map = validateDocumentV4(selfTileDoc(), { context: 'map' });
+    expect(map.filter((item) => item.code === 'trigger.instance.op_context')).toHaveLength(1);
+  });
+});

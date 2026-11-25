@@ -41,6 +41,7 @@ import currentPlayer from './value/current_player.js';
 import nextAfterPlayer from './value/next_after_player.js';
 import asValueComponents from './value/as.js';
 import refValue from './value/ref_value.js';
+import selfTile from './value/self_tile.js';
 
 export const BUILTIN_COMPONENTS: readonly ComponentDef[] = [
   andCondition,
@@ -84,4 +85,5 @@ export const BUILTIN_COMPONENTS: readonly ComponentDef[] = [
   nextAfterPlayer,
   ...asValueComponents,
   refValue,
+  selfTile,
 ];

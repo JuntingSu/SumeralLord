@@ -231,4 +231,12 @@ describe('参数组合', () => {
     });
     expect(count).toBe(0);
   });
+
+  it('self_tile：返回地形实例本格；无锚点为空值', () => {
+    expect(evaluateValueNode(valueNode('self_tile'), makeContext({ anchor: 12 }))).toEqual({
+      ok: true,
+      value: 12,
+    });
+    expect(evaluateValueNode(valueNode('self_tile'), makeContext())).toEqual({ ok: false });
+  });
 });
