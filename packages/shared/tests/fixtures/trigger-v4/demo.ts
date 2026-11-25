@@ -129,5 +129,6 @@ export const DEMO_MAP_VIEW: MapView = {
     { value: 'gamestate.turn', label: '当前回合' },
     { value: 'gamestate.phase', label: '当前阶段' },
   ],
+  geometry: () => ({ rows: 4, columns: 5, cylindrical: false }),
   containsTile: (tile) => Number.isInteger(tile) && tile >= 0 && tile < 20,
 };

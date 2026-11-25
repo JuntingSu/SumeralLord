@@ -83,6 +83,7 @@ function MapSessionEditor({
           vars: () => [],
           valueCids: () => [],
           paths: () => [],
+          geometry: () => ({ rows: 0, columns: 0, cylindrical: false }),
           containsTile: () => false,
         },
         triggerIds,

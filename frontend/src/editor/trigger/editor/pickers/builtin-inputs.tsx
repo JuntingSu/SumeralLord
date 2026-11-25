@@ -1,6 +1,6 @@
 // 内置 picker：地块、相对偏移、值引用。
 // 每个 picker 声明产出类型、列表能力与适用范围；同参数位多候选时由 ParamControl 弹选择器。
-import { parseGenericTypeId } from '@dl/shared';
+import { offsetFromTile, parseGenericTypeId } from '@dl/shared';
 import { useEditorUi } from '../ui/context';
 import { useFitWidth } from '../ui/use-fit-width';
 import type { ParamControlProps } from '../ui/types';
@@ -135,6 +135,27 @@ registerPicker({
     return Array.isArray(next)
       ? next.map((item) => ({ q: item.q, r: item.r }))
       : { q: next.q, r: next.r };
+  },
+});
+
+registerPicker({
+  id: 'builtin.relativeTile.map',
+  label: '地图点击',
+  hint: '在地图上点选地块，按锚点反推偏移',
+  produces: ['relativeTile'],
+  list: 'never',
+  scopes: ['map'],
+  priority: 30,
+  available(env) {
+    return !!env.mapView && typeof env.mapView.geometry === 'function' && anchorOf(env) !== undefined;
+  },
+  async run(env) {
+    const anchor = anchorOf(env);
+    const geo = env.mapView?.geometry();
+    if (anchor === undefined || !geo) return null;
+    const tile = await env.pickers.pickTile();
+    if (tile === null) return null;
+    return offsetFromTile(anchor, tile, geo);
   },
 });
 

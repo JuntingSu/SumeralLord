@@ -2,6 +2,7 @@
 // MapView 是保存地图 + 编辑器草稿的只读合并视图；后端只提供保存后的地图。
 import { getTypeDef } from './types/catalog.js';
 import type { LiteralValue, TypeId } from './model.js';
+import type { BoardGeometry } from '../game/coord.js';
 
 export type DomainSourceKey =
   | 'map.seats'
@@ -40,6 +41,8 @@ export interface MapView {
   valueCids(): DomainOption[];
   /** 静态 gamestate 路径表 */
   paths(): DomainOption[];
+  /** 棋盘几何（行列/滚筒）；相对偏移换算用 */
+  geometry(): BoardGeometry;
   /** tile 存在性判断必须 O(1) */
   containsTile(tile: number): boolean;
 }

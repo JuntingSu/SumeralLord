@@ -23,10 +23,17 @@ const pickers: PickerHost = {
   pickValue: async () => null,
 };
 
-const stubMap = {} as unknown as MapView;
+const stubMap = {
+  geometry: () => ({ rows: 4, columns: 5, cylindrical: false }),
+} as unknown as MapView;
 
 function makeNode(params: Record<string, EditorParam> = {}): EditorNode {
   return { kind: 'component', uid: 'u1', family: 'value', op: 'relative_tile', params, slots: {} };
+}
+
+/** 同节点 anchor 参数（字面量地块）。 */
+function anchorParams(anchor: number): Record<string, EditorParam> {
+  return { anchor: { kind: 'literal', type: 'tile', value: anchor } };
 }
 
 function makeEnv(options: {
@@ -53,7 +60,7 @@ function makeEnv(options: {
     node,
     doc: emptyDoc(),
     mapView: options.mapView ?? null,
-    pickers,
+    pickers: { ...pickers },
     readParam: (key) => nodeParamOf(node, path, key),
     literalOf: (key) => {
       const found = nodeParamOf(node, path, key);
@@ -83,9 +90,41 @@ describe('resolvePickers', () => {
     expect(macroIds).toEqual(['builtin.tile.number']);
   });
 
-  it('列表槽位按 list 能力裁剪：数值输入只产标量', () => {
-    const ids = resolvePickers(makeEnv({ typeId: 'List<relativeTile>' })).map((picker) => picker.id);
+  it('列表槽位按 list 能力裁剪：数值输入与地图点击只产标量', () => {
+    const ids = resolvePickers(
+      makeEnv({ typeId: 'List<relativeTile>', mapView: stubMap, params: anchorParams(0) }),
+    ).map((picker) => picker.id);
     expect(ids).toEqual(['builtin.relativeTile.board']);
+  });
+
+  it('地图上下文 + 静态锚点时多出「地图点击」候选', () => {
+    const ids = resolvePickers(makeEnv({ mapView: stubMap, params: anchorParams(0) })).map(
+      (picker) => picker.id,
+    );
+    expect(ids).toEqual([
+      'builtin.relativeTile.map',
+      'builtin.relativeTile.board',
+      'builtin.relativeTile.offset',
+    ]);
+    // 锚点不是字面量时无法反推，退回两种输入方式
+    const dynamic = resolvePickers(
+      makeEnv({ mapView: stubMap, params: { anchor: { kind: 'value', node: makeNode() } } }),
+    ).map((picker) => picker.id);
+    expect(dynamic).toEqual(['builtin.relativeTile.board', 'builtin.relativeTile.offset']);
+  });
+
+  it('地图点击把绝对地块反推为相对锚点的最小偏移', async () => {
+    const env = makeEnv({
+      mapView: stubMap,
+      params: anchorParams(0),
+    });
+    env.pickers.pickTile = async () => 1;
+    const picker = resolvePickers(env).find((entry) => entry.id === 'builtin.relativeTile.map');
+    expect(await picker?.run?.(env)).toEqual({ q: 1, r: 0 });
+
+    // (row2,col0) 相对 (row0,col0)：q = 0 - 1 = -1
+    env.pickers.pickTile = async () => 10;
+    expect(await picker?.run?.(env)).toEqual({ q: -1, r: 2 });
   });
 
   it('没有专用 picker 时返回空，由调用方退回通用控件', () => {

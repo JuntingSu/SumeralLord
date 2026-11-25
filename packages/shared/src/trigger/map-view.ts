@@ -103,6 +103,7 @@ export function buildTriggerMapView(map: MapFullData): TriggerMapContext {
     vars: () => declared.varIds.map((id) => ({ value: id, label: id })),
     valueCids: () => cids.map((cid) => ({ value: cid, label: cid })),
     paths: () => statePathOptions(),
+    geometry: () => ({ rows: map.row, columns: map.column, cylindrical: map.cylindrical_map === true }),
     containsTile: (tile) => Number.isInteger(tile) && tile >= 0 && tile < total,
   };
 

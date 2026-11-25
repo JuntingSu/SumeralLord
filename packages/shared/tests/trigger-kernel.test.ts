@@ -67,6 +67,7 @@ function fakeMap(): MapView {
     vars: () => [{ value: 'var_1', label: '变量 1' }],
     valueCids: () => [],
     paths: () => [{ value: 'gamestate.turn', label: '回合' }],
+    geometry: () => ({ rows: 4, columns: 5, cylindrical: false }),
     containsTile: (tile) => Number.isInteger(tile) && tile >= 0 && tile < 20,
   };
 }
