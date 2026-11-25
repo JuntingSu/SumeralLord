@@ -18,7 +18,7 @@ const TYPE_LABEL: Record<string, string> = {
   seat: '座次',
   owner: '归属',
   tile: '地块',
-  relativeTile: '相对地块',
+  relativeTile: '相对偏移',
   team: '阵营',
   flag: '旗帜',
   terrain: '地形',

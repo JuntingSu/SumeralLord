@@ -21,7 +21,7 @@ function valueContext(ctx: TriggerEvalContext): ValueContext {
     state: ctx.state,
     beforeState: ctx.beforeState,
     typeEnv: { types: {}, cidTypes: {} },
-    anchor: ctx.anchor,
+    selfTile: ctx.selfTile,
     resolveCid: (cid) => evaluateRefByCid(cid, ctx),
     triggerIds: ctx.triggerIds,
     terrainCatalog: ctx.terrain,

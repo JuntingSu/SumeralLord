@@ -45,7 +45,8 @@ export interface TriggerEvalContext {
   fired?: ReadonlySet<string>;
   host: TriggerHost;
   terrain: TerrainCatalog;
-  anchor?: number;
+  /** 地形实例本格（terrain.tile）；普通地图触发器为 undefined */
+  selfTile?: number;
   mode: ConditionMode;
   /** trigger 作用域 cid → 组件节点 */
   cidTable: ReadonlyMap<string, ComponentNode>;
@@ -65,7 +66,8 @@ export interface CompiledTrigger {
   when: ComponentNodeObject;
   effects: ComponentNodeObject[];
   cidTable: Map<string, ComponentNode>;
-  anchor?: number;
+  /** 地形实例本格（terrain.tile）；普通地图触发器为 undefined */
+  selfTile?: number;
   priority: number;
   once: boolean;
   repeatable: boolean;

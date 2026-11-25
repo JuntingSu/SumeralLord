@@ -11,8 +11,6 @@ export interface EditorUiValue {
   profile: EditorProfile;
   issues: EditorIssue[];
   mapView: MapView | null;
-  /** 当前编辑上下文的相对坐标锚点（地图触发器/地形规则） */
-  anchor?: number;
   readOnly: boolean;
   /** 宏 profile 可用的槽引用名；其它 profile 为空 */
   slotRefs: string[];

@@ -7,7 +7,8 @@ import { collectTriggerCids, walkComponent } from '../validate/context.js';
 import type { CompiledTrigger } from './context.js';
 
 export interface CompileTriggerOptions {
-  anchor?: number;
+  /** 地形实例本格；编译后供 self_tile 使用 */
+  selfTile?: number;
   macros?: readonly MacroDef[];
   nextCid?: () => string;
 }
@@ -22,10 +23,10 @@ function normalizeChild(node: ComponentNode, family: 'condition' | 'effect'): Co
 }
 
 function expandOptions(
-  anchorOrOptions: number | CompileTriggerOptions | undefined,
+  selfTileOrOptions: number | CompileTriggerOptions | undefined,
 ): CompileTriggerOptions {
-  if (typeof anchorOrOptions === 'number') return { anchor: anchorOrOptions };
-  return anchorOrOptions ?? {};
+  if (typeof selfTileOrOptions === 'number') return { selfTile: selfTileOrOptions };
+  return selfTileOrOptions ?? {};
 }
 
 function prefixLiteralVar(node: ComponentNodeObject, key: string, prefix: string): void {
@@ -67,9 +68,9 @@ function namespaceTerrainVars(trigger: TriggerDefV4): void {
 /** 单个触发器 → 运行期编译树；非法实例请先走 validate。 */
 export function compileTrigger(
   trigger: TriggerDefV4,
-  anchorOrOptions?: number | CompileTriggerOptions,
+  selfTileOrOptions?: number | CompileTriggerOptions,
 ): CompiledTrigger {
-  const options = expandOptions(anchorOrOptions);
+  const options = expandOptions(selfTileOrOptions);
   const macros = macroIndex(options.macros ?? []);
   const missing = findMissingMacros(trigger, macros);
   if (missing.length > 0) {
@@ -103,7 +104,7 @@ export function compileTrigger(
     when: normalizeChild(expanded.when, 'condition'),
     effects: expanded.effects.map((effect) => normalizeChild(effect, 'effect')),
     cidTable,
-    anchor: options.anchor ?? expanded.anchor ?? expanded.terrain?.tile,
+    selfTile: options.selfTile ?? expanded.terrain?.tile,
     priority: expanded.priority ?? 0,
     once: expanded.once === true,
     repeatable: expanded.repeatable === true,
@@ -114,7 +115,7 @@ export function compileTrigger(
 
 export function compileTriggerList(
   triggers: readonly TriggerDefV4[],
-  anchorOrOptions?: number | CompileTriggerOptions,
+  selfTileOrOptions?: number | CompileTriggerOptions,
 ): CompiledTrigger[] {
-  return triggers.map((trigger) => compileTrigger(trigger, anchorOrOptions));
+  return triggers.map((trigger) => compileTrigger(trigger, selfTileOrOptions));
 }

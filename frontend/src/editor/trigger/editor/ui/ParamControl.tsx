@@ -205,7 +205,7 @@ function ValueBody({
   disabled: boolean;
   onChange(next: EditorParam): void;
 }) {
-  const { state, dispatch, mapView, profile, slotLabels, anchor } = useEditorUi();
+  const { state, dispatch, mapView, profile, slotLabels } = useEditorUi();
 
   if (value?.kind === 'hole') {
     return (
@@ -261,7 +261,6 @@ function ValueBody({
     doc: state.doc,
     mapView,
     context: profile.context,
-    anchor,
     pickers: profile.pickers,
   });
   const candidates = resolvePickers(pickerEnv);
@@ -348,7 +347,6 @@ interface PickerEnvInput {
   doc: EditorDoc;
   mapView: MapView | null;
   context: EditorProfile['context'];
-  anchor?: number;
   pickers: EditorProfile['pickers'];
 }
 
@@ -376,7 +374,6 @@ function buildPickerEnv(input: PickerEnvInput): PickerEnv {
     mapView: input.mapView,
     pickers: input.pickers,
     current: input.value?.kind === 'literal' ? input.value.value : undefined,
-    anchor: input.anchor,
     readParam,
     literalOf,
   };
@@ -902,7 +899,7 @@ function TilePickButton({
   disabled: boolean;
   onChange(next: LiteralValue): void;
 }) {
-  const { profile, mapView, anchor } = useEditorUi();
+  const { profile, mapView } = useEditorUi();
   const text = formatLiteral(typeId, value ?? null);
   const current =
     value &&
@@ -923,7 +920,7 @@ function TilePickButton({
         if (typeId === 'relativeTile') {
           if (!profile.pickers.pickRelativeTile) return;
           void profile.pickers
-            .pickRelativeTile({ showMap: !!mapView, anchor, value: current })
+            .pickRelativeTile({ showMap: !!mapView, value: current })
             .then((next) => {
               if (next && !Array.isArray(next)) onChange({ q: next.q, r: next.r });
             });
@@ -1153,7 +1150,7 @@ function ListEditor({
   disabled: boolean;
   onChange(next: LiteralValue): void;
 }) {
-  const { mapView, profile, anchor } = useEditorUi();
+  const { mapView, profile } = useEditorUi();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const items = Array.isArray(value) ? value : [];
   const reorderable = !isMacroNode(node) && node.op === 'set_turn_order' && param.key === 'order';
@@ -1248,7 +1245,6 @@ function ListEditor({
                 multiple: true,
                 value: current,
                 showMap: !!mapView,
-                anchor,
               })
               .then((next) => {
                 if (Array.isArray(next)) {

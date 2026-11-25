@@ -26,7 +26,6 @@ const terrainContext = makeContext({
   map: DEMO_MAP_VIEW,
   textIds: ['text_1'],
   varIds: ['var_1'],
-  anchor: 12,
 });
 
 function defaultIssues(def: ComponentDef): ValidationIssue[] {
@@ -49,11 +48,11 @@ function formalErrors(def: ComponentDef): ValidationIssue[] {
 }
 
 describe('op spec 完整性', () => {
-  it('49 个组件：13 条件 / 20 效果 / 16 值', () => {
-    expect(allComponents()).toHaveLength(49);
+  it('51 个组件：13 条件 / 20 效果 / 18 值', () => {
+    expect(allComponents()).toHaveLength(51);
     expect(componentsOf('condition')).toHaveLength(13);
     expect(componentsOf('effect')).toHaveLength(20);
-    expect(componentsOf('value')).toHaveLength(16);
+    expect(componentsOf('value')).toHaveLength(18);
     expect(validateRegistry()).toEqual([]);
     expect(() => assertRegistryValid()).not.toThrow();
   });

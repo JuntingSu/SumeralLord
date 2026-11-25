@@ -21,8 +21,6 @@ export interface TriggerEditorProps {
   profile: EditorProfile;
   issues: EditorIssue[];
   mapView: MapView | null;
-  /** 地图触发器/地形规则的相对坐标锚点 */
-  anchor?: number;
   readOnly?: boolean;
   header?: ReactNode;
   submitLabel?: string;
@@ -38,7 +36,6 @@ export function TriggerEditor({
   profile,
   issues,
   mapView,
-  anchor,
   readOnly = false,
   header,
   submitLabel,
@@ -149,7 +146,7 @@ export function TriggerEditor({
     </div>
   );
 
-  const value = { state, dispatch, profile, issues, mapView, anchor, readOnly, slotRefs };
+  const value = { state, dispatch, profile, issues, mapView, readOnly, slotRefs };
   return (
     <EditorProvider value={value}>
       <DragProvider>{body}</DragProvider>

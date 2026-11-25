@@ -115,13 +115,13 @@ describe('validateTerrainLogic', () => {
       id: 'r1',
       when: {
         op: 'soldier_enter',
-        params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } } },
+        params: { tile: selfOffset(0, 0) },
       },
       effects: [
         {
           op: 'update_soldier',
           params: {
-            tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
+            tile: selfOffset(0, 0),
             patch: {
               kind: 'patch',
               fields: {
@@ -177,6 +177,18 @@ describe('validateAssetName / validateAssetTags', () => {
   });
 });
 
+const selfOffset = (q: number, r: number) => ({
+  kind: 'value' as const,
+  node: {
+    op: 'relative_tile',
+    params: {
+      anchor: { kind: 'value' as const, node: { op: 'self_tile', params: {} } },
+      // 省略 type：规范化会按参数选中类型回落，避免往返差异。
+      dqr: { kind: 'literal' as const, value: { q, r } },
+    },
+  },
+});
+
 describe('validateTerrainDraft', () => {
   it('组合校验名称/tag/逻辑', () => {
     expect(validateTerrainDraft({ name: '沼泽', tags: ['地形'], logic: validLogic() })).toBeNull();
@@ -192,13 +204,13 @@ describe('normalizeTerrainLogic（v4）', () => {
       id: 'r1',
       when: {
         op: 'soldier_enter',
-        params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } } },
+        params: { tile: selfOffset(1, 0) },
       },
       effects: [
         {
           op: 'spawn_soldier',
           params: {
-            tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
+            tile: selfOffset(0, 0),
             force: { kind: 'literal', value: 1 },
             strength: { kind: 'literal', value: 1 },
             movement: { kind: 'literal', value: false },
@@ -214,7 +226,7 @@ describe('normalizeTerrainLogic（v4）', () => {
     expect(normalized!.rules[0].id).toBe('r1');
     expect(normalized!.rules[0].when).toEqual({
       op: 'soldier_enter',
-      params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } } },
+      params: { tile: selfOffset(1, 0) },
     });
     // 规范化必须幂等（round-trip 稳定）
     expect(normalizeTerrainLogic(normalized)!.rules).toEqual(normalized!.rules);

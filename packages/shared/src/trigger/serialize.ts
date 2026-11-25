@@ -271,7 +271,6 @@ export function parseTriggerDef(raw: unknown): TriggerDefV4 {
       return { cid: item.cid, node: parseComponentNode(item.node) };
     });
   }
-  if (record.anchor !== undefined) trigger.anchor = record.anchor as number;
   if (record.terrain !== undefined) trigger.terrain = record.terrain as TriggerDefV4['terrain'];
   return trigger;
 }
@@ -293,7 +292,6 @@ export function normalizeTriggerDef(trigger: TriggerDefV4): TriggerDefV4 {
       node: normalizeComponentEntry(entry.node),
     }));
   }
-  if (trigger.anchor !== undefined) normalized.anchor = trigger.anchor;
   if (trigger.terrain !== undefined) normalized.terrain = { ...trigger.terrain };
   return normalized;
 }

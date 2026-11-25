@@ -282,7 +282,6 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
       once: source.once === true,
       repeatable: source.repeatable === true,
       ...(source.delay ? { delay: { ...source.delay } } : {}),
-      ...(source.anchor !== undefined ? { anchor: source.anchor } : {}),
       isNew: false,
     };
     const folder = folders.folderOfTrigger(id);

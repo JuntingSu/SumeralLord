@@ -11,7 +11,7 @@ export const selfTile: ValueDef = {
   provides: { value: { kind: 'const', type: 'tile' } },
   display: display('当前坐标', [text('当前坐标')]),
   resolve(ctx) {
-    const tile = ctx.anchor;
+    const tile = ctx.selfTile;
     return typeof tile === 'number' && Number.isInteger(tile)
       ? { ok: true, value: tile }
       : { ok: false };

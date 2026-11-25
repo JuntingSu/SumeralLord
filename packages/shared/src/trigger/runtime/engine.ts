@@ -58,7 +58,7 @@ function makeEvalContext(
     fired,
     host: null as never,
     terrain: input.terrain,
-    anchor: trigger.anchor,
+    selfTile: trigger.selfTile,
     mode: 'consumer',
     cidTable: trigger.cidTable,
     triggerIds: input.triggers.map((entry) => entry.source.id),
@@ -190,7 +190,7 @@ function scheduleDelay(
 
   const pending: PendingTriggerV4 = { triggerId: id, serial: runtime.nextSerial++ };
   if (trigger.terrain) pending.terrain = { ...trigger.terrain };
-  if (trigger.anchor !== undefined) pending.anchor = trigger.anchor;
+  if (trigger.selfTile !== undefined) pending.selfTile = trigger.selfTile;
   if (trigger.delay.unit === 'intent') {
     pending.dueIntentSeq = runtime.intentSeq + trigger.delay.amount;
   } else if (trigger.delay.unit === 'turn') {

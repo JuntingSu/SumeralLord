@@ -1,4 +1,4 @@
-// P7 地形运行时：地形 v4 规则按 anchor 编译，relativeTile 解析为绝对地块。
+// P7 地形运行时：地形 v4 规则按实例本格编译，相对偏移经 relative_tile 解析为绝对地块。
 import { describe, expect, it } from 'vitest';
 import type { TerrainRuntimeDef, TriggerDefV4 } from '../src/index.js';
 import { applyIntent, compileTrigger, initState, standardReachOffsets, validateTerrainRulesV4 } from '../src/index.js';
@@ -80,12 +80,22 @@ function moveIntent(from: number, to: number) {
   };
 }
 
-function atAnchorRelative(q: number, r: number) {
-  return { kind: 'literal' as const, type: 'relativeTile' as const, value: { q, r } };
+/** 地形规则里的 tile 参数：当前坐标 + 轴向偏移。 */
+function atSelfOffset(q: number, r: number) {
+  return {
+    kind: 'value' as const,
+    node: {
+      op: 'relative_tile',
+      params: {
+        anchor: { kind: 'value' as const, node: { op: 'self_tile', params: {} } },
+        dqr: { kind: 'literal' as const, type: 'relativeTile' as const, value: { q, r } },
+      },
+    },
+  };
 }
 
 describe('地形 v4 规则', () => {
-  it('anchor + relativeTile 更新自身与相邻地块', () => {
+  it('当前坐标 + 相对偏移更新自身与相邻地块', () => {
     const { state, chain } = initWith(
       [
         {
@@ -98,7 +108,7 @@ describe('地形 v4 规则', () => {
             {
               op: 'update_soldier',
               params: {
-                tile: atAnchorRelative(0, 0),
+                tile: atSelfOffset(0, 0),
                 patch: {
                   kind: 'patch',
                   fields: {
@@ -112,7 +122,7 @@ describe('地形 v4 规则', () => {
             {
               op: 'spawn_soldier',
               params: {
-                tile: atAnchorRelative(1, 0),
+                tile: atSelfOffset(1, 0),
                 force: { kind: 'literal', value: 1 },
                 strength: { kind: 'literal', value: 2 },
                 movement: { kind: 'literal', value: false },
@@ -138,12 +148,12 @@ describe('地形 v4 规则', () => {
       [
         {
           id: 'enter',
-          when: { op: 'soldier_enter', params: { tile: atAnchorRelative(0, 0) } },
+          when: { op: 'soldier_enter', params: { tile: atSelfOffset(0, 0) } },
           effects: [
             {
               op: 'update_soldier',
               params: {
-                tile: atAnchorRelative(0, 0),
+                tile: atSelfOffset(0, 0),
                 patch: {
                   kind: 'patch',
                   fields: {
@@ -172,7 +182,7 @@ describe('地形 v4 规则', () => {
       [
         {
           id: 'leave',
-          when: { op: 'soldier_leave', params: { tile: atAnchorRelative(0, 0) } },
+          when: { op: 'soldier_leave', params: { tile: atSelfOffset(0, 0) } },
           effects: [
             {
               op: 'declare',
@@ -230,7 +240,7 @@ describe('地形 v4 规则', () => {
     expect(vars[`terrain:${SLOT}:5:v`]).toBe(1);
   });
 
-  it('relativeTile 越界按 no-op 处理', () => {
+  it('相对偏移越界按 no-op 处理', () => {
     const { state, chain } = initWith(
       [
         {
@@ -243,7 +253,7 @@ describe('地形 v4 规则', () => {
             {
               op: 'spawn_soldier',
               params: {
-                tile: atAnchorRelative(9, 9),
+                tile: atSelfOffset(9, 9),
                 force: { kind: 'literal', value: 1 },
                 strength: { kind: 'literal', value: 3 },
                 movement: { kind: 'literal', value: false },
@@ -275,11 +285,11 @@ describe('地形 v4 规则', () => {
     };
     const first = compileTrigger(
       { ...rule, id: 'terrain:64:3:v', terrain: { slot: SLOT, tile: 3, rule_id: 'v' } },
-      { anchor: 3 },
+      { selfTile: 3 },
     );
     const second = compileTrigger(
       { ...rule, id: 'terrain:64:5:v', terrain: { slot: SLOT, tile: 5, rule_id: 'v' } },
-      { anchor: 5 },
+      { selfTile: 5 },
     );
     const varOf = (compiled: typeof first) => {
       const effect = compiled.source.effects[0];
@@ -295,12 +305,12 @@ describe('地形 v4 规则', () => {
       [
         {
           id: 'enter',
-          when: { op: 'soldier_enter', params: { tile: atAnchorRelative(0, 0) } },
+          when: { op: 'soldier_enter', params: { tile: atSelfOffset(0, 0) } },
           effects: [
             {
               op: 'update_soldier',
               params: {
-                tile: atAnchorRelative(0, 0),
+                tile: atSelfOffset(0, 0),
                 patch: {
                   kind: 'patch',
                   fields: {
@@ -334,7 +344,7 @@ describe('地形 v4 规则', () => {
       [
         {
           id: 'leave',
-          when: { op: 'soldier_leave', params: { tile: atAnchorRelative(0, 0) } },
+          when: { op: 'soldier_leave', params: { tile: atSelfOffset(0, 0) } },
           effects: [
             {
               op: 'declare',

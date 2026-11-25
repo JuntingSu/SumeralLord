@@ -75,11 +75,10 @@ function CidControl(props: ParamControlProps) {
   );
 }
 
-/** 相对偏移的锚点：优先同节点的 anchor 参数（页面元素值），否则退回编辑器锚点。 */
+/** 相对偏移的锚点：取同节点的 anchor 参数（页面元素值）。 */
 function anchorOf(env: PickerEnv): number | undefined {
   const sibling = env.literalOf('anchor');
-  if (typeof sibling === 'number' && Number.isInteger(sibling)) return sibling;
-  return env.anchor;
+  return typeof sibling === 'number' && Number.isInteger(sibling) ? sibling : undefined;
 }
 
 function offsetOf(value: unknown): RelativeTile | null {

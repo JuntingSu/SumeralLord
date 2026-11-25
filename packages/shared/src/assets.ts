@@ -480,9 +480,9 @@ function validateStyle(raw: unknown): string | null {
   return null;
 }
 
-/** 地形规则模板校验上下文：anchor 用 0 哨兵，运行时按真实地块编译。 */
+/** 地形规则模板校验上下文：不绑定具体实例，运行时按真实地块编译。 */
 function terrainRuleContext() {
-  return makeContext({ context: 'terrain', anchor: 0 });
+  return makeContext({ context: 'terrain' });
 }
 
 /** 校验 v4 地形规则列表；返回带 path 的 issue（结构错误也按 issue 返回）。 */

@@ -261,8 +261,8 @@ export interface PendingTriggerV4 {
   preStateValues?: Record<string, unknown>;
   /** 排期时冻结的 cid → 值 / 条件结果 */
   frozen?: Record<string, ValueResult>;
-  /** 地形实例 anchor；普通地图触发器缺省 */
-  anchor?: number;
+  /** 地形实例本格；普通地图触发器缺省 */
+  selfTile?: number;
   /** 地形实例元数据；普通地图触发器缺省 */
   terrain?: { slot: number; tile: number; rule_id: string };
 }
@@ -309,8 +309,8 @@ export type TextPlacementV4 =
 export interface EffectContext {
   readonly state: GameState;
   readonly terrain: TerrainCatalog;
-  /** 地形规则 anchor（terrain.tile）；普通地图触发器为 undefined */
-  readonly anchor?: number;
+  /** 地形实例本格（terrain.tile）；普通地图触发器为 undefined */
+  readonly selfTile?: number;
 
   emit(event: GameEvent): void;
   markTileDirty(index: number): void;
@@ -355,7 +355,8 @@ export interface ConditionContext {
   readonly delta?: TriggerDeltaV4;
   readonly transition?: WorldTransitionV4;
   readonly mode: 'producer' | 'consumer';
-  readonly anchor?: number;
+  /** 地形实例本格（terrain.tile）；普通地图触发器为 undefined */
+  readonly selfTile?: number;
   /** 本步骤内已触发的 trigger id（trigger_fired） */
   readonly fired?: ReadonlySet<string>;
 }
@@ -364,7 +365,8 @@ export interface ValueContext {
   readonly state: GameState;
   readonly beforeState: GameState;
   readonly typeEnv: TypeEnv;
-  readonly anchor?: number;
+  /** 地形实例本格（terrain.tile）；普通地图触发器为 undefined */
+  readonly selfTile?: number;
   /** ref_value 的 cid 解析 */
   readonly resolveCid?: (cid: string) => ValueResult;
   /** as_triggerId 等转换的运行时域 */
@@ -495,8 +497,6 @@ export interface TriggerDefV4 {
    * ref_value 只解析本表 + 组件树内的 cid，不跨 trigger。
    */
   components?: ValueLibraryEntry[];
-  /** 地图触发器的相对坐标锚点（地块索引）；地形规则由 terrain.tile 提供 */
-  anchor?: number;
   /** 内部：地形实例触发器元数据；仅运行时编译产生，不写入地图 JSON */
   terrain?: { slot: number; tile: number; rule_id: string };
 }

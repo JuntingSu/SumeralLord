@@ -132,9 +132,8 @@ export const NAMED_TYPES: Readonly<Record<TypeId, TypeDef>> = {
   }),
   relativeTile: def({
     id: 'relativeTile',
-    label: '相对地块',
+    label: '相对偏移',
     shape: 'primitive',
-    supertypes: ['tile'],
     runtimeType: 'object',
     default: { q: 0, r: 0 },
     widget: 'relativeTilePicker',

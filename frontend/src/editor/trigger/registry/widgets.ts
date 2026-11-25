@@ -28,7 +28,7 @@ const DEFAULTS: WidgetDescriptor[] = [
   { key: 'number', label: '数字', control: 'number' },
   { key: 'text', label: '文本', control: 'text' },
   { key: 'tilePicker', label: '地块', control: 'picker' },
-  { key: 'relativeTilePicker', label: '相对地块', control: 'picker' },
+  { key: 'relativeTilePicker', label: '相对偏移', control: 'picker' },
   { key: 'seatPicker', label: '势力', control: 'picker' },
   { key: 'ownerPicker', label: '归属', control: 'picker' },
   { key: 'teamPicker', label: '队伍', control: 'picker' },

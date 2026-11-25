@@ -17,6 +17,18 @@ import { eq } from 'drizzle-orm';
 let app: FastifyInstance;
 let dir: string;
 
+/** 地形规则里的 tile 参数：当前坐标 + 轴向偏移（dqr 省略 type，与规范化一致）。 */
+const selfOffset = (q: number, r: number) => ({
+  kind: 'value',
+  node: {
+    op: 'relative_tile',
+    params: {
+      anchor: { kind: 'value', node: { op: 'self_tile', params: {} } },
+      dqr: { kind: 'literal', value: { q, r } },
+    },
+  },
+});
+
 /** 构造最小合法 PNG（签名 + IHDR 宽高；解码器只校验这两处） */
 function fakePng(w = 192, h = 216): Buffer {
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -604,13 +616,13 @@ describe('like 与旧数据兼容', () => {
         id: 'r1',
         when: {
           op: 'soldier_enter',
-          params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } } },
+          params: { tile: selfOffset(0, 0) },
         },
         effects: [
           {
             op: 'update_soldier',
             params: {
-              tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } },
+              tile: selfOffset(0, 0),
               patch: {
                 kind: 'patch',
                 fields: {
@@ -636,7 +648,7 @@ describe('like 与旧数据兼容', () => {
     expect(echo[0].id).toBe('r1');
     expect(echo[0].when).toEqual({
       op: 'soldier_enter',
-      params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } } },
+      params: { tile: selfOffset(0, 0) },
     });
     expect(echo[0].effects[0].op).toBe('update_soldier');
   });

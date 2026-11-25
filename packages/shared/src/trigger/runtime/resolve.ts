@@ -14,7 +14,6 @@ import { anyElementOf, findParam, flattenParamValues, isAnyLiteral, isParamActiv
 import { fillStatePath } from '../state-paths.js';
 import { parseGenericTypeId } from '../types/catalog.js';
 import { paramSelectedType } from '../types/param-type.js';
-import { tileFromOffset } from '../../game/relative.js';
 import type { TriggerEvalContext } from './context.js';
 
 export type ParamRequirement =
@@ -30,41 +29,6 @@ export interface ResolvedComponent {
   params: Record<string, ParamRequirement>;
 }
 
-function isRelativeLiteral(value: LiteralValue): value is { q: number; r: number } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Number.isInteger((value as { q?: unknown }).q) &&
-    Number.isInteger((value as { r?: unknown }).r)
-  );
-}
-
-/** anchor + 轴向偏移 → 绝对地块；越界/无 anchor 返回 null。 */
-export function absoluteRelativeTile(
-  relative: { q: number; r: number },
-  ctx: TriggerEvalContext,
-): number | null {
-  const anchor = ctx.anchor;
-  if (anchor === undefined) return null;
-  const { rows, columns, cylindrical } = ctx.state;
-  return tileFromOffset(anchor, relative, { rows, columns, cylindrical });
-}
-
-function mapRelativeValue(value: LiteralValue, ctx: TriggerEvalContext): LiteralValue | null {
-  if (!isRelativeLiteral(value)) return value;
-  return absoluteRelativeTile(value, ctx);
-}
-
-function mapRelativeList(values: LiteralValue[], ctx: TriggerEvalContext): LiteralValue[] {
-  const out: LiteralValue[] = [];
-  for (const value of values) {
-    const mapped = mapRelativeValue(value, ctx);
-    if (mapped !== null) out.push(mapped);
-  }
-  return out;
-}
-
 function resolveParamValue(
   value: ParamValue,
   param: ParamDef,
@@ -76,13 +40,8 @@ function resolveParamValue(
       const element = anyElementOf(value);
       return element ? { kind: 'any', type: element } : { kind: 'none' };
     }
-    if (isRelativeLiteral(value.value)) {
-      const absolute = absoluteRelativeTile(value.value, ctx);
-      return absolute === null ? { kind: 'none' } : { kind: 'scalar', value: absolute, type: 'tile' };
-    }
     if (Array.isArray(value.value)) {
-      const list = mapRelativeList(value.value, ctx);
-      return { kind: 'list', values: list };
+      return { kind: 'list', values: value.value };
     }
     return {
       kind: 'scalar',
@@ -94,7 +53,7 @@ function resolveParamValue(
     const expected = param.type.kind === 'static' ? paramSelectedType(param) : undefined;
     const result = ctx.services.evaluateValue(value.node, ctx, expected);
     if (!result.ok) return { kind: 'none' };
-    if (Array.isArray(result.value)) return { kind: 'list', values: mapRelativeList(result.value, ctx) };
+    if (Array.isArray(result.value)) return { kind: 'list', values: result.value };
     return { kind: 'scalar', value: result.value, type: expected };
   }
   return { kind: 'none' };
@@ -222,12 +181,7 @@ export function resolvePath(node: ComponentNodeObject, ctx: TriggerEvalContext):
 }
 
 function resolvePathArg(value: ParamValue, ctx: TriggerEvalContext): LiteralValue | undefined {
-  if (value.kind === 'literal') {
-    if (isRelativeLiteral(value.value)) {
-      return absoluteRelativeTile(value.value, ctx) ?? undefined;
-    }
-    return value.value;
-  }
+  if (value.kind === 'literal') return value.value;
   if (value.kind === 'value') {
     const result = ctx.services.evaluateValue(value.node, ctx);
     return result.ok ? result.value : undefined;

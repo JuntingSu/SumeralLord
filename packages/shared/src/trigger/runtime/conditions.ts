@@ -71,7 +71,7 @@ function conditionCtx(ctx: TriggerEvalContext, mode: 'producer' | 'consumer'): C
     delta: ctx.delta,
     transition: ctx.transition,
     mode,
-    anchor: ctx.anchor,
+    selfTile: ctx.selfTile,
     fired: ctx.fired,
   };
 }

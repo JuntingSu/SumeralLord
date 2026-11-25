@@ -100,8 +100,9 @@ describe('类型目录', () => {
 describe('类型偏序', () => {
   it('子类型沿上位闭包赋值', () => {
     expect(isAssignable('tile', 'int')).toBe(true);
-    expect(isAssignable('relativeTile', 'tile')).toBe(true);
-    expect(isAssignable('relativeTile', 'int')).toBe(true);
+    // relativeTile 是偏移类型，不是地块：只能由 relative_tile 显式换算。
+    expect(isAssignable('relativeTile', 'tile')).toBe(false);
+    expect(isAssignable('relativeTile', 'int')).toBe(false);
     expect(isAssignable('seat', 'owner')).toBe(true);
     expect(isAssignable('owner', 'seat')).toBe(false);
     expect(isAssignable('int', 'tile')).toBe(false);
@@ -242,7 +243,7 @@ describe('域 resolver', () => {
 
 describe('注册表', () => {
   it('内置组件完整且不重复', () => {
-    expect(allComponents()).toHaveLength(49);
+    expect(allComponents()).toHaveLength(51);
     expect(validateRegistry()).toEqual([]);
     expect(() => assertRegistryValid()).not.toThrow();
     expect(getComponent('condition', 'turn_start')).toBe(turnStart);

@@ -101,8 +101,6 @@ export interface TriggerMeta {
   once: boolean;
   repeatable: boolean;
   delay?: TriggerDelayV4 | null;
-  /** 地图触发器 relativeTile 的锚点地块；地形规则由 terrain.tile 提供 */
-  anchor?: number;
   isNew?: boolean;
 }
 

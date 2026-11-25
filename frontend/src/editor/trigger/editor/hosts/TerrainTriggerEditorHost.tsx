@@ -54,17 +54,37 @@ function collectTerrainVars(rules: readonly TriggerDefV4[]): string[] {
   return [...vars];
 }
 
-function makeDefaultRule(rules: readonly TriggerDefV4[]): TriggerDefV4 {
+export function makeDefaultRule(rules: readonly TriggerDefV4[]): TriggerDefV4 {
   let index = rules.length + 1;
   while (rules.some((rule) => rule.id === `rule_${index}`)) index += 1;
   const ids = createAllocator();
   const context = 'terrain' as const;
   const conditionDef = getComponent('condition', 'soldier_enter') as ComponentDef;
   const spawnDef = getComponent('effect', 'spawn_soldier') as ComponentDef;
+  const relativeDef = getComponent('value', 'relative_tile') as ComponentDef;
+  const selfDef = getComponent('value', 'self_tile') as ComponentDef;
+  /** 本格：relative_tile(anchor: self_tile, dqr: 0,0) */
+  const selfOffset = () => {
+    const relative = createDefaultNode(relativeDef, 'value', ids, { context });
+    const self = createDefaultNode(selfDef, 'value', ids, { context });
+    if (relative.node.kind === 'component' && self.node.kind === 'component') {
+      relative.node.params.anchor = { kind: 'value', node: self.node };
+      relative.node.params.dqr = { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } };
+    }
+    return {
+      node: relative.node,
+      values: [relative.node, self.node, ...relative.values, ...self.values],
+    };
+  };
   const condition = createDefaultNode(conditionDef, 'condition', ids, { context });
   const spawn = createDefaultNode(spawnDef, 'effect', ids, { context });
+  const conditionTile = selfOffset();
+  const spawnTile = selfOffset();
+  if (condition.node.kind === 'component') {
+    condition.node.params.tile = { kind: 'value', node: conditionTile.node };
+  }
   if (spawn.node.kind === 'component') {
-    spawn.node.params.tile = { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } };
+    spawn.node.params.tile = { kind: 'value', node: spawnTile.node };
     spawn.node.params.force = { kind: 'literal', type: 'seat', value: 1 };
     spawn.node.params.strength = { kind: 'literal', type: 'int', value: 1 };
   }
@@ -72,7 +92,12 @@ function makeDefaultRule(rules: readonly TriggerDefV4[]): TriggerDefV4 {
     condition: condition.node,
     effects: [spawn.node],
     free: [],
-    values: [...condition.values, ...spawn.values],
+    values: [
+      ...condition.values,
+      ...spawn.values,
+      ...conditionTile.values,
+      ...spawnTile.values,
+    ],
     macros: [],
     selection: { valueUid: null, valueTrail: [] },
   };

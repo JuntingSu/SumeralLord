@@ -6,6 +6,18 @@ import { fromTriggerDef } from '../../src/editor/trigger/editor/model/from-share
 import { buildTriggerDef } from '../../src/editor/trigger/editor/model/to-shared';
 import { createAllocator } from '../../src/editor/trigger/editor/model/types';
 
+/** 地形规则里的 tile 参数：当前坐标 + 轴向偏移。 */
+const selfOffset = (q: number, r: number) => ({
+  kind: 'value' as const,
+  node: {
+    op: 'relative_tile',
+    params: {
+      anchor: { kind: 'value' as const, node: { op: 'self_tile', params: {} } },
+      dqr: { kind: 'literal' as const, type: 'relativeTile' as const, value: { q, r } },
+    },
+  },
+});
+
 function mapDef(): TriggerDefV4 {
   return {
     id: 't1',
@@ -82,13 +94,13 @@ describe('编辑器集成', () => {
       id: 'rule_1',
       when: {
         op: 'soldier_enter',
-        params: { tile: { kind: 'literal', type: 'relativeTile', value: { q: 0, r: 0 } } },
+        params: { tile: selfOffset(0, 0) },
       },
       effects: [
         {
           op: 'spawn_soldier',
           params: {
-            tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } },
+            tile: selfOffset(1, 0),
             force: { kind: 'literal', type: 'seat', value: 1 },
             strength: { kind: 'literal', type: 'int', value: 1 },
             movement: { kind: 'literal', type: 'bool', value: false },

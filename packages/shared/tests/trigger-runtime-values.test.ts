@@ -1,7 +1,7 @@
 // P3 值运行时：状态值、引用、条件值、列表、as_* 与参数组合。
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '../src/game/types.js';
-import type { ComponentNodeObject, ConditionResult, TriggerEvalContext } from '../src/trigger/index.js';
+import type { ComponentNodeObject, ConditionResult, LiteralValue, TriggerEvalContext } from '../src/trigger/index.js';
 import { evaluateValueNode } from '../src/trigger/runtime/values.js';
 import { forEachCombination, resolveParams } from '../src/trigger/runtime/resolve.js';
 import { allComponents } from '../src/trigger/index.js';
@@ -233,10 +233,62 @@ describe('参数组合', () => {
   });
 
   it('self_tile：返回地形实例本格；无锚点为空值', () => {
-    expect(evaluateValueNode(valueNode('self_tile'), makeContext({ anchor: 12 }))).toEqual({
+    expect(evaluateValueNode(valueNode('self_tile'), makeContext({ selfTile: 12 }))).toEqual({
       ok: true,
       value: 12,
     });
     expect(evaluateValueNode(valueNode('self_tile'), makeContext())).toEqual({ ok: false });
+  });
+
+  it('relative_tile：显式锚点 + 偏移；越界为空值', () => {
+    const ctx = makeContext();
+    const relative = (anchor: number, dqr: LiteralValue) => ({
+      op: 'relative_tile',
+      params: {
+        anchor: { kind: 'literal' as const, type: 'tile' as const, value: anchor },
+        dqr: { kind: 'literal' as const, type: 'relativeTile' as const, value: dqr },
+      },
+    });
+    expect(evaluateValueNode(relative(0, { q: 0, r: 0 }), ctx)).toEqual({ ok: true, value: 0 });
+    expect(evaluateValueNode(relative(0, { q: 1, r: 0 }), ctx)).toEqual({ ok: true, value: 1 });
+    expect(evaluateValueNode(relative(0, { q: 1, r: 1 }), ctx)).toEqual({ ok: true, value: 6 });
+    expect(evaluateValueNode(relative(7, { q: -1, r: 0 }), ctx)).toEqual({ ok: true, value: 6 });
+    // 行越界、非滚筒列越界、非法锚点 → 空值
+    expect(evaluateValueNode(relative(0, { q: -1, r: 0 }), ctx)).toEqual({ ok: false });
+    expect(evaluateValueNode(relative(0, { q: 0, r: 9 }), ctx)).toEqual({ ok: false });
+    expect(evaluateValueNode(relative(99, { q: 0, r: 0 }), ctx)).toEqual({ ok: false });
+  });
+
+  it('relative_tile：滚筒地图列越界按列环绕', () => {
+    const state = { ...makeState(), cylindrical: true };
+    const ctx = makeContext({ state });
+    const node = {
+      op: 'relative_tile',
+      params: {
+        anchor: { kind: 'literal' as const, type: 'tile' as const, value: 0 },
+        dqr: { kind: 'literal' as const, type: 'relativeTile' as const, value: { q: -1, r: 0 } },
+      },
+    };
+    expect(evaluateValueNode(node, ctx)).toEqual({ ok: true, value: 4 });
+  });
+
+  it('relative_tile：偏移列表经 list 升格产出多地块', () => {
+    const ctx = makeContext();
+    const node = {
+      op: 'relative_tile',
+      params: {
+        anchor: { kind: 'literal' as const, type: 'tile' as const, value: 0 },
+        dqr: {
+          kind: 'literal' as const,
+          type: 'List<relativeTile>' as const,
+          value: [
+            { q: 0, r: 0 },
+            { q: 1, r: 0 },
+            { q: 9, r: 9 },
+          ],
+        },
+      },
+    };
+    expect(evaluateValueNode(node, ctx)).toEqual({ ok: true, value: [0, 1] });
   });
 });

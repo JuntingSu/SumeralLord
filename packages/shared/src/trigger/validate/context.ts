@@ -18,7 +18,6 @@ export interface TriggerValidationContext {
   textIds?: ReadonlySet<string>;
   varIds?: ReadonlySet<string>;
   macros: ReadonlyMap<string, MacroDef>;
-  anchor?: number;
 }
 
 export interface ContextInput {
@@ -28,7 +27,6 @@ export interface ContextInput {
   textIds?: Iterable<string>;
   varIds?: Iterable<string>;
   macros?: Iterable<MacroDef>;
-  anchor?: number;
 }
 
 export function macroKey(id: string, version: number): string {
@@ -45,7 +43,6 @@ export function makeContext(input: ContextInput = {}): TriggerValidationContext 
     textIds: input.textIds ? new Set(input.textIds) : undefined,
     varIds: input.varIds ? new Set(input.varIds) : undefined,
     macros,
-    anchor: input.anchor,
   };
 }
 

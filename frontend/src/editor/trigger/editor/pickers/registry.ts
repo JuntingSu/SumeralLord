@@ -25,8 +25,6 @@ export interface PickerEnv {
   pickers: PickerHost;
   /** 当前参数已有的字面量（拾取器据此预选）。 */
   current?: LiteralValue;
-  /** 编辑器上下文锚点（地形规则/地图触发器）；P3 后由值组件「当前坐标」替代。 */
-  anchor?: number;
   /** 同节点其它参数（页面元素值）；支持 patch./args. 前缀的当前分组。 */
   readParam(key: string): EditorParam | undefined;
   /** 同节点其它参数的静态字面量；非字面量返回 undefined。 */

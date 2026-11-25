@@ -755,7 +755,7 @@ function makeTriggerHost(ctx: Ctx): TriggerHost {
   return {
     state: ctx.state,
     terrain: ctx.terrain,
-    anchor: undefined,
+    selfTile: undefined,
     emit(event) {
       ctx.chain.push(event);
     },
@@ -971,7 +971,7 @@ function makeTriggerExecutor(ctx: Ctx, transactionBefore: GameState): TriggerExe
         beforeState: transactionBefore,
         host,
         terrain: ctx.terrain,
-        anchor: trigger.anchor,
+        selfTile: trigger.selfTile,
         mode: 'producer',
         cidTable: trigger.cidTable,
         triggerIds: ctx.triggers.map((entry) => entry.id),
@@ -1004,7 +1004,7 @@ function compileAllTriggers(state: GameState): CompiledTrigger[] {
         terrain.push(
           compileTrigger(
             { ...rule, id, terrain: { slot: def.slot, tile, rule_id: rule.id } },
-            { anchor: tile, macros },
+            { selfTile: tile, macros },
           ),
         );
       }

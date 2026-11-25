@@ -73,7 +73,7 @@ export function hashGameState(state: GameState): string {
                     .map((key) => [key, p.frozen?.[key] ?? null])
                 : null,
               p.terrain ?? null,
-              p.anchor ?? -1,
+              p.selfTile ?? -1,
             ]),
         }
       : null,

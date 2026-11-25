@@ -30,7 +30,8 @@ function sampleFor(hole: HoleInfo, mode: Mode): string {
   }
   if (kind === 'number') {
     if (type === 'seat') return '1';
-    if (type === 'tile' || type === 'relativeTile') return '0';
+    if (type === 'tile') return '0';
+    if (type === 'relativeTile') return 'Δ0, 0';
     return '3';
   }
   if (kind === 'bool') return 'true';

@@ -157,7 +157,6 @@ export function buildTriggerDef(doc: EditorDoc, meta: TriggerMeta): TriggerDefV4
     repeatable: meta.repeatable,
   };
   if (meta.delay) def.delay = { ...meta.delay };
-  if (meta.anchor !== undefined) def.anchor = meta.anchor;
   if (components.length > 0) def.components = components;
   return def;
 }
@@ -387,7 +386,6 @@ export interface MapValidationContext {
   textIds: string[];
   varIds: string[];
   macros: MacroDef[];
-  anchor?: number;
 }
 
 export function validateMapDoc(doc: EditorDoc, meta: TriggerMeta, ctx: MapValidationContext): EditorIssue[] {
@@ -406,7 +404,6 @@ export function validateMapDoc(doc: EditorDoc, meta: TriggerMeta, ctx: MapValida
       textIds: ctx.textIds,
       varIds: ctx.varIds,
       macros: ctx.macros,
-      anchor: ctx.anchor,
     }),
   );
   return mapTriggerIssues(issues, doc, meta.id);
