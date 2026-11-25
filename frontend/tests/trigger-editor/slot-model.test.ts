@@ -103,6 +103,22 @@ describe('slotOptions', () => {
     expect(options?.some((entry) => entry.value === 'gamestate.turn')).toBe(true);
   });
 
+  it('地块按地图规模决定是否给下拉：小图给，大图退回文本', () => {
+    const smallMap = {
+      geometry: () => ({ rows: 2, columns: 3, cylindrical: false }),
+      tiles: () => Array.from({ length: 6 }, (_, index) => ({ value: index, label: `#${index}` })),
+    } as unknown as MapView;
+    expect(slotOptions(slotOf(['tile'], { mapView: smallMap }))).toHaveLength(6);
+
+    const bigMap = {
+      geometry: () => ({ rows: 40, columns: 40, cylindrical: false }),
+      tiles: () => {
+        throw new Error('大图不应物化地块选项');
+      },
+    } as unknown as MapView;
+    expect(slotOptions(slotOf(['tile'], { mapView: bigMap }))).toBeNull();
+  });
+
   it('值引用从文档 cid 取，不依赖地图', () => {
     const node = makeNode({}, 'c1');
     const slot = buildSlotModel({

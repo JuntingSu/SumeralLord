@@ -312,7 +312,13 @@ function PrimaryBox({
   const options = slotOptions(slot);
   const runtime = slot.typeId ? getTypeDef(slot.typeId)?.runtimeType : undefined;
 
-  if (slot.control === 'none') return <span className="tge-sentinel">—</span>;
+  if (slot.control === 'none') {
+    return (
+      <span className="tge-sentinel">
+        {slot.typeId?.startsWith('Any<') ? '任意' : '—'}
+      </span>
+    );
+  }
   if (slot.control === 'toggle') return <ToggleBox slot={slot} value={value} onChange={onChange} />;
   if (slot.control === 'list') return <ListBox slot={slot} value={value} onChange={onChange} />;
   if (options && options.length > 0 && options.length <= SELECT_LIMIT) {
