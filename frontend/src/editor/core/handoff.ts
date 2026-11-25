@@ -16,7 +16,8 @@ export interface EditorSnapshot {
   map: MapFileData;
   workId: string | null;
   workHash: string;
-  activeTab: 'info' | 'players' | 'triggers' | 'terrains';
+  /** 新页签为 map/players/terrains/check；兼容旧快照的 info/triggers */
+  activeTab: 'map' | 'players' | 'terrains' | 'check' | 'info' | 'triggers';
   view: { zoom: number; panX: number; panY: number };
   dirty: boolean;
 }

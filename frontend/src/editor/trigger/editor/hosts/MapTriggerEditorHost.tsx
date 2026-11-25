@@ -1,4 +1,4 @@
-// 地图宿主：左抽屉五区编辑器，右侧触发器列表仍由 TriggerManagerPanel 负责。
+// 地图宿主：剧本模式右栏的五区编辑器；左侧触发器树由 studio/TriggerListPanel 负责。
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { MapView, TriggerDefV4 } from '@dl/shared';
 import { useEditorStore } from '../../../store/editorStore';
@@ -24,7 +24,7 @@ export function MapTriggerEditorHost() {
   }, [mapVersion, editorId]);
 
   if (!editing || !doc || !meta || !ids) {
-    return <div className="tge-root tge-root-empty">选择一个触发器开始编辑，或在右侧新建。</div>;
+    return <div className="tge-root tge-root-empty">在左侧新建或选择一个触发器开始编辑。</div>;
   }
   const key = editing.isNew ? `new:${editing.id}` : `edit:${editing.id}`;
   return <MapSessionEditor key={key} doc={doc} meta={meta} ids={ids} />;

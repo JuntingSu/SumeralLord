@@ -152,9 +152,8 @@ export function draw(
   const hover = opts.hover ?? -1;
   const terrainMeta = opts.terrainMeta ?? {};
 
+  // 透明底：画布舞台的底色与点阵由 CSS 提供
   ctx.clearRect(0, 0, cssW, cssH);
-  ctx.fillStyle = '#16181d';
-  ctx.fillRect(0, 0, cssW, cssH);
 
   for (let i = 0; i < battlefield.length; i += 1) {
     const terrain = battlefield[i][0];

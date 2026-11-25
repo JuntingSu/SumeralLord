@@ -12,23 +12,27 @@
 ```
 frontend/src/editor/
   NewMapEditorPage.tsx     页面装配、启动/自动同步/离开保护/PVE 交接
-  newmapeditor.css         从旧 style.css 作用域化生成（.new-map-editor）
+  studio/                  地图工作室 UI（2026-11 重做）
+    TopBar / BrushPanel / CanvasStage / Inspector / TriggerListPanel / ScriptEditorPanel
+    MobileBrushBar / NewMapDialog / OpenDialog / TerrainLibraryDialog / ui.tsx
+    map-studio.css         工作室样式，复用 macro-editor.css 的 .mxe-app token
   store/editorStore.ts     可变地图文档 + 版本号 + 画笔/视图/作品同步
   core/                    地图操作、画笔、校验、生成器、IO、hash、PVE 交接
-  trigger/                 新 React 触发器编辑器（见下）
-  legacy/                  触发器纯逻辑：catalog/params/model/build/folders/value-model/statepaths
+  trigger/                 触发器编辑器（五区 UI + 地图会话）
   canvas/                  六边形几何、命令式渲染
-  components/              顶栏、左右栏、画布、信息/势力、移动端 UI
+  components/EditorCanvas.tsx 画布交互与 tooltip（其余旧栏已移除）
 ```
 
 关键设计：
 
-- `battlefield` 不进入 React 逐格 state；用可变对象 + `mapVersion`，画布命令式重绘，面板订阅粗粒度版本。
-- 触发器编辑器已改为 React 新 UI：`trigger/components/TriggerWorkspace` 管理草稿、文件夹、吸附、对话框；允许视觉重做。
-- 触发器判定与构建不重写：新 UI 调用 `legacy/catalog.js`、`trigger-params.js`、`trigger-model.js`、`trigger-build.js`、`trigger-folders.js`、`trigger-value-model.js`。
-- 吸附区域由 `trigger/pick-rules.ts` 统一决定：tile/terrain/strength → 棋盘，force → 势力列表，trigger/text/var → 触发器列表；UI 不再散落 if/else。
-- 拖拽嵌套规则由 `trigger/dnd.ts` 统一决定，条件区/效果区/游离区/条件组的合法性不变。
-- 旧 `legacy/scripteditor.js` DOM 控制器已不再挂载；旧 `/mapeditor` 仍使用自己的 `mapeditor/js/scripteditor.js`，未改动。
+- 页面根为 `mxe-app nle-app`，直接继承地形/宏编辑器的深色 token、按钮、面板与表单；顶栏 56px，三栏轨道固定，窄屏收敛侧栏宽度，移动端单栏。
+- 常态布局：左「画笔」、中「画布 + 工具栏 + 状态条」、右「检查器（地图 / 势力 / 地形 / 检查）」。
+- 剧本模式：左栏换成触发器文件夹树，右栏换成五区触发器编辑器；画布留在中间用于拾取地块。进入剧本时把 `tool` 切到 `script`，让画布点击交给触发器会话。
+- `battlefield` 不进入 React 逐格 state；用可变对象 + `mapVersion`，画布命令式重绘，面板订阅粗粒度版本。画布背景改为透明，底色与点阵由 `.nle-stage` CSS 提供。
+- 生成器从常驻左栏移到「文件 → 新建地图」的空白 / 随机 / 对称三个页签；打开地图统一到「打开」弹窗的四个来源。
+- 四边扩缩收进工具栏「尺寸」弹窗（步长 1/2/5/10），结构变更统一走确认弹窗。
+- 触发器判定与构建不重写：仍是 `trigger/editor` 的五区文档模型与 `@dl/shared` 的 v4 构建/校验；本页只负责宿主与拾取。
+- 旧 `components/LeftPanel.tsx`、`RightPanel.tsx`、`Topbar.tsx`、`TerrainImportDialog.tsx`、`trigger/components/TriggerManagerPanel.tsx` 与 `newmapeditor.css`、`trigger/trigger.css` 已删除。
 
 ## 触发器编辑器
 
@@ -56,13 +60,13 @@ frontend/src/editor/
 
 ## 已实现的其他功能
 
-- 新建、本地 JSON 导入/拖放、地图码导入、服务器搜索/导入、导出 JSON。
-- 画笔/拖动/脚本/随机工具；地形/归属/兵力、三种画笔模式；撤销/重做；四边扩缩。
-- 地图信息、标签推荐、势力增删/座次拖动/旗帜选择、AI/队伍。
-- 保存为我的作品、60 秒自动同步、dirty 状态、未同步离开保护（含浏览器后退 popstate 拦截）。
-- 合法性以 `@dl/shared` 的 `validateMapData` 为准：保存作品和 PVE 前的 `blockingIssues` 先跑 shared；本地 `collectMapIssues` 只补充旧版中文诊断。
-- PVE 游玩/测试交接；新页测试往返回到新页。
-- 桌面与窄屏布局、悬浮工具、底栏画笔预览、设置/更多/服务器导入/上传菜单/移动端 toast。
+- 新建（空白 / 随机 / 对称 1v1）、本地 JSON 导入/拖放、地图码导入、服务器搜索/导入、我的作品打开、导出 JSON。
+- 点击（默认，单击落笔、拖动平移）/ 画笔（连续涂刷）；地形（可选「不选择」，只写归属与兵力）/ 带旗帜预览的归属下拉 / 兵力；撤销/重做；四边扩缩（步长 1/2/5/10）。
+- 地图信息、标签推荐、势力增删/座次拖动/旗帜选择、AI/队伍；自定义地形引用与地形库。
+- 检查器常驻校验：绘制结束、结构变更与触发器提交后防抖计算错误/警告，保存与 PVE 前仍是硬门槛。
+- 保存为我的作品、60 秒自动同步、dirty 状态、未同步离开保护（含浏览器后退 popstate 拦截、保存并退出）。
+- PVE 测试交接（顶栏只保留「测试」）；测试往返回到新页并带回地图。
+- 移动端：细顶栏 + 底部四格画笔栏（合成预览）、更多菜单、地图设置 bottom sheet；窄桌面自动收敛侧栏宽度。
 
 ## 验证
 
@@ -78,7 +82,7 @@ npm run lint
 git diff --check
 ```
 
-已用 Edge/Playwright 验证：启动、绘制/撤销、tooltip、触发器新建/编辑/提交、触发器右键菜单、文件夹新建、文本编辑器弹窗、行动顺序弹窗、值组件配置浮层、保存作品、导出、PVE 测试往返、移动端布局。
+已用 Edge/Playwright 验证：启动、绘制/撤销、尺寸调整、触发器新建/编辑/提交、地块拾取、文件夹树、保存作品、保存并退出、打开我的作品、地形库、新建随机地图、1440/1024/390 三档布局与移动端设置 sheet。
 
 ## 生产注意
 

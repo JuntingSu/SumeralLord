@@ -1,22 +1,22 @@
-// /mapeditor：React 版地图编辑器页面（原独立编辑器已下线，路径保持不变）。
-import { useCallback, useEffect, useRef, useState } from 'react';
+// /mapeditor：地图工作室。画布优先，左画笔 / 右检查器；触发器在「剧本模式」三栏内编辑。
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { AssetMeta, MapFileData, MapMeta } from '@dl/shared';
+import type { AssetMeta, MapFileData } from '@dl/shared';
 import { useAuth } from '../stores/auth';
-import { EditorCanvas } from './components/EditorCanvas';
-import { LeftPanel } from './components/LeftPanel';
-import { RightPanel } from './components/RightPanel';
-import { MapTriggerEditorHost } from './trigger/editor/hosts/MapTriggerEditorHost';
-import { Topbar } from './components/Topbar';
-import { drawPreview } from './canvas/renderer';
-import {
-  OWNER_COLORS,
-  OWNER_LABELS,
-  OWNER_ORDER,
-  flagColor,
-} from './core/constants';
-import { terrainLabel, terrainOrder } from './core/terrain-display';
-import { consumeEditorSnapshot, writePveHandoff } from './core/handoff';
+import { IconSprite } from './trigger/macro-editor/Icon';
+import { StudioTopBar } from './studio/TopBar';
+import { BrushPanel } from './studio/BrushPanel';
+import { CanvasStage } from './studio/CanvasStage';
+import { Inspector, type ConfirmRequest } from './studio/Inspector';
+import { TriggerListPanel } from './studio/TriggerListPanel';
+import { ScriptEditorPanel } from './studio/ScriptEditorPanel';
+import { MobileBrushBar } from './studio/MobileBrushBar';
+import { NewMapDialog } from './studio/NewMapDialog';
+import { OpenDialog } from './studio/OpenDialog';
+import { TerrainLibraryDialog } from './studio/TerrainLibraryDialog';
+import { SizeDialog } from './studio/SizeDialog';
+import { ConfirmDialog, LeaveDialog, MobileSheet, Resizer } from './studio/ui';
+import { consumeEditorSnapshot, stashEditorSnapshot, writePveHandoff } from './core/handoff';
 import {
   decodeMapCodeToMap,
   downloadMap,
@@ -27,13 +27,14 @@ import {
   searchMaps,
 } from './core/io';
 import { createDefaultMap, defaultAuthor, randomId } from './core/map';
-import { blockingIssues } from './core/validate';
-import { generate } from './core/generator';
-import { createFallbackMap, useEditorStore } from './store/editorStore';
+import { blockingIssues, collectMapIssues, type MapIssue } from './core/validate';
+import { useEditorStore, type InspectorTab } from './store/editorStore';
+import { useMapTriggerSession } from './trigger/editor/state/map-session';
 import { batchAssetMeta } from '../api/assets';
-import './newmapeditor.css';
+import './trigger/macro-editor/macro-editor.css';
+import './studio/map-studio.css';
 
-const MOBILE_QUERY = '(max-width: 820px), ((pointer: coarse) and (max-width: 1024px))';
+const MOBILE_QUERY = '(max-width: 960px), ((pointer: coarse) and (max-width: 1024px))';
 
 function useMobile(): boolean {
   const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
@@ -50,150 +51,96 @@ function useMobile(): boolean {
   return mobile;
 }
 
-function structuralConfirm(map: MapFileData | null, action: string): boolean {
-  if (!map || !Array.isArray(map.triggers) || map.triggers.length === 0) return true;
-  return window.confirm(
-    `该地图包含 ${map.triggers.length} 个触发器。${action}会改变地块坐标或势力编号，可能使触发器引用失效。仍要继续吗？`,
-  );
+function useWindowWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = (): void => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return width;
 }
 
-function MobileBrushBar({ tool }: { tool: string }) {
-  const brush = useEditorStore((s) => s.brush);
-  const setBrush = useEditorStore((s) => s.setBrush);
-  const map = useEditorStore((s) => s.map);
-  const mapVersion = useEditorStore((s) => s.mapVersion);
-  const terrainMeta = useEditorStore((s) => s.terrainMeta);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [open, setOpen] = useState<'mode' | 'terrain' | 'owner' | 'strength' | null>(null);
-  void mapVersion;
-
+function useMapIssues(map: MapFileData | null, mapVersion: number): MapIssue[] {
+  const [issues, setIssues] = useState<MapIssue[]>([]);
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = 48 * dpr;
-    canvas.height = 42 * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawPreview(ctx, 48, 42, {
-      map,
-      mode: brush.mode,
-      terrain: brush.terrain,
-      owner: brush.owner,
-      strength: brush.strength,
-    });
-  }, [brush, map, mapVersion]);
+    if (!map) {
+      setIssues([]);
+      return;
+    }
+    const timer = window.setTimeout(() => setIssues(collectMapIssues(map)), 260);
+    return () => window.clearTimeout(timer);
+  }, [map, mapVersion]);
+  return issues;
+}
 
-  const ownerItems = [
-    ...OWNER_ORDER.map((o) => ({ value: o, label: OWNER_LABELS[o], color: OWNER_COLORS[o] })),
-    ...(map?.player_list || []).map((p) => ({ value: p.seat, label: `P${p.seat} ${p.name}`, color: flagColor(p.flag) })),
-  ];
-  return (
-    <div id="mobile-brush" className={`m-only${tool === 'paint' || tool === 'pan' ? ' active' : ''}`}>
-      <div className="mb-preview" title="当前画笔效果预览">
-        <canvas ref={canvasRef} id="mb-preview-canvas" width={48} height={42} />
-      </div>
-      <div className="mb-box" onClick={() => setOpen(open === 'mode' ? null : 'mode')}>
-        <span className="mb-caption">模式</span>
-        <span className="mb-current">{brush.mode === 'all' ? '全部' : brush.mode === 'terrain' ? '仅地形' : '仅兵力'}</span>
-        <span className="mb-arrow">▲</span>
-        <div className="mb-pop" hidden={open !== 'mode'}>
-          {(['all', 'terrain', 'strength'] as const).map((m) => (
-            <label key={m} className="chk">
-              <input
-                type="checkbox"
-                checked={brush.mode === m}
-                onChange={() => setBrush({ mode: m })}
-              />{' '}
-              {m === 'all' ? '全部' : m === 'terrain' ? '仅地形' : '仅兵力'}
-            </label>
-          ))}
-        </div>
-      </div>
-      <div className="mb-box" onClick={() => setOpen(open === 'terrain' ? null : 'terrain')}>
-        <span className="mb-caption">地形</span>
-        <span className="mb-current">{terrainLabel(brush.terrain, terrainMeta)}</span>
-        <span className="mb-arrow">▲</span>
-        <div className="mb-pop" hidden={open !== 'terrain'}>
-          {terrainOrder(map).map((t) => (
-            <label key={t} className="chk">
-              <input type="checkbox" checked={brush.terrain === t} onChange={() => setBrush({ terrain: t })} />{' '}
-              {terrainLabel(t, terrainMeta)}
-            </label>
-          ))}
-        </div>
-      </div>
-      <div className="mb-box" onClick={() => setOpen(open === 'owner' ? null : 'owner')}>
-        <span className="mb-caption">归属</span>
-        <span className="mb-current">
-          {brush.owner >= 1 && brush.owner <= 127 ? `P${brush.owner}` : OWNER_LABELS[brush.owner]}
-        </span>
-        <span className="mb-arrow">▲</span>
-        <div className="mb-pop" hidden={open !== 'owner'}>
-          {ownerItems.map((it) => (
-            <label key={it.value} className="chk">
-              <input type="checkbox" checked={brush.owner === it.value} onChange={() => setBrush({ owner: it.value })} />{' '}
-              {it.label}
-            </label>
-          ))}
-        </div>
-      </div>
-      <div className="mb-box" onClick={() => setOpen(open === 'strength' ? null : 'strength')}>
-        <span className="mb-caption">兵力</span>
-        <span className="mb-current">{brush.strength}</span>
-        <span className="mb-arrow">▲</span>
-        <div className="mb-pop" hidden={open !== 'strength'}>
-          <input
-            id="m-strength-input"
-            type="number"
-            min={0}
-            max={255}
-            value={brush.strength}
-            onChange={(e) => setBrush({ strength: Math.max(0, Math.min(255, Math.round(Number(e.target.value) || 0))) })}
-          />
-          <button type="button" className="mini" onClick={() => setOpen(null)}>
-            确定
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+function toInspectorTab(value: string): InspectorTab {
+  if (value === 'players' || value === 'terrains' || value === 'check') return value;
+  if (value === 'triggers') return 'check';
+  return 'map';
 }
 
 export default function NewMapEditorPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const user = useAuth((s) => s.user);
+  const user = useAuth((state) => state.user);
   const mobile = useMobile();
+  const viewportWidth = useWindowWidth();
 
-  useEffect(() => {
-    document.body.classList.toggle('mobile', mobile);
-    return () => document.body.classList.remove('mobile');
-  }, [mobile]);
-  const mapVersion = useEditorStore((s) => s.mapVersion);
-  const map = useEditorStore((s) => s.map);
-  const editorId = useEditorStore((s) => s.editorId);
-  const status = useEditorStore((s) => s.status);
-  const work = useEditorStore((s) => s.work);
-  const tool = useEditorStore((s) => s.tool);
-  const setMap = useEditorStore((s) => s.setMap);
-  const setStatus = useEditorStore((s) => s.setStatus);
-  const setTool = useEditorStore((s) => s.setTool);
-  const setActiveTab = useEditorStore((s) => s.setActiveTab);
-  const setView = useEditorStore((s) => s.setView);
-  const setTerrainMeta = useEditorStore((s) => s.setTerrainMeta);
-  const unlinkWork = useEditorStore((s) => s.unlinkWork);
-  const attachWork = useEditorStore((s) => s.attachWork);
-  const syncWork = useEditorStore((s) => s.syncWork);
-  const saveAsWork = useEditorStore((s) => s.saveAsWork);
-  const undo = useEditorStore((s) => s.undo);
-  const redo = useEditorStore((s) => s.redo);
-  const resize = useEditorStore((s) => s.resize);
-  const isWorkDirty = useEditorStore((s) => s.isWorkDirty);
+  const mapVersion = useEditorStore((state) => state.mapVersion);
+  const map = useEditorStore((state) => state.map);
+  const editorId = useEditorStore((state) => state.editorId);
+  const status = useEditorStore((state) => state.status);
+  const work = useEditorStore((state) => state.work);
+  const brush = useEditorStore((state) => state.brush);
+  const terrainMeta = useEditorStore((state) => state.terrainMeta);
+  const activeTab = useEditorStore((state) => state.activeTab);
+  const undoDepth = useEditorStore((state) => state.undoStack.length);
+  const redoDepth = useEditorStore((state) => state.redoStack.length);
+  const setMap = useEditorStore((state) => state.setMap);
+  const setStatus = useEditorStore((state) => state.setStatus);
+  const setActiveTab = useEditorStore((state) => state.setActiveTab);
+  const setView = useEditorStore((state) => state.setView);
+  const setBrush = useEditorStore((state) => state.setBrush);
+  const setTerrainMeta = useEditorStore((state) => state.setTerrainMeta);
+  const unlinkWork = useEditorStore((state) => state.unlinkWork);
+  const attachWork = useEditorStore((state) => state.attachWork);
+  const syncWork = useEditorStore((state) => state.syncWork);
+  const saveAsWork = useEditorStore((state) => state.saveAsWork);
+  const undo = useEditorStore((state) => state.undo);
+  const redo = useEditorStore((state) => state.redo);
+  const resize = useEditorStore((state) => state.resize);
+  const addTerrain = useEditorStore((state) => state.addTerrain);
+  const isWorkDirty = useEditorStore((state) => state.isWorkDirty);
+  const syncingWork = useEditorStore((state) => state.syncingWork);
   void mapVersion;
 
-  // 地形栏元数据：按当前 terrain_refs 批量拉取名称/作者/缩略图
+  const [mode, setMode] = useState<'edit' | 'script'>('edit');
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const [leftEditWidth, setLeftEditWidth] = useState(282);
+  const [leftScriptWidth, setLeftScriptWidth] = useState(300);
+  const [rightEditWidth, setRightEditWidth] = useState(384);
+  const [rightScriptWidth, setRightScriptWidth] = useState(520);
+  const [dialog, setDialog] = useState<'new' | 'open' | 'terrains' | null>(null);
+  const [confirmState, setConfirmState] = useState<ConfirmRequest | null>(null);
+  const [leave, setLeave] = useState<{ action: () => void } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [savingLocal, setSavingLocal] = useState(false);
+  const [mobileSettings, setMobileSettings] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
+
+  const issues = useMapIssues(map, mapVersion);
+  const errors = issues.filter((issue) => issue.level === 'error').length;
+  const warnings = issues.length - errors;
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDirty(isWorkDirty()), 220);
+    return () => window.clearTimeout(timer);
+  }, [isWorkDirty, mapVersion, work]);
+  const triggerCount = map?.triggers?.length ?? 0;
+
+  // ---------- 地形栏元数据 ----------
   useEffect(() => {
     const refs = map?.terrain_refs;
     if (!refs || refs.length === 0) {
@@ -219,45 +166,31 @@ export default function NewMapEditorPage() {
     };
   }, [map?.terrain_refs, setTerrainMeta]);
 
+  // ---------- 启动 ----------
   const bootedRef = useRef(false);
   const pendingLeave = useRef<(() => void) | null>(null);
   const allowUnload = useRef(false);
-  const newDlgRef = useRef<HTMLDialogElement>(null);
-  const mapcodeDlgRef = useRef<HTMLDialogElement>(null);
-  const unsyncedDlgRef = useRef<HTMLDialogElement>(null);
-  const settingsDlgRef = useRef<HTMLDialogElement>(null);
-  const moreDlgRef = useRef<HTMLDialogElement>(null);
-  const serverDlgRef = useRef<HTMLDialogElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [newRow, setNewRow] = useState(7);
-  const [newCol, setNewCol] = useState(10);
-  const [newPlayers, setNewPlayers] = useState(2);
-  const [mapcode, setMapcode] = useState('');
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [serverQuery, setServerQuery] = useState('');
-  const [serverResults, setServerResults] = useState<MapMeta[] | null>(null);
 
-  // ---------- 启动 ----------
   useEffect(() => {
     if (bootedRef.current) return;
     bootedRef.current = true;
+    useEditorStore.getState().setTool('pan');
     void (async () => {
-      // 从地形只读页返回：恢复未保存地图与编辑器状态
       const snapshot = consumeEditorSnapshot();
       if (snapshot) {
         setMap(snapshot.map, snapshot.workId ?? randomId());
+        setActiveTab(toInspectorTab(snapshot.activeTab));
         if (snapshot.workId) {
           try {
             const meta = await loadUserMapMeta(snapshot.workId);
             attachWork(meta, null);
-            useEditorStore.setState((s) => ({
-              work: s.work ? { ...s.work, hash: snapshot.workHash } : s.work,
+            useEditorStore.setState((state) => ({
+              work: state.work ? { ...state.work, hash: snapshot.workHash } : state.work,
             }));
           } catch {
             /* 作品元数据不可用时仍保留地图快照 */
           }
         }
-        setActiveTab(snapshot.activeTab);
         setView(snapshot.view);
         setStatus('已返回地图编辑器');
         return;
@@ -320,7 +253,7 @@ export default function NewMapEditorPage() {
 
       try {
         const list = await searchMaps('');
-        const preferred = list.find((m) => m.id === 'map_duo_plain') || list[0];
+        const preferred = list.find((item) => item.id === 'map_duo_plain') || list[0];
         if (preferred) {
           const serverMap = await loadMap(preferred.id);
           setMap(serverMap, serverMap.id);
@@ -329,21 +262,22 @@ export default function NewMapEditorPage() {
         }
         throw new Error('服务器地图库为空');
       } catch {
-        const fallback = createFallbackMap(defaultAuthor(user?.username));
+        const fallback = createDefaultMap(7, 10, 2);
+        fallback.author = defaultAuthor(user?.username);
         setMap(fallback, randomId());
         setStatus('已创建默认地图（未连接服务器）');
       }
     })();
-  }, [attachWork, searchParams, setMap, setStatus, user?.username]);
+  }, [attachWork, searchParams, setActiveTab, setMap, setStatus, setView, user?.username]);
 
-  // ---------- 状态 5 秒复位 ----------
+  // ---------- 状态复位 ----------
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const current = useEditorStore.getState().status;
       if (current.id === status.id && current.text !== '就绪') {
         useEditorStore.setState({ status: { text: '就绪', kind: 'ok', id: current.id + 1 } });
       }
-    }, 5000);
+    }, 4200);
     return () => window.clearTimeout(timer);
   }, [status.id, status.text]);
 
@@ -357,31 +291,32 @@ export default function NewMapEditorPage() {
 
   // ---------- 键盘 / 拖放 / 离开保护 ----------
   useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
+    const onKey = (event: KeyboardEvent): void => {
       const tag = (document.activeElement?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) redo();
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) redo();
         else undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
         redo();
-      } else if (e.key === 'Escape') {
-        const s = useEditorStore.getState();
-        if (s.tool !== 'paint') s.setTool('paint');
+      } else if (event.key === 'Escape') {
+        if (modeRef.current === 'script') useMapTriggerSession.getState().cancelPick();
+        const state = useEditorStore.getState();
+        if (modeRef.current !== 'script' && state.tool !== 'pan') state.setTool('pan');
       }
     };
-    const onDragOver = (e: DragEvent): void => e.preventDefault();
-    const onDrop = (e: DragEvent): void => {
-      e.preventDefault();
-      const file = e.dataTransfer?.files?.[0];
+    const onDragOver = (event: DragEvent): void => event.preventDefault();
+    const onDrop = (event: DragEvent): void => {
+      event.preventDefault();
+      const file = event.dataTransfer?.files?.[0];
       if (file && /\.json$/i.test(file.name)) void openFile(file);
     };
-    const onBeforeUnload = (e: BeforeUnloadEvent): void => {
+    const onBeforeUnload = (event: BeforeUnloadEvent): void => {
       if (allowUnload.current || !isWorkDirty()) return;
-      e.preventDefault();
-      e.returnValue = '';
+      event.preventDefault();
+      event.returnValue = '';
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('dragover', onDragOver);
@@ -395,7 +330,7 @@ export default function NewMapEditorPage() {
     };
   }, [isWorkDirty, redo, undo]);
 
-  // ---------- 浏览器后退：SPA 下用 popstate 哨兵拦截未同步更改 ----------
+  // ---------- 浏览器后退 ----------
   useEffect(() => {
     const onPop = (): void => {
       if (allowUnload.current || !isWorkDirty()) return;
@@ -404,13 +339,13 @@ export default function NewMapEditorPage() {
         allowUnload.current = true;
         window.history.back();
       };
-      unsyncedDlgRef.current?.showModal();
+      setLeave({ action: pendingLeave.current });
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, [isWorkDirty]);
 
-  // ---------- 作品 URL ----------
+  // ---------- 作品 URL / 标题 ----------
   useEffect(() => {
     if (!work) return;
     const url = new URL(window.location.href);
@@ -419,8 +354,8 @@ export default function NewMapEditorPage() {
   }, [work]);
 
   useEffect(() => {
-    document.title = `${editorId} · 数字领主地图编辑器`;
-  }, [editorId]);
+    document.title = `${map?.title || editorId} · 数字领主地图工作室`;
+  }, [editorId, map?.title]);
 
   const requestLeave = useCallback(
     (action: () => void) => {
@@ -429,32 +364,69 @@ export default function NewMapEditorPage() {
         return;
       }
       pendingLeave.current = action;
-      unsyncedDlgRef.current?.showModal();
+      setLeave({ action });
     },
     [isWorkDirty],
   );
 
+  const discardAndLeave = (): void => {
+    const action = pendingLeave.current;
+    pendingLeave.current = null;
+    setLeave(null);
+    allowUnload.current = true;
+    action?.();
+  };
+
+  const saveAndLeave = async (): Promise<void> => {
+    setLeaving(true);
+    try {
+      const ok = useEditorStore.getState().work
+        ? await syncWork(true)
+        : await saveAsWork(user?.username);
+      if (!ok) {
+        // 保存失败时退出弹窗，让顶栏/错误 toast 可见；用户可修复后再离开
+        setLeave(null);
+        return;
+      }
+      discardAndLeave();
+    } finally {
+      setLeaving(false);
+    }
+  };
+
+  const saveWork = async (): Promise<void> => {
+    if (savingLocal) return;
+    setSavingLocal(true);
+    try {
+      await saveAsWork(user?.username);
+    } finally {
+      setSavingLocal(false);
+    }
+  };
+
   const openPve = (test: boolean): void => {
-    const s = useEditorStore.getState();
-    if (!s.map) {
+    const state = useEditorStore.getState();
+    if (!state.map) {
       setStatus('没有地图可游玩', 'error');
       return;
     }
-    const errors = blockingIssues(s.map);
+    const errors = blockingIssues(state.map);
     if (errors.length) {
       setStatus(`校验未通过（${errors.length} 处错误），请先修复`, 'error');
+      setActiveTab('check');
+      setMode('edit');
       return;
     }
-    if (s.map.row > 255 || s.map.column > 255) {
-      setStatus(`地图 ${s.map.row}×${s.map.column} 超过 255×255 上限`, 'error');
+    if (state.map.row > 255 || state.map.column > 255) {
+      setStatus(`地图 ${state.map.row}×${state.map.column} 超过 255×255 上限`, 'error');
       return;
     }
-    if (s.map.player_num < 2) {
+    if (state.map.player_num < 2) {
       setStatus('PVE 地图至少需要 2 个势力', 'error');
       return;
     }
     try {
-      writePveHandoff(s.map, s.editorId, s.work?.id ?? null, test);
+      writePveHandoff(state.map, state.editorId, state.work?.id ?? null, test);
     } catch {
       setStatus('浏览器本地存储不可用，无法带入 PVE', 'error');
       return;
@@ -463,398 +435,319 @@ export default function NewMapEditorPage() {
     navigate(test ? '/pve?from=mapeditor&test=1' : '/pve?from=mapeditor');
   };
 
-  const openFile = async (file: File): Promise<void> => {
-    const res = parseMapJson(await file.text());
-    if (!res.ok || !res.map) {
-      setStatus(`打开失败：${res.error ?? '未知错误'}`, 'error');
-      return;
+  const openFile = async (file: File): Promise<boolean> => {
+    const result = parseMapJson(await file.text());
+    if (!result.ok || !result.map) {
+      setStatus(`打开失败：${result.error ?? '未知错误'}`, 'error');
+      return false;
     }
     unlinkWork();
-    setMap(res.map, randomId());
+    setMap(result.map, randomId());
     setStatus(`已导入 ${file.name}`);
+    return true;
   };
 
   const doExport = (): void => {
-    const s = useEditorStore.getState();
-    if (!s.map) {
+    const state = useEditorStore.getState();
+    if (!state.map) {
       setStatus('没有地图可导出', 'error');
       return;
     }
-    downloadMap(s.map, s.editorId);
-    setStatus(`已导出 ${s.editorId}.json`);
+    downloadMap(state.map, state.editorId);
+    setStatus(`已导出 ${state.editorId}.json`);
   };
 
-  const searchServer = async (): Promise<void> => {
-    try {
-      const list = await searchMaps(serverQuery);
-      setServerResults(list);
-    } catch (err) {
-      setServerResults([]);
-      setStatus(`搜索地图失败：${err instanceof Error ? err.message : String(err)}`, 'error');
-    }
-  };
-
-  const doNew = (): void => {
-    const m = createDefaultMap(
-      Math.max(2, Math.min(64, Math.round(newRow || 7))),
-      Math.max(2, Math.min(64, Math.round(newCol || 10))),
-      Math.max(1, Math.min(8, Math.round(newPlayers || 2))),
-    );
-    m.author = defaultAuthor(user?.username);
-    unlinkWork();
-    setMap(m, randomId());
-    newDlgRef.current?.close();
-    setStatus(`已新建 ${m.row}×${m.column}、${m.player_num} 势力地图`);
-  };
-
-  const doMapcode = async (): Promise<void> => {
-    const code = mapcode.trim();
-    if (!code) {
+  const importCode = async (code: string): Promise<boolean> => {
+    const trimmed = code.trim();
+    if (!trimmed) {
       setStatus('请先粘贴地图码', 'error');
-      return;
+      return false;
     }
     setStatus('解析地图码中…');
-    const res = await decodeMapCodeToMap(code);
-    if (!res.ok || !res.map) {
-      setStatus(res.error ?? '地图码解析失败', 'error');
+    const result = await decodeMapCodeToMap(trimmed);
+    if (!result.ok || !result.map) {
+      setStatus(result.error ?? '地图码解析失败', 'error');
+      return false;
+    }
+    const problems = blockingIssues(result.map);
+    unlinkWork();
+    setMap(result.map, randomId());
+    setStatus(
+      problems.length
+        ? `已从地图码导入「${result.map.title || '未命名'}」（${problems.length} 处校验问题，请检查）`
+        : `已从地图码导入「${result.map.title || '未命名'}」`,
+      problems.length ? 'error' : 'ok',
+    );
+    return true;
+  };
+
+  const pickWork = async (id: string): Promise<boolean> => {
+    try {
+      const [meta, serverMap] = await Promise.all([loadUserMapMeta(id), loadUserMap(id)]);
+      setMap(serverMap, meta.id);
+      attachWork(meta, serverMap);
+      setActiveTab('map');
+      setStatus(`已打开我的作品「${serverMap.title || meta.title}」`);
+      return true;
+    } catch (err) {
+      setStatus(`打开作品失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      return false;
+    }
+  };
+
+  const pickServer = async (id: string): Promise<boolean> => {
+    try {
+      const loaded = await loadMap(id);
+      unlinkWork();
+      setMap(loaded, loaded.id);
+      setActiveTab('map');
+      setStatus(`已加载服务器地图 ${loaded.title || id}`);
+      return true;
+    } catch (err) {
+      setStatus(`加载地图失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      return false;
+    }
+  };
+
+  const viewTerrain = (slot: number, assetId: string, version: number): void => {
+    const state = useEditorStore.getState();
+    if (!state.map) return;
+    stashEditorSnapshot({
+      map: JSON.parse(JSON.stringify(state.map)) as MapFileData,
+      workId: state.work?.id ?? null,
+      workHash: state.work?.hash ?? '',
+      activeTab: 'terrains',
+      view: { ...state.view },
+      dirty: state.isWorkDirty(),
+    });
+    navigate(`/profile/assets/${encodeURIComponent(assetId)}/view?from=mapeditor&version=${version}&slot=${slot}`);
+  };
+
+  const handleResize = (dir: 'top' | 'bottom' | 'left' | 'right', delta: number): void => {
+    const state = useEditorStore.getState();
+    const run = (): void => resize({ [dir]: delta });
+    const triggers = state.map?.triggers?.length ?? 0;
+    if (state.map && triggers > 0) {
+      setConfirmState({
+        title: '调整画布尺寸',
+        body: `该地图包含 ${triggers} 个触发器。改变行列会重排地块坐标，可能使触发器里的位置参数失效。`,
+        confirmLabel: '继续调整',
+        danger: true,
+        onConfirm: run,
+      });
       return;
     }
-    const errors = blockingIssues(res.map);
-    unlinkWork();
-    setMap(res.map, randomId());
-    mapcodeDlgRef.current?.close();
-    setMapcode('');
-    setStatus(
-      errors.length
-        ? `已从地图码导入「${res.map.title || '未命名'}」（${errors.length} 处校验问题，请检查）`
-        : `已从地图码导入「${res.map.title || '未命名'}」`,
-    );
+    run();
   };
 
-  const resizeBy = (dir: 'top' | 'bottom' | 'left' | 'right', delta: number): void => {
-    const s = useEditorStore.getState();
-    if (!structuralConfirm(s.map, '调整行列')) return;
-    resize({ [dir]: delta });
+  const importTerrain = (asset: AssetMeta): void => {
+    const ok = addTerrain(asset);
+    setStatus(ok ? `已导入地形「${asset.name}」` : '该地形已引用或槽位已满', ok ? 'ok' : 'error');
   };
 
-  // ---------- 右侧面板拖拽 ----------
-  useEffect(() => {
-    let start: { x: number; w: number } | null = null;
-    const onMove = (e: MouseEvent): void => {
-      if (!start) return;
-      const w = Math.max(240, Math.min(560, start.w + (start.x - e.clientX)));
-      useEditorStore.getState().setRightWidth(w);
-    };
-    const onUp = (): void => {
-      start = null;
-    };
-    const resizer = document.getElementById('right-resizer');
-    const onDown = (e: MouseEvent): void => {
-      e.preventDefault();
-      const right = document.getElementById('right');
-      start = { x: e.clientX, w: right?.getBoundingClientRect().width ?? 320 };
-    };
-    resizer?.addEventListener('mousedown', onDown);
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      resizer?.removeEventListener('mousedown', onDown);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, []);
+  const openTerrainLibrary = (): void => {
+    if (mode === 'script') setMode('edit');
+    setMobileSettings(false);
+    setDialog('terrains');
+  };
 
-  // ---------- 触发器编辑器宽度拖拽 ----------
+  const openSize = (): void => {
+    setActiveTab('map');
+    setMobileSettings(false);
+    setSizeOpen(true);
+  };
+
+  const leftWidth = mode === 'edit' ? leftEditWidth : leftScriptWidth;
+  const rightWidth = mode === 'edit' ? rightEditWidth : rightScriptWidth;
+  const setLeftWidth = mode === 'edit' ? setLeftEditWidth : setLeftScriptWidth;
+  const setRightWidth = mode === 'edit' ? setRightEditWidth : setRightScriptWidth;
+  // 窄屏收敛侧栏，保证画布仍有可用宽度（移动端另走单栏布局）
+  const effectiveLeft = Math.max(220, Math.min(leftWidth, Math.round(viewportWidth * 0.25)));
+  const effectiveRight = Math.max(300, Math.min(rightWidth, Math.round(viewportWidth * 0.365)));
+
   useEffect(() => {
-    let start: { x: number; w: number } | null = null;
-    const onMove = (e: MouseEvent): void => {
-      if (!start) return;
-      const left = document.getElementById('left');
-      if (!left) return;
-      const w = Math.max(420, Math.min(680, start.w + (e.clientX - start.x)));
-      left.style.width = `${w}px`;
-    };
-    const onUp = (): void => {
-      start = null;
-    };
-    const resizer = document.getElementById('left-resizer');
-    const onDown = (e: MouseEvent): void => {
-      const left = document.getElementById('left');
-      if (!left || left.classList.contains('collapsed')) return;
-      e.preventDefault();
-      start = { x: e.clientX, w: left.getBoundingClientRect().width };
-    };
-    resizer?.addEventListener('mousedown', onDown);
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      resizer?.removeEventListener('mousedown', onDown);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, [tool, mobile]);
+    if (mobile && mode === 'script') setMode('edit');
+  }, [mobile, mode]);
+
+  // 剧本模式：画布点击交给触发器拾取；返回绘制时恢复画笔
+  useEffect(() => {
+    const state = useEditorStore.getState();
+    if (mode === 'script' && state.tool !== 'script') state.setTool('script');
+    if (mode === 'edit' && state.tool === 'script') state.setTool('pan');
+  }, [mode]);
+  const importedIds = new Set((map?.terrain_refs ?? []).map((ref) => ref.asset_id));
+
+  const inspector = (
+    <Inspector
+      map={map}
+      mapVersion={mapVersion}
+      terrainMeta={terrainMeta}
+      issues={issues}
+      tab={activeTab}
+      onTab={setActiveTab}
+      onOpenTerrains={openTerrainLibrary}
+      onViewTerrain={viewTerrain}
+      confirm={setConfirmState}
+      setStatus={setStatus}
+    />
+  );
 
   return (
-    <div className={`new-map-editor${mobile ? ' mobile' : ''}`}>
-      <Topbar
-        onBack={() => requestLeave(() => { allowUnload.current = true; navigate('/modes'); })}
-        onNew={() => newDlgRef.current?.showModal()}
-        onMapCode={() => mapcodeDlgRef.current?.showModal()}
+    <div className={`mxe-app nle-app${mobile ? ' is-mobile' : ''}`}>
+      <IconSprite />
+      <StudioTopBar
+        map={map}
+        work={work}
+        dirty={dirty}
+        saving={syncingWork || savingLocal}
+        errors={errors}
+        warnings={warnings}
+        canUndo={undoDepth > 0}
+        canRedo={redoDepth > 0}
+        mobile={mobile}
+        onBack={() => requestLeave(() => {
+          allowUnload.current = true;
+          navigate('/profile/works');
+        })}
+        onOpen={() => setDialog('open')}
+        onNew={() => setDialog('new')}
         onExport={doExport}
-        onSaveWork={() => void saveAsWork(user?.username)}
-        onPve={(test) => (test ? openPve(true) : requestLeave(() => openPve(false)))}
-        onOpenFile={(file) => void openFile(file)}
+        onSave={() => void saveWork()}
+        onTest={() => openPve(true)}
+        onUndo={undo}
+        onRedo={redo}
+        onCheck={() => {
+          setMode('edit');
+          setActiveTab('check');
+          if (mobile) setMobileSettings(true);
+        }}
+        onSettings={() => setMobileSettings(true)}
+        onSize={openSize}
       />
 
-      <main>
-        {!mobile ? <LeftPanel scriptPanel={<MapTriggerEditorHost />} /> : null}
-        {!mobile && tool === 'script' ? <div id="left-resizer" title="拖动调整触发器编辑器宽度" /> : null}
-        <EditorCanvas>
-          <div id="board-actions">
-            <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" onClick={undo}>
-              ↩ 撤销
-            </button>
-            <button type="button" id="btn-redo" title="重做 (Ctrl+Y)" onClick={redo}>
-              ↪ 前进
-            </button>
-          </div>
-          {(['top', 'bottom', 'left', 'right'] as const).map((dir) => {
-            const label = dir === 'top' ? '上' : dir === 'bottom' ? '下' : dir === 'left' ? '左' : '右';
-            return (
-              <div className="resize-float" id={`resize-${dir}`} key={dir}>
-                <button type="button" data-dir={dir} data-d={1} onClick={() => resizeBy(dir, 1)}>
-                  {label}+1
-                </button>
-                <button type="button" data-dir={dir} data-d={-1} onClick={() => resizeBy(dir, -1)}>
-                  {label}-1
-                </button>
-                <button type="button" data-dir={dir} data-d={5} className="d-only" onClick={() => resizeBy(dir, 5)}>
-                  {label}+5
-                </button>
-                <button type="button" data-dir={dir} data-d={10} className="d-only" onClick={() => resizeBy(dir, 10)}>
-                  {label}+10
-                </button>
-                <button type="button" data-dir={dir} data-d={-2} className="d-only" onClick={() => resizeBy(dir, -2)}>
-                  {label}-2
-                </button>
-                <button type="button" data-dir={dir} data-d={-5} className="d-only" onClick={() => resizeBy(dir, -5)}>
-                  {label}-5
-                </button>
-              </div>
-            );
-          })}
-          {mobile ? (
-            <>
-              <div id="mobile-toolbar" className="m-only">
-                <button type="button" className={tool === 'paint' ? 'active' : ''} title="涂刷" onClick={() => setTool('paint')}>
-                  ✏️
-                </button>
-                <button type="button" className={tool === 'pan' ? 'active' : ''} title="拖动地图" onClick={() => setTool('pan')}>
-                  ✋
-                </button>
-                <button type="button" title="撤销" onClick={undo}>
-                  ↩
-                </button>
-                <button type="button" title="前进" onClick={redo}>
-                  ↪
-                </button>
-              </div>
-              <div id="mobile-actions" className="m-only">
-                <button type="button" title="地图信息 / 势力" onClick={() => settingsDlgRef.current?.showModal()}>
-                  ⚙
-                </button>
-                <button type="button" title="新建 / 导入 / 随机生成" onClick={() => moreDlgRef.current?.showModal()}>
-                  ＋
-                </button>
-                <button type="button" title="导出 JSON / 导出到服务器 / PVE游玩 / 测试" onClick={() => setUploadOpen((v) => !v)}>
-                  📤
-                </button>
-                <div id="upload-menu" hidden={!uploadOpen}>
-                  <button type="button" onClick={() => { setUploadOpen(false); doExport(); }}>📥 导出 JSON</button>
-                  <button type="button" onClick={() => { setUploadOpen(false); void saveAsWork(user?.username); }}>💾 保存为我的作品</button>
-                  <button type="button" onClick={() => { setUploadOpen(false); requestLeave(() => openPve(false)); }}>🎮 PVE游玩</button>
-                  <button type="button" onClick={() => { setUploadOpen(false); openPve(true); }}>🧪 测试</button>
-                </div>
-              </div>
-              <MobileBrushBar tool={tool} />
-            </>
-          ) : null}
-        </EditorCanvas>
-        {!mobile ? <div id="right-resizer" title="拖动调整右侧面板宽度" /> : null}
-        {!mobile ? <RightPanel /> : null}
+      <main
+        className="nle-work"
+        style={{ '--nle-left-w': `${effectiveLeft}px`, '--nle-right-w': `${effectiveRight}px` } as CSSProperties}
+      >
+        <aside className="nle-left" aria-label={mode === 'edit' ? '画笔与生成' : '触发器列表'}>
+          {mode === 'edit' ? (
+            <BrushPanel
+              map={map}
+              brush={brush}
+              terrainMeta={terrainMeta}
+              onBrush={setBrush}
+              onOpenTerrains={openTerrainLibrary}
+            />
+          ) : (
+            <TriggerListPanel confirm={setConfirmState} setStatus={setStatus} />
+          )}
+        </aside>
+
+        <Resizer side="left" width={effectiveLeft} min={220} max={430} onChange={setLeftWidth} />
+
+        <CanvasStage
+          map={map}
+          mapVersion={mapVersion}
+          terrainMeta={terrainMeta}
+          mode={mode}
+          onMode={setMode}
+          onOpenSize={openSize}
+          triggerCount={triggerCount}
+          mobile={mobile}
+        />
+
+        <Resizer side="right" width={effectiveRight} min={300} max={620} onChange={setRightWidth} />
+
+        {mode === 'edit' ? inspector : <ScriptEditorPanel />}
       </main>
 
-      <div id="m-toast" className={status.kind === 'error' ? 'error show' : status.text !== '就绪' ? 'ok show' : ''}>
-        {status.text}
-      </div>
-
-      <dialog id="dlg-new" ref={newDlgRef}>
-        <h3>新建地图</h3>
-        <div className="frow">
-          <label>行数</label>
-          <input type="number" min={2} max={64} value={newRow} onChange={(e) => setNewRow(Number(e.target.value))} />
-        </div>
-        <div className="frow">
-          <label>列数</label>
-          <input type="number" min={2} max={64} value={newCol} onChange={(e) => setNewCol(Number(e.target.value))} />
-        </div>
-        <div className="frow">
-          <label>势力数</label>
-          <input type="number" min={1} max={8} value={newPlayers} onChange={(e) => setNewPlayers(Number(e.target.value))} />
-        </div>
-        <div className="dlg-btns">
-          <button type="button" onClick={() => newDlgRef.current?.close()}>取消</button>
-          <button type="button" className="primary" onClick={doNew}>创建</button>
-        </div>
-      </dialog>
-
-      <dialog id="dlg-mapcode" ref={mapcodeDlgRef}>
-        <h3>从地图码导入</h3>
-        <p className="hint">
-          粘贴旧版地图编辑器导出的地图码（base64 字符串）。将自动转换为本游戏地图：删除星星模式、地形码映射、玩家旗帜重编号（1..30）。
-        </p>
-        <textarea rows={5} value={mapcode} spellCheck={false} onChange={(e) => setMapcode(e.target.value)} placeholder="粘贴地图码…" />
-        <div className="dlg-btns">
-          <button type="button" onClick={() => mapcodeDlgRef.current?.close()}>取消</button>
-          <button type="button" className="primary" onClick={() => void doMapcode()}>导入</button>
-        </div>
-      </dialog>
-
-      <dialog id="dlg-unsynced" className="m-dlg" ref={unsyncedDlgRef}>
-        <div className="dlg-head">
-          <h3>有未同步的更改</h3>
-          <button type="button" className="dlg-close" onClick={() => unsyncedDlgRef.current?.close()}>✕</button>
-        </div>
-        <div className="dlg-body">
-          <p className="uw-text">当前地图还有未同步的更改，退出后这些更改将丢失。</p>
-          <p className="unsynced-time">
-            {work?.lastSyncedAt ? `上次自动同步：${new Date(work.lastSyncedAt).toLocaleString('zh-CN')}` : '尚未自动同步'}
-          </p>
-          <div className="dlg-btns">
-            <button type="button" id="unsynced-cancel" onClick={() => unsyncedDlgRef.current?.close()}>继续编辑</button>
-            <button
-              type="button"
-              id="unsynced-discard"
-              className="primary"
-              onClick={() => {
-                const action = pendingLeave.current;
-                pendingLeave.current = null;
-                unsyncedDlgRef.current?.close();
-                allowUnload.current = true;
-                action?.();
-              }}
-            >
-              放弃更改并退出
-            </button>
-          </div>
-        </div>
-      </dialog>
-
-      {mobile ? (
-        <>
-          <dialog id="dlg-settings" className="m-dlg" ref={settingsDlgRef}>
-            <div className="dlg-head">
-              <h3>地图设置</h3>
-              <button type="button" className="dlg-close" onClick={() => settingsDlgRef.current?.close()}>✕</button>
-            </div>
-            <div className="dlg-body">
-              <RightPanel />
-            </div>
-          </dialog>
-          <dialog id="dlg-more" className="m-dlg" ref={moreDlgRef}>
-            <div className="dlg-head">
-              <h3>新建 / 导入</h3>
-              <button type="button" className="dlg-close" onClick={() => moreDlgRef.current?.close()}>✕</button>
-            </div>
-            <div className="dlg-body dlg-list">
-              <button type="button" className="mm-item" onClick={() => { moreDlgRef.current?.close(); newDlgRef.current?.showModal(); }}>🆕 新建</button>
-              <button type="button" className="mm-item" onClick={() => fileRef.current?.click()}>📂 本地导入</button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".json,application/json"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void openFile(file);
-                }}
-              />
-              <button type="button" className="mm-item" onClick={() => { moreDlgRef.current?.close(); mapcodeDlgRef.current?.showModal(); }}>🎴 地图码导入</button>
-              <button
-                type="button"
-                className="mm-item"
-                onClick={() => {
-                  moreDlgRef.current?.close();
-                  serverDlgRef.current?.showModal();
-                }}
-              >
-                🌐 服务器导入
-              </button>
-              <button
-                type="button"
-                className="mm-item"
-                onClick={() => {
-                  moreDlgRef.current?.close();
-                  const m = generate({ row: 9, column: 11, playerNum: 2, mode: 'plain' });
-                  m.author = defaultAuthor(user?.username);
-                  unlinkWork();
-                  setMap(m, randomId());
-                  setStatus('已生成随机地图（9×11，2 势力）');
-                }}
-              >
-                🎲 随机生成
-              </button>
-            </div>
-          </dialog>
-          <dialog id="dlg-serverimport" className="m-dlg" ref={serverDlgRef}>
-            <div className="dlg-head">
-              <h3>服务器导入</h3>
-              <button type="button" className="dlg-close" onClick={() => serverDlgRef.current?.close()}>✕</button>
-            </div>
-            <div className="dlg-body">
-              <div className="si-search">
-                <input
-                  id="m-server-search"
-                  placeholder="搜索服务器地图（标题/作者/简介/标签）"
-                  value={serverQuery}
-                  onChange={(e) => setServerQuery(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') void searchServer(); }}
-                />
-                <button type="button" id="m-server-search-btn" title="搜索" onClick={() => void searchServer()}>🔍</button>
-              </div>
-              <div id="m-server-results" className="si-results">
-                {serverResults === null ? (
-                  <div className="none">输入关键词后点 🔍 搜索服务器地图</div>
-                ) : serverResults.length === 0 ? (
-                  <div className="none">无匹配地图</div>
-                ) : (
-                  serverResults.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const loaded = await loadMap(m.id);
-                          unlinkWork();
-                          setMap(loaded, loaded.id);
-                          serverDlgRef.current?.close();
-                          setStatus(`已加载服务器地图 ${m.id}`);
-                        } catch (err) {
-                          setStatus(`加载地图失败：${err instanceof Error ? err.message : String(err)}`, 'error');
-                        }
-                      }}
-                    >
-                      {m.title}（{m.author || '?'} · {m.playerNum}人）
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-          </dialog>
-        </>
+      {mobile && mode === 'edit' ? (
+        <MobileBrushBar
+          map={map}
+          brush={brush}
+          terrainMeta={terrainMeta}
+          onBrush={setBrush}
+          onOpenTerrains={openTerrainLibrary}
+        />
       ) : null}
 
+      {!dialog && !confirmState && !leave && !mobileSettings && !sizeOpen ? (
+        <div
+          id="m-toast"
+          className={`nle-toast${status.text !== '就绪' ? ' show' : ''}${status.kind === 'error' ? ' is-error' : ''}`}
+          role="status"
+        >
+          {status.text !== '就绪' ? status.text : ''}
+        </div>
+      ) : null}
+
+      {dialog === 'new' ? (
+        <NewMapDialog
+          username={user?.username}
+          onClose={() => setDialog(null)}
+          onCreated={(text) => {
+            setActiveTab('map');
+            setStatus(text);
+          }}
+        />
+      ) : null}
+
+      {dialog === 'open' ? (
+        <OpenDialog
+          onClose={() => setDialog(null)}
+          onPickWork={pickWork}
+          onPickServer={pickServer}
+          onOpenFile={openFile}
+          onImportCode={importCode}
+        />
+      ) : null}
+
+      {dialog === 'terrains' ? (
+        <TerrainLibraryDialog
+          importedIds={importedIds}
+          onClose={() => setDialog(null)}
+          onPick={importTerrain}
+        />
+      ) : null}
+
+      {sizeOpen ? (
+        <SizeDialog map={map} onResize={handleResize} onClose={() => setSizeOpen(false)} />
+      ) : null}
+
+      {confirmState ? (
+        <ConfirmDialog
+          title={confirmState.title}
+          body={confirmState.body}
+          confirmLabel={confirmState.confirmLabel}
+          danger={confirmState.danger}
+          onConfirm={confirmState.onConfirm}
+          onClose={() => setConfirmState(null)}
+        />
+      ) : null}
+
+      {leave ? (
+        <LeaveDialog
+          syncing={leaving}
+          hasWork={!!map}
+          lastSyncedAt={work?.lastSyncedAt ?? null}
+          onSaveExit={() => void saveAndLeave()}
+          onDiscard={discardAndLeave}
+          onContinue={() => {
+            pendingLeave.current = null;
+            setLeave(null);
+          }}
+        />
+      ) : null}
+
+      {mobile && mobileSettings ? (
+        <MobileSheet
+          title="地图设置"
+          subtitle={`${map?.title || '未命名地图'} · ${map?.row ?? 0}×${map?.column ?? 0}`}
+          onClose={() => setMobileSettings(false)}
+        >
+          {inspector}
+        </MobileSheet>
+      ) : null}
     </div>
   );
 }

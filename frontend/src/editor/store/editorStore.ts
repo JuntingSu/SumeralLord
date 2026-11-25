@@ -3,7 +3,8 @@
 import { create } from 'zustand';
 import { deleteTerrainRef, TERRAIN_SLOT_MAX, TERRAIN_SLOT_MIN } from '@dl/shared';
 import type { AssetMeta, MapFileData, UserMapMeta } from '@dl/shared';
-import { DEFAULT_BRUSH, applyBrush, type BrushState } from '../core/brush';
+import { DEFAULT_BRUSH, TERRAIN_NONE, applyBrush, type BrushState } from '../core/brush';
+import { TILE_OWNER } from '../core/constants';
 import {
   addPlayer as mapAddPlayer,
   cloneMap,
@@ -21,6 +22,8 @@ import type { ViewState } from '../canvas/renderer';
 
 export type Tool = 'paint' | 'pan' | 'script' | 'random';
 export type StatusKind = 'ok' | 'error';
+/** 右侧检查器页签（触发器编辑已迁到剧本模式） */
+export type InspectorTab = 'map' | 'players' | 'terrains' | 'check';
 
 export interface WorkState {
   id: string;
@@ -41,8 +44,10 @@ export interface EditorState {
   redoStack: MapFileData[];
   status: { text: string; kind: StatusKind; id: number };
   work: WorkState | null;
+  /** 未保存到作品的地图：加载时的内容哈希，用于判断是否有未同步更改 */
+  baselineHash: string;
   syncingWork: boolean;
-  activeTab: 'info' | 'players' | 'triggers' | 'terrains';
+  activeTab: InspectorTab;
   /** 地形槽位 → 素材元数据（名称/作者/缩略图）；缺失素材为空 */
   terrainMeta: Record<number, AssetMeta>;
   leftCollapsed: boolean;
@@ -91,7 +96,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   map: null,
   editorId: 'map_new',
   mapVersion: 0,
-  tool: 'paint',
+  tool: 'pan',
   brush: { ...DEFAULT_BRUSH },
   view: { zoom: 1, panX: 0, panY: 0 },
   hover: -1,
@@ -100,8 +105,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   redoStack: [],
   status: initialStatus,
   work: null,
+  baselineHash: '',
   syncingWork: false,
-  activeTab: 'info',
+  activeTab: 'map',
   terrainMeta: {},
   leftCollapsed: false,
   rightCollapsed: false,
@@ -121,6 +127,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       hover: -1,
       lastPaintIndex: -1,
       terrainMeta: {},
+      baselineHash: mapHash(map),
+      // 自定义地形槽位属于上一张地图，换图后画笔回落到平原
+      brush: { ...s.brush, terrain: 0 },
     })),
 
   setTool: (tool) => set((s) => ({ tool, mapVersion: s.mapVersion + 1 })),
@@ -192,13 +201,33 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (!s.map) return;
     s.pushUndo();
     mapRemovePlayer(s.map, seat);
-    set((cur) => ({ mapVersion: cur.mapVersion + 1 }));
+    set((cur) => {
+      let owner = cur.brush.owner;
+      if (owner === seat) owner = TILE_OWNER.EMPTY;
+      else if (owner > seat && owner <= 127) owner -= 1;
+      return {
+        mapVersion: cur.mapVersion + 1,
+        brush: { ...cur.brush, owner },
+      };
+    });
   },
   moveSeat: (seat, target) => {
     const s = get();
     if (!s.map) return;
     movePlayerSeat(s.map, seat, target);
-    set((cur) => ({ mapVersion: cur.mapVersion + 1 }));
+    set((cur) => {
+      const n = Math.max(1, Math.min(cur.map?.player_list.length ?? target, target));
+      let owner = cur.brush.owner;
+      if (owner >= 1 && owner <= 127 && seat !== n) {
+        if (owner === seat) owner = n;
+        else if (seat < n && owner > seat && owner <= n) owner -= 1;
+        else if (seat > n && owner < seat && owner >= n) owner += 1;
+      }
+      return {
+        mapVersion: cur.mapVersion + 1,
+        brush: owner === cur.brush.owner ? cur.brush : { ...cur.brush, owner },
+      };
+    });
   },
 
   setTerrainMeta: (terrainMeta) =>
@@ -231,10 +260,16 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       if (n === slot) continue;
       nextMeta[n > slot ? n - 1 : n] = meta;
     }
-    set((cur) => ({
-      mapVersion: cur.mapVersion + 1,
-      terrainMeta: nextMeta,
-    }));
+    set((cur) => {
+      let terrain = cur.brush.terrain;
+      if (terrain === slot) terrain = TERRAIN_NONE;
+      else if (terrain > slot) terrain -= 1;
+      return {
+        mapVersion: cur.mapVersion + 1,
+        terrainMeta: nextMeta,
+        brush: { ...cur.brush, terrain },
+      };
+    });
     return usage;
   },
 
@@ -324,7 +359,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
   isWorkDirty: () => {
     const s = get();
-    return !!s.work && !!s.map && mapHash(s.map) !== s.work.hash;
+    if (!s.map) return false;
+    const hash = mapHash(s.map);
+    return s.work ? hash !== s.work.hash : hash !== s.baselineHash;
   },
 }));
 
