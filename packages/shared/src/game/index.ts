@@ -3,6 +3,7 @@ export * from './types.js';
 export * from './constants.js';
 export * from './coord.js';
 export * from './distance.js';
+export * from './relative.js';
 export * from './fog.js';
 export * from './reducer.js';
 export * from './ai.js';

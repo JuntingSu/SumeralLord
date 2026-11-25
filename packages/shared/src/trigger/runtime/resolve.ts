@@ -14,6 +14,7 @@ import { anyElementOf, findParam, flattenParamValues, isAnyLiteral, isParamActiv
 import { fillStatePath } from '../state-paths.js';
 import { parseGenericTypeId } from '../types/catalog.js';
 import { paramSelectedType } from '../types/param-type.js';
+import { tileFromOffset } from '../../game/relative.js';
 import type { TriggerEvalContext } from './context.js';
 
 export type ParamRequirement =
@@ -47,18 +48,7 @@ export function absoluteRelativeTile(
   const anchor = ctx.anchor;
   if (anchor === undefined) return null;
   const { rows, columns, cylindrical } = ctx.state;
-  if (columns <= 0) return null;
-  const anchorRow = Math.floor(anchor / columns);
-  const anchorCol = anchor % columns;
-  const anchorQ = anchorCol - ((anchorRow - (anchorRow & 1)) >> 1);
-  const row = anchorRow + relative.r;
-  if (row < 0 || row >= rows) return null;
-  let col = anchorQ + relative.q + ((row - (row & 1)) >> 1);
-  if (col < 0 || col >= columns) {
-    if (!cylindrical) return null;
-    col = ((col % columns) + columns) % columns;
-  }
-  return row * columns + col;
+  return tileFromOffset(anchor, relative, { rows, columns, cylindrical });
 }
 
 function mapRelativeValue(value: LiteralValue, ctx: TriggerEvalContext): LiteralValue | null {
