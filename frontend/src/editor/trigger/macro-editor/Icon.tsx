@@ -31,13 +31,23 @@ const SYMBOLS = `
 <symbol id="i-edit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M10.6 2.7 13.3 5.4 6.2 12.5 2.8 13.2l.7-3.4 7.1-7.1z"/><path d="M9.3 4 12 6.7"/></symbol>
 <symbol id="i-image" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.8"/><circle cx="5.4" cy="6.2" r="1.1"/><path d="M2.6 11.4 6 8.4l2.4 2.1 1.9-1.6 3.1 2.7"/></symbol>
 <symbol id="i-save" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.6v7.1M5.2 7.3 8 10.1l2.8-2.8M2.9 12.9h10.2"/></symbol>
+<symbol id="i-hex" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M8 1.6 13.5 4.8v6.4L8 14.4 2.5 11.2V4.8L8 1.6z"/></symbol>
+<symbol id="i-target" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><circle cx="8" cy="8" r="4.7"/><circle cx="8" cy="8" r="1.3"/><path d="M8 1.1v2M8 12.9v2M1.1 8h2M12.9 8h2"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M2.2 13.8 13.8 2.2M5 11l1.5 1.5M7.5 8.5 9 10M10 6l1.5 1.5M12.5 3.5 14 5"/></symbol>
+<symbol id="i-swap" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 2.8v10.4M2.2 10.6l2.6 2.6 2.6-2.6M11.2 13.2V2.8M8.6 5.4 11.2 2.8l2.6 2.6"/></symbol>
+<symbol id="i-book" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M2.8 3.4A1.4 1.4 0 0 1 4.2 2H13v12H4.2a1.4 1.4 0 0 0-1.4 1.4V3.4z"/><path d="M5.6 4.6h5M5.6 7.2h5"/></symbol>
+<symbol id="i-terrain" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M2 12.8 6 5l2.6 3.6L10.6 5l3.4 7.8z"/><path d="M2 12.8h12"/></symbol>
+<symbol id="i-upload" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10.8V2.4M5.2 5.2 8 2.4l2.8 2.8M2.8 10.8v2.4h10.4v-2.4"/></symbol>
+<symbol id="i-eye" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M1.4 8s2.5-4.3 6.6-4.3S14.6 8 14.6 8 12.1 12.3 8 12.3 1.4 8 1.4 8z"/><circle cx="8" cy="8" r="1.8"/></symbol>
+<symbol id="i-any" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M8 2v12M2.8 5l10.4 6M13.2 5 2.8 11"/></symbol>
 `;
 
 export type IconName =
   | 'back' | 'chev' | 'plus' | 'minus' | 'grip' | 'trash' | 'copy' | 'search'
   | 'close' | 'check' | 'warn' | 'info' | 'lock' | 'locate' | 'tag' | 'more'
   | 'undo' | 'link' | 'effect' | 'condition' | 'value' | 'slot' | 'hole'
-  | 'panel' | 'grid' | 'layers' | 'up' | 'down' | 'edit' | 'image' | 'save';
+  | 'panel' | 'grid' | 'layers' | 'up' | 'down' | 'edit' | 'image' | 'save'
+  | 'hex' | 'target' | 'ruler' | 'swap' | 'book' | 'terrain' | 'upload' | 'eye' | 'any';
 
 export function IconSprite() {
   return (

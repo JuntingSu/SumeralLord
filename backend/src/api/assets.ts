@@ -8,6 +8,7 @@ import {
   TERRAIN_SLOT_MAX,
   TERRAIN_SLOT_MIN,
   WORKSHOP_FILTERS,
+  isValidAssetId,
   WORKSHOP_SORTS,
 } from '@dl/shared';
 import type {
@@ -80,7 +81,6 @@ function parseWorkshopSort(raw: string | undefined): WorkshopSort {
 }
 
 const MAX_REFS = TERRAIN_SLOT_MAX - TERRAIN_SLOT_MIN + 1;
-const ASSET_ID_RE = /^[a-z]_[a-z0-9]{8}$/;
 
 function parseAssetRefs(raw: unknown): AssetRefKey[] | null {
   if (!Array.isArray(raw) || raw.length > MAX_REFS) return null;
@@ -88,7 +88,7 @@ function parseAssetRefs(raw: unknown): AssetRefKey[] | null {
   for (const entry of raw) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
     const e = entry as Record<string, unknown>;
-    if (typeof e.id !== 'string' || !ASSET_ID_RE.test(e.id)) return null;
+    if (typeof e.id !== 'string' || !isValidAssetId(e.id)) return null;
     if (typeof e.version !== 'number' || !Number.isInteger(e.version) || e.version < 1) return null;
     out.push({ id: e.id, version: e.version });
   }
@@ -104,7 +104,7 @@ function parseTerrainRefs(raw: unknown): TerrainRef[] | null {
     const e = entry as Record<string, unknown>;
     if (typeof e.slot !== 'number' || !Number.isInteger(e.slot)) return null;
     if (e.slot < TERRAIN_SLOT_MIN || e.slot > TERRAIN_SLOT_MAX) return null;
-    if (typeof e.asset_id !== 'string' || !ASSET_ID_RE.test(e.asset_id)) return null;
+    if (typeof e.asset_id !== 'string' || !isValidAssetId(e.asset_id)) return null;
     if (typeof e.version !== 'number' || !Number.isInteger(e.version) || e.version < 1) return null;
     if (slots.has(e.slot)) return null;
     slots.add(e.slot);
@@ -217,6 +217,18 @@ export const assetRoutes: FastifyPluginAsync = async (app) => {
       }
     },
   );
+
+  // 修改未发布地形 id（发布后锁定）
+  app.post('/api/assets/:id/rename', { preHandler: authPreHandler }, async (request, reply) => {
+    const user = request.user!;
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { id?: unknown };
+    try {
+      return ok(reply, app.assets.rename(user.userId, id, body.id));
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
 
   app.post('/api/assets/:id/publish', { preHandler: authPreHandler }, async (request, reply) => {
     const user = request.user!;

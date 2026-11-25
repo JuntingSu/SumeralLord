@@ -89,6 +89,7 @@ function MapSessionEditor({
         textIds: [],
         varIds: [],
         macros: state.doc.macros,
+        anchor: metaState.anchor,
       });
     }
     return createMapProfile({
@@ -98,8 +99,9 @@ function MapSessionEditor({
       textIds: mapView.texts().map((option) => String(option.value)),
       varIds: mapView.vars().map((option) => String(option.value)),
       macros: state.doc.macros,
+      anchor: metaState.anchor,
     });
-  }, [mapView, pickers, triggerIds, state.doc.macros]);
+  }, [mapView, pickers, triggerIds, state.doc.macros, metaState.anchor]);
 
   const issues = useMemo(() => profile.validate(state.doc, metaState), [profile, state.doc, metaState]);
 
@@ -175,6 +177,26 @@ function MapSessionEditor({
           <option value="round">轮次</option>
         </select>
       </label>
+      <label>
+        锚点
+        <button
+          type="button"
+          className="tge-mini"
+          title="选择 relativeTile 的锚点地块"
+          onClick={() => {
+            void pickers.pickTile().then((tile) => {
+              if (tile !== null) patchMeta({ anchor: tile });
+            });
+          }}
+        >
+          {metaState.anchor !== undefined ? `#${metaState.anchor}` : '选择'}
+        </button>
+        {metaState.anchor !== undefined && (
+          <button type="button" className="tge-mini" onClick={() => patchMeta({ anchor: undefined })}>
+            清除
+          </button>
+        )}
+      </label>
       <span className="tge-spacer" />
       <button type="button" className="tge-mini" onClick={() => useMapTriggerSession.getState().cancelEdit()}>
         取消
@@ -189,6 +211,7 @@ function MapSessionEditor({
       profile={profile}
       issues={issues}
       mapView={mapView}
+      anchor={metaState.anchor}
       header={header}
       submitLabel="提交触发器"
       onSubmit={submit}

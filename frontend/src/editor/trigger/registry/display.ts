@@ -38,6 +38,20 @@ export function formatLiteral(typeId: TypeId | undefined, value: LiteralValue): 
     return value.map((item) => formatLiteral(element, item)).join('、');
   }
   if (typeof value === 'boolean') return value ? '是' : '否';
+  if (
+    typeId === 'relativeTile' &&
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value)
+  ) {
+    const q = (value as { q?: unknown }).q;
+    const r = (value as { r?: unknown }).r;
+    if (Number.isInteger(q) && Number.isInteger(r)) {
+      const qs = Number(q) > 0 ? `+${q}` : String(q);
+      const rs = Number(r) > 0 ? `+${r}` : String(r);
+      return `Δ${qs}, ${rs}`;
+    }
+  }
   const type = typeId ? getTypeDef(typeId) : undefined;
   if (type?.shape === 'wildcard') return '任意';
   const enumValue = type?.values?.find((entry) => entry.value === value);

@@ -7,9 +7,17 @@ export function createMacroPickerHost(): PickerHost {
     async pickTile(): Promise<null> {
       return null;
     },
-    async pickRelativeTile(options): Promise<RelativeTile | null> {
-      const value = await requestPicker({ kind: 'relative', title: options?.title ?? '相对坐标', radius: 4 });
-      return (value as RelativeTile | null) ?? null;
+    async pickRelativeTile(options): Promise<RelativeTile | RelativeTile[] | null> {
+      const value = await requestPicker({
+        kind: 'relative',
+        title: options?.title ?? '相对位置',
+        radius: options?.radius ?? 6,
+        multiple: options?.multiple,
+        value: options?.value,
+        anchor: options?.anchor,
+        centerTexture: options?.centerTexture,
+      });
+      return (value as RelativeTile | RelativeTile[] | null) ?? null;
     },
     async pickSeatOrder(): Promise<null> {
       return null;

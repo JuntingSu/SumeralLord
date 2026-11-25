@@ -9,7 +9,7 @@
 // - 邻居偏移使用轴向坐标 (dq, dr)，表示“对方格相对本格的位置”。
 // - 半径上限 6，与地形编辑器的正六边形网格一致。
 // - 失活字段为单值：基础地形名 / any / null（无）。
-// - like 为单值：基础地形名 / null；仅在该地块作为出发地形时用于失活判定。
+// - like 为单值：基础地形名 / null；出发格与到达格都参与失活判定。
 import type { TerrainRuntimeDef } from './terrain-catalog.js';
 import type { ComponentFamily, MacroDef, TriggerDefV4, ValidationIssue } from './trigger/model.js';
 import { validateMacroDef } from './trigger/macro/validate.js';
@@ -26,6 +26,33 @@ export const ASSET_COUNTER_MAX = 1_000_000_000;
 export const ASSET_NAME_MAX = 32;
 export const ASSET_TAG_MAX = 16;
 export const ASSET_TAG_COUNT_MAX = 5;
+
+/** 素材完整 id 最大长度（含 terrain_ 前缀）。 */
+export const ASSET_ID_MAX = 32;
+/** 新地形素材的固定前缀。 */
+export const TERRAIN_ASSET_PREFIX = 'terrain_';
+/** 地形 id 后缀：1..24 位，允许小写字母、数字、下划线和连字符。 */
+const TERRAIN_ASSET_SUFFIX_RE = /^[a-z0-9][a-z0-9_-]{0,23}$/;
+/** 旧素材 id（t_/c_ + 8 位）仍必须可读；新地形 id 使用 terrain_ 前缀。 */
+const LEGACY_ASSET_ID_RE = /^[a-z]_[a-z0-9]{8}$/;
+
+export function isValidTerrainAssetIdSuffix(raw: unknown): raw is string {
+  return typeof raw === 'string' && raw.length <= ASSET_ID_MAX - TERRAIN_ASSET_PREFIX.length && TERRAIN_ASSET_SUFFIX_RE.test(raw);
+}
+
+export function isValidTerrainAssetId(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || raw.length > ASSET_ID_MAX || !raw.startsWith(TERRAIN_ASSET_PREFIX)) {
+    return false;
+  }
+  return isValidTerrainAssetIdSuffix(raw.slice(TERRAIN_ASSET_PREFIX.length));
+}
+
+/** 校验所有历史/当前素材 id：旧 t_/c_ 与新的 terrain_。 */
+export function isValidAssetId(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  if (LEGACY_ASSET_ID_RE.test(raw)) return true;
+  return isValidTerrainAssetId(raw);
+}
 
 export const ASSET_KINDS = ['terrain', 'trigger_combo'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
@@ -82,7 +109,7 @@ export interface TerrainLogic {
   is_stronghold: boolean;
   counter: number;
   inactivity: TerrainInactivity;
-  /** 失活判定时把本格当作哪个基础地形（仅出发地形角色）；null = 不等同 */
+  /** 失活判定时把本格当作哪个基础地形（出发格与到达格均生效）；null = 不等同 */
   like: BuiltinTerrainKind | null;
   /** 允许从哪些相对位置进入本地形；空数组表示不可进入 */
   reach_in: TerrainAxialOffset[];
@@ -99,6 +126,8 @@ export interface TerrainLogic {
  *  - texture = null = 显式无图；
  *  - texture = data URL = 上传新图。preview 同理。 */
 export interface TerrainAssetInput {
+  /** 首次创建时可手动指定；必须是 terrain_ 前缀，总长 ≤32。省略时后端生成。 */
+  id?: string;
   name: string;
   tags: string[];
   logic: TerrainLogic;
@@ -886,11 +915,11 @@ export function normalizeTerrainLogic(raw: unknown): TerrainLogic | null {
   };
 }
 
-/** 出发地形在失活判定中的身份：内置地形用 builtin，自定义地形用 like */
+/** 参与失活判定的地块身份：内置地形用 builtin，自定义地形用 like */
 export interface InactivityDeparture {
-  /** 出发地块实际是内置地形时填写；自定义地形为 null */
+  /** 地块实际是内置地形时填写；自定义地形为 null */
   builtin: BuiltinTerrainKind | null;
-  /** 出发地块的失活等同设置；无则 null */
+  /** 地块的失活等同设置；无则 null */
   like: BuiltinTerrainKind | null;
 }
 
@@ -898,15 +927,19 @@ export interface InactivityDeparture {
  * 失活 T 判定：required 为目标地块的 enter/contact 值。
  * - required = null → 不触发；
  * - required = 'any' → 任意出发地形都触发（即使出发地块 like=null）；
- * - required = 基础地形 → 出发地块的实际内置地形或 like 命中才触发。
+ * - required = 基础地形 → 出发格或到达格的实际内置地形 / like 命中即触发。
+ *   like 对出发格与到达格都生效。
  */
 export function matchesInactivityFrom(
   required: TerrainInactivityKind | null,
   departure: InactivityDeparture,
+  arrival?: InactivityDeparture,
 ): boolean {
   if (required === null) return false;
   if (required === 'any') return true;
-  return departure.builtin === required || departure.like === required;
+  const hits = (entry: InactivityDeparture | undefined): boolean =>
+    !!entry && (entry.builtin === required || entry.like === required);
+  return hits(departure) || hits(arrival);
 }
 
 /** 宽松读取一个数组形式的轴向偏移（用于前端已有数据），非法项丢弃 */

@@ -234,12 +234,14 @@ function checkScalar(
     issues.push(issue('trigger.instance.value_type', `${path}: 值 ${JSON.stringify(value)} 不符合类型 ${typeId}`, path));
     return issues;
   }
-  if (isRelativeType(typeId)) {
-    if (ctx.context !== 'terrain') {
-      issues.push(issue('trigger.instance.relative_tile_context', `${path}: relativeTile 只能用于地形规则`, path));
-    } else if (ctx.anchor === undefined) {
-      issues.push(issue('trigger.instance.relative_tile_anchor', `${path}: relativeTile 缺少 anchor`, path));
-    }
+  if (isRelativeType(typeId) && ctx.anchor === undefined) {
+    issues.push(
+      issue(
+        'trigger.instance.relative_tile_anchor',
+        `${path}: relativeTile 需要锚点；地图触发器请先选择锚点格`,
+        path,
+      ),
+    );
   }
   if (!domainCheck(typeId, value, param, ctx)) {
     issues.push(issue('trigger.instance.value_domain', `${path}: 值 ${JSON.stringify(value)} 不在 ${typeId} 的域内`, path));
@@ -828,6 +830,8 @@ function walkTriggerNodes(trigger: TriggerDefV4, visit: (node: ComponentNode, pa
 }
 
 export function validateTrigger(trigger: TriggerDefV4, ctx: TriggerValidationContext): ValidationIssue[] {
+  // 地图触发器可带自己的 anchor；优先于文档级 anchor（地形规则由 terrain.tile 编译时提供）。
+  if (trigger.anchor !== undefined) ctx = { ...ctx, anchor: trigger.anchor };
   const issues = validateTriggerHeader(trigger, ctx);
   const cidTable = collectTriggerCids(trigger);
   issues.push(...cidTable.issues);

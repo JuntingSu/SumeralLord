@@ -88,7 +88,7 @@ export type NewUserMapLikeRow = typeof userMapLikes.$inferInsert;
 
 // ---------- 素材库（地形 / 触发器组合） ----------
 
-/** 素材主体：id 为字符串，kind 决定逻辑与编辑器；author 为创建时用户名快照 */
+/** 素材主体：id 为字符串，kind 决定逻辑与编辑器；author 为创建时快照，API 读取时优先当前用户名 */
 export const assets = sqliteTable('assets', {
   id: text('id').primaryKey(),
   ownerId: integer('owner_id').notNull(),

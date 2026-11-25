@@ -263,6 +263,18 @@ describe('matchesInactivityFrom（like 语义）', () => {
     expect(matchesInactivityFrom('ocean', { builtin: null, like: 'mountain' })).toBe(false);
     expect(matchesInactivityFrom('plain', { builtin: null, like: 'plain' })).toBe(true);
   });
+
+  it('到达格的 builtin / like 也参与命中', () => {
+    expect(
+      matchesInactivityFrom('ocean', { builtin: 'plain', like: null }, { builtin: null, like: 'ocean' }),
+    ).toBe(true);
+    expect(
+      matchesInactivityFrom('plain', { builtin: null, like: null }, { builtin: 'plain', like: null }),
+    ).toBe(true);
+    expect(
+      matchesInactivityFrom('mountain', { builtin: 'plain', like: null }, { builtin: 'ocean', like: 'plain' }),
+    ).toBe(false);
+  });
 });
 
 describe('轴向偏移工具', () => {

@@ -401,12 +401,13 @@ describe('宏 patch / args / listFromArg', () => {
   });
 
   it('args hole 指向不存在的字段时报错', () => {
+    const body = Array.isArray(argsMacro.body) ? argsMacro.body[0] : argsMacro.body;
     const broken: MacroDef = {
       ...argsMacro,
       body: {
-        ...argsMacro.body,
+        ...body,
         params: {
-          ...argsMacro.body.params,
+          ...body.params,
           args: {
             kind: 'args',
             fields: { unknown: { kind: 'hole', name: 'who' } },

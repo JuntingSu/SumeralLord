@@ -726,21 +726,31 @@ function TilePickButton({
   disabled: boolean;
   onChange(next: LiteralValue): void;
 }) {
-  const { profile, mapView } = useEditorUi();
+  const { profile, mapView, anchor } = useEditorUi();
   const text = formatLiteral(typeId, value ?? null);
+  const current =
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Number.isInteger((value as { q?: unknown }).q) &&
+    Number.isInteger((value as { r?: unknown }).r)
+      ? { q: Number((value as { q: unknown }).q), r: Number((value as { r: unknown }).r) }
+      : null;
   return (
     <button
       type="button"
       className="tge-pick"
       disabled={disabled}
       style={{ maxWidth: useFitWidth(text, { maxCh: 10, extra: 8 }) }}
-      title={typeId === 'relativeTile' ? '打开相对坐标棋盘' : '在棋盘上拾取'}
+      title={typeId === 'relativeTile' ? '打开相对位置棋盘' : '在棋盘上拾取'}
       onClick={() => {
         if (typeId === 'relativeTile') {
           if (!profile.pickers.pickRelativeTile) return;
-          void profile.pickers.pickRelativeTile({ showMap: !!mapView }).then((next) => {
-            if (next) onChange({ q: next.q, r: next.r });
-          });
+          void profile.pickers
+            .pickRelativeTile({ showMap: !!mapView, anchor, value: current })
+            .then((next) => {
+              if (next && !Array.isArray(next)) onChange({ q: next.q, r: next.r });
+            });
           return;
         }
         void profile.pickers.pickTile().then((tile) => {
@@ -967,7 +977,7 @@ function ListEditor({
   disabled: boolean;
   onChange(next: LiteralValue): void;
 }) {
-  const { mapView, profile } = useEditorUi();
+  const { mapView, profile, anchor } = useEditorUi();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const items = Array.isArray(value) ? value : [];
   const reorderable = !isMacroNode(node) && node.op === 'set_turn_order' && param.key === 'order';
@@ -1042,6 +1052,38 @@ function ListEditor({
       >
         ＋
       </button>
+      {element === 'relativeTile' && (
+        <button
+          type="button"
+          className="tge-mini"
+          title="一次选取多个相对位置"
+          disabled={disabled}
+          onClick={() => {
+            const current = items.filter(
+              (entry): entry is { q: number; r: number } =>
+                !!entry &&
+                typeof entry === 'object' &&
+                !Array.isArray(entry) &&
+                Number.isInteger((entry as { q?: unknown }).q) &&
+                Number.isInteger((entry as { r?: unknown }).r),
+            );
+            void profile.pickers
+              .pickRelativeTile({
+                multiple: true,
+                value: current,
+                showMap: !!mapView,
+                anchor,
+              })
+              .then((next) => {
+                if (Array.isArray(next)) {
+                  onChange(next.map((entry) => ({ q: entry.q, r: entry.r })));
+                }
+              });
+          }}
+        >
+          多选
+        </button>
+      )}
       {items.length === 0 && seatSuggested && seatSuggested.length > 0 && (
         <button type="button" className="tge-mini" disabled={disabled} onClick={() => onChange([...seatSuggested])}>
           填入全部座次

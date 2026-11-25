@@ -134,7 +134,7 @@ export const TERRAIN_SLOT_MAX = 255;
 export interface TerrainRef {
   /** 局内数字槽位，从 64 起连续 */
   slot: number;
-  /** 素材 id（t_ + 8 位小写字母数字） */
+  /** 素材 id（历史 t_ + 8 位，或新地形 terrain_ 前缀） */
   asset_id: string;
   /** 钉住的素材版本 */
   version: number;

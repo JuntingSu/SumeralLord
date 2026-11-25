@@ -103,7 +103,7 @@ export function compileTrigger(
     when: normalizeChild(expanded.when, 'condition'),
     effects: expanded.effects.map((effect) => normalizeChild(effect, 'effect')),
     cidTable,
-    anchor: options.anchor ?? expanded.terrain?.tile,
+    anchor: options.anchor ?? expanded.anchor ?? expanded.terrain?.tile,
     priority: expanded.priority ?? 0,
     once: expanded.once === true,
     repeatable: expanded.repeatable === true,

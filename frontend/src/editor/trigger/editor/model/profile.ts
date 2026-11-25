@@ -21,6 +21,14 @@ export interface RelativePickerOptions {
   title?: string;
   /** 地图 profile 可显示真实地图背景；地形/宏只显示几何网格 */
   showMap?: boolean;
+  /** 半径，默认 6 */
+  radius?: number;
+  /** 多选；返回 qr 列表 */
+  multiple?: boolean;
+  /** 打开时预选值 */
+  value?: RelativeTile | RelativeTile[] | null;
+  /** 中心格贴图（地形规则） */
+  centerTexture?: string | null;
 }
 
 export interface ValueSelection {
@@ -29,7 +37,7 @@ export interface ValueSelection {
 
 export interface PickerHost {
   pickTile(): Promise<number | null>;
-  pickRelativeTile(opts?: RelativePickerOptions): Promise<RelativeTile | null>;
+  pickRelativeTile(opts?: RelativePickerOptions): Promise<RelativeTile | RelativeTile[] | null>;
   pickSeatOrder(): Promise<number[] | null>;
   pickPosition(): Promise<LiteralValue | null>;
   pickTextId(): Promise<string | null>;

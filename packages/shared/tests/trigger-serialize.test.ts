@@ -5,7 +5,9 @@ import {
   componentToJson,
   defaultComponentNode,
   normalizeComponentNode,
+  normalizeTriggerDef,
   parseComponentNode,
+  parseTriggerDef,
 } from '../src/trigger/index.js';
 import type { ComponentDef, ComponentNodeObject } from '../src/trigger/index.js';
 import { DEMO_MAP_VIEW } from './fixtures/trigger-v4/demo.js';
@@ -27,6 +29,17 @@ function defOf(family: 'condition' | 'effect' | 'value', op: string): ComponentD
 }
 
 describe('序列化 round-trip', () => {
+  it('地图触发器 anchor 在解析/规范化后保留', () => {
+    const parsed = parseTriggerDef({
+      id: 't_anchor',
+      when: { op: 'turn_start', params: {} },
+      effects: [],
+      anchor: 7,
+    });
+    expect(parsed.anchor).toBe(7);
+    expect(normalizeTriggerDef(parsed).anchor).toBe(7);
+  });
+
   it('每个 op 的默认实例规范化后 JSON 稳定', () => {
     for (const def of allComponents()) {
       const normalized = normalizeComponentNode(defaultNode(def), def);

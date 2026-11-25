@@ -50,21 +50,33 @@ function TileControl(props: ParamControlProps) {
 }
 
 function RelativeTileControl(props: ParamControlProps) {
-  const { profile, mapView } = useEditorUi();
+  const { profile, mapView, anchor } = useEditorUi();
   const typeId = typeOf(props);
   const value = props.value?.kind === 'literal' ? props.value.value : null;
   const text = formatLiteral(typeId, value);
+  const current =
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Number.isInteger((value as { q?: unknown }).q) &&
+    Number.isInteger((value as { r?: unknown }).r)
+      ? { q: Number((value as { q: unknown }).q), r: Number((value as { r: unknown }).r) }
+      : null;
   return (
     <button
       type="button"
       className="tge-pick"
       disabled={props.disabled}
       style={{ maxWidth: useFitWidth(text, { maxCh: 10, extra: 8 }) }}
-      title="打开相对坐标棋盘"
+      title="打开相对位置棋盘"
       onClick={() => {
-        void profile.pickers.pickRelativeTile({ showMap: !!mapView }).then((next) => {
-          if (next) props.onChange({ kind: 'literal', type: typeId, value: { q: next.q, r: next.r } });
-        });
+        void profile.pickers
+          .pickRelativeTile({ showMap: !!mapView, anchor, value: current })
+          .then((next) => {
+            if (next && !Array.isArray(next)) {
+              props.onChange({ kind: 'literal', type: typeId, value: { q: next.q, r: next.r } });
+            }
+          });
       }}
     >
       {text}

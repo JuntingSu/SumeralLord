@@ -1,0 +1,257 @@
+/* 通用相对坐标盘：独立于宿主主题，任何编辑模式都可复用。 */
+.rhb-board {
+  --rhb-in: #7fa9e9;
+  --rhb-out: #66c795;
+  --rhb-both: #dcb069;
+  --rhb-accent: #8db9ea;
+  --rhb-cell: #131926;
+  --rhb-line: #2a3346;
+  --rhb-text: #e6ebf4;
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  touch-action: none;
+  overflow: visible;
+}
+.rhb-board:focus-visible {
+  outline: 2px solid var(--rhb-accent);
+  outline-offset: 2px;
+}
+.rhb-cell {
+  cursor: pointer;
+}
+.rhb-cell.is-center {
+  cursor: default;
+}
+.rhb-cell .rhb-fill {
+  fill: var(--rhb-cell);
+  stroke: var(--rhb-line);
+  stroke-width: 1;
+  transition: fill 90ms ease, stroke 90ms ease;
+}
+.rhb-cell:hover .rhb-fill {
+  fill: #1a2232;
+  stroke: #485873;
+}
+.rhb-cell.is-in .rhb-fill {
+  fill: rgba(127, 169, 233, 0.24);
+  stroke: var(--rhb-in);
+  stroke-width: 1.5;
+}
+.rhb-cell.is-out .rhb-fill {
+  fill: rgba(102, 199, 149, 0.22);
+  stroke: var(--rhb-out);
+  stroke-width: 1.5;
+}
+.rhb-cell.is-both .rhb-fill {
+  fill: rgba(220, 176, 105, 0.24);
+  stroke: var(--rhb-both);
+  stroke-width: 1.7;
+}
+.rhb-cell.is-pick .rhb-fill {
+  fill: rgba(141, 185, 234, 0.28);
+  stroke: var(--rhb-accent);
+  stroke-width: 2;
+}
+.rhb-glyph {
+  fill: var(--rhb-text);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  opacity: 0.92;
+  pointer-events: none;
+}
+.rhb-cell.is-in .rhb-glyph {
+  fill: #cfe0fb;
+}
+.rhb-cell.is-out .rhb-glyph {
+  fill: #c9f0da;
+}
+.rhb-cell.is-both .rhb-glyph {
+  fill: #f6e2b8;
+}
+.rhb-cell.is-pick .rhb-glyph {
+  fill: #eaf3ff;
+}
+.rhb-coord {
+  fill: rgba(230, 235, 244, 0.4);
+  font-family: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  font-size: 8px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  display: none;
+  pointer-events: none;
+}
+.rhb-board.show-coords .rhb-coord {
+  display: block;
+}
+.rhb-ring {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+  stroke-dasharray: 3 6;
+  pointer-events: none;
+}
+.rhb-centerimg {
+  pointer-events: none;
+}
+.rhb-centerring {
+  fill: none;
+  stroke: var(--rhb-accent);
+  stroke-width: 2.2;
+  opacity: 0.9;
+}
+.rhb-kb {
+  fill: none;
+  stroke: var(--rhb-accent);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+  opacity: 0;
+}
+.rhb-kb.on {
+  opacity: 1;
+}
+.rhb-picker-modal {
+  width: min(860px, calc(100vw - 32px)) !important;
+  max-width: none !important;
+}
+.rhb-picker-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 14px;
+  min-height: 420px;
+}
+.rhb-picker-board {
+  min-height: 420px;
+  display: flex;
+  border: 1px solid #262c3a;
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(141, 185, 234, 0.07), transparent 58%),
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 18px 18px,
+    #0b0d12;
+}
+.rhb-picker-side {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.rhb-picker-readout {
+  border: 1px solid #262c3a;
+  border-radius: 8px;
+  background: #121722;
+  padding: 10px;
+}
+.rhb-picker-big {
+  font-family: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  font-size: 21px;
+  color: #e6ebf4;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+}
+.rhb-picker-cap {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #7f8a9d;
+}
+.rhb-picker-dist {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(141, 185, 234, 0.16);
+  color: #8db9ea;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rhb-picker-selected {
+  border: 1px solid #262c3a;
+  border-radius: 8px;
+  background: #121722;
+  padding: 8px;
+  min-height: 112px;
+}
+.rhb-picker-selected-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: #7f8a9d;
+}
+.rhb-picker-selected-head b {
+  font-family: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  color: #c9d1df;
+  font-weight: 500;
+}
+.rhb-picker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.rhb-picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid #262c3a;
+  border-radius: 4px;
+  background: #0f131b;
+  font-family: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  font-size: 12px;
+  color: #c9d1df;
+  white-space: nowrap;
+}
+.rhb-picker-chip button {
+  display: flex;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #7f8a9d;
+  cursor: pointer;
+}
+.rhb-picker-chip button:hover {
+  color: #ef8080;
+}
+.rhb-picker-empty {
+  font-size: 12px;
+  color: #7f8a9d;
+  line-height: 1.5;
+}
+.rhb-picker-help {
+  border-top: 1px solid #262c3a;
+  padding-top: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #7f8a9d;
+}
+.rhb-picker-help .mono {
+  font-family: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  color: #c9d1df;
+}
+.rhb-picker-hint {
+  font-size: 12px;
+  color: #7f8a9d;
+}
+@media (max-width: 720px) {
+  .rhb-picker-layout {
+    grid-template-columns: 1fr;
+  }
+  .rhb-picker-board {
+    min-height: 340px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rhb-cell .rhb-fill {
+    transition-duration: 0.001ms;
+  }
+}

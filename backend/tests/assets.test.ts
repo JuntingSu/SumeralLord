@@ -11,7 +11,8 @@ import {
   standardReachOffsets,
 } from '@dl/shared';
 import { buildApp } from '../src/app.js';
-import { assetMapRefs, assetVersions, assets, userMaps } from '../src/db/schema.js';
+import { assetMapRefs, assetVersions, assets, userMaps, users } from '../src/db/schema.js';
+import { eq } from 'drizzle-orm';
 
 let app: FastifyInstance;
 let dir: string;
@@ -136,6 +137,100 @@ async function listAssets(query: string, token?: string): Promise<Record<string,
   return res.json().data as Record<string, unknown>;
 }
 
+describe('地形 id 与作者动态', () => {
+  it('可手动指定 terrain_ 前缀 id；重复与超长拒绝', async () => {
+    const alice = await registerAndLogin('alice');
+    const customId = 'terrain_custom_id_1234';
+    const data = await createAsset(alice.token, assetPayload({ id: customId }));
+    expect(data.id).toBe(customId);
+    expect(String(data.iconUrl)).toBe(`/static/assets/${customId}/v1.png`);
+    const file = await app.inject({ method: 'GET', url: String(data.iconUrl) });
+    expect(file.statusCode).toBe(200);
+
+    const duplicate = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: auth(alice.token),
+      payload: assetPayload({ id: customId }),
+    });
+    expect(duplicate.statusCode).toBe(409);
+
+    const tooLong = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: auth(alice.token),
+      payload: assetPayload({ id: `terrain_${'a'.repeat(25)}` }),
+    });
+    expect(tooLong.statusCode).toBe(400);
+
+    const legacyPrefix = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: auth(alice.token),
+      payload: assetPayload({ id: 't_custom123' }),
+    });
+    expect(legacyPrefix.statusCode).toBe(400);
+  });
+
+  it('未发布可改 id；发布后拒绝', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createAsset(alice.token, assetPayload({ id: 'terrain_rename_me' }));
+    const nextId = 'terrain_renamed_ok';
+    const renamed = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${data.id}/rename`,
+      headers: auth(alice.token),
+      payload: { id: nextId },
+    });
+    expect(renamed.statusCode).toBe(200);
+    expect(renamed.json().data.id).toBe(nextId);
+    const file = await app.inject({
+      method: 'GET',
+      url: `/static/assets/${nextId}/v1.png`,
+    });
+    expect(file.statusCode).toBe(200);
+    const oldDetail = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${data.id}`,
+      headers: auth(alice.token),
+    });
+    expect(oldDetail.statusCode).toBe(404);
+
+    const published = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${nextId}/publish`,
+      headers: auth(alice.token),
+    });
+    expect(published.statusCode).toBe(200);
+    const rejected = await app.inject({
+      method: 'POST',
+      url: `/api/assets/${nextId}/rename`,
+      headers: auth(alice.token),
+      payload: { id: 'terrain_after_publish' },
+    });
+    expect(rejected.statusCode).toBe(409);
+  });
+
+  it('作者跟随当前用户名（详情与列表）', async () => {
+    const alice = await registerAndLogin('alice');
+    const data = await createAsset(alice.token);
+    app.db
+      .update(users)
+      .set({ username: 'alice_renamed' })
+      .where(eq(users.id, alice.userId))
+      .run();
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${data.id}`,
+      headers: auth(alice.token),
+    });
+    expect(detail.json().data.author).toBe('alice_renamed');
+    const list = await listAssets('?scope=mine', alice.token);
+    const items = list.assetList as Array<Record<string, unknown>>;
+    expect(items.find((item) => item.id === data.id)?.author).toBe('alice_renamed');
+  });
+});
+
 describe('素材创建与读取', () => {
   it('创建地形素材：v1 未发布，作者快照正确，贴图可访问', async () => {
     const alice = await registerAndLogin('alice');
@@ -150,7 +245,7 @@ describe('素材创建与读取', () => {
     expect(data.latestPublishedVersion).toBeNull();
     expect(data.referenceCount).toBe(0);
     expect(data.subscribed).toBe(false);
-    expect(String(data.iconUrl)).toMatch(/^\/static\/assets\/t_[a-z0-9]{8}\/v1\.png$/);
+    expect(String(data.iconUrl)).toMatch(/^\/static\/assets\/terrain_[a-z0-9]{8}\/v1\.png$/);
 
     const file = await app.inject({ method: 'GET', url: String(data.iconUrl) });
     expect(file.statusCode).toBe(200);

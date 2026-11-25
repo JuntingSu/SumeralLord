@@ -44,7 +44,7 @@ export interface TerrainBehavior {
   enterInactivity: TerrainInactivityKind | null;
   /** 接触失活的前缀地形（T-接触失活）；null = 无 */
   contactInactivity: TerrainInactivityKind | null;
-  /** 出发地形等同的基础地形；仅失活判定使用 */
+  /** 失活判定时等同的基础地形；出发格与到达格都使用 */
   like: BuiltinTerrainKind | null;
   color: string | null;
   transparent: boolean;
@@ -177,19 +177,35 @@ export class TerrainCatalog {
     return this.behaviorOf(terrain)?.name ?? String(terrain);
   }
 
-  /** 地形作为出发地形时的有效基础地形（like 仅用于失活判定） */
-  sourceKind(terrain: number): BuiltinTerrainKind | null {
+  /**
+   * 地形在失活判定中的有效基础地形：内置地形用自身，自定义地形用 like。
+   * 出发格与到达格共用该口径。
+   */
+  kindOf(terrain: number): BuiltinTerrainKind | null {
     const behavior = this.behaviorOf(terrain);
     if (!behavior) return null;
     if (behavior.custom) return behavior.like;
     return builtinTerrainKind(terrain);
   }
 
-  /** 目标地形的失活前缀是否匹配出发地形（T 为空时 any 仍触发） */
-  matchesInactivityFrom(kind: TerrainInactivityKind | null, sourceTerrain: number): boolean {
+  /** 保留旧名：出发地形的有效基础地形。 */
+  sourceKind(terrain: number): BuiltinTerrainKind | null {
+    return this.kindOf(terrain);
+  }
+
+  /**
+   * 目标地形的失活前缀是否匹配出发/到达地形（T 为空时 any 仍触发）。
+   * like 对出发格与到达格都生效。
+   */
+  matchesInactivityFrom(
+    kind: TerrainInactivityKind | null,
+    sourceTerrain: number,
+    targetTerrain?: number,
+  ): boolean {
     if (kind === null) return false;
     if (kind === 'any') return true;
-    return this.sourceKind(sourceTerrain) === kind;
+    if (this.kindOf(sourceTerrain) === kind) return true;
+    return targetTerrain !== undefined && this.kindOf(targetTerrain) === kind;
   }
 
   /** 从源地块出发能否到达目标地块（移动/进攻共用） */

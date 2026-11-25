@@ -6,6 +6,7 @@ import { buildTriggerMapView } from '../trigger/map-view.js';
 import { validateDocumentV4 } from '../trigger/validate/instance.js';
 import type { TriggerDocumentV4 } from '../trigger/validate/instance.js';
 import type { ValidationIssue } from '../trigger/model.js';
+import { isValidAssetId } from '../assets.js';
 
 /** 剥离 // 行注释（字符串内的 // 不受影响） */
 export function stripJsonComments(raw: string): string {
@@ -53,9 +54,6 @@ function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v);
 }
 
-/** 自定义地形素材 id：t_ + 8 位小写字母数字 */
-const TERRAIN_REF_ID_RE = /^t_[a-z0-9]{8}$/;
-
 /** 校验 terrain_refs；返回槽位集合，非法返回 null。槽位必须从 64 起连续。 */
 export function validateTerrainRefs(raw: unknown): Set<number> | null {
   if (raw === undefined) return new Set();
@@ -67,7 +65,7 @@ export function validateTerrainRefs(raw: unknown): Set<number> | null {
     const assetId = entry.asset_id;
     const version = entry.version;
     if (!isInt(slot) || slot < TERRAIN_SLOT_MIN || slot > TERRAIN_SLOT_MAX) return null;
-    if (typeof assetId !== 'string' || !TERRAIN_REF_ID_RE.test(assetId)) return null;
+    if (typeof assetId !== 'string' || !isValidAssetId(assetId)) return null;
     if (!isInt(version) || version < 1) return null;
     if (slots.has(slot)) return null;
     slots.add(slot);

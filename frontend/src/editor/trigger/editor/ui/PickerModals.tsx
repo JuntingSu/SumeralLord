@@ -1,11 +1,35 @@
-// Picker 模态：相对坐标棋盘 / 座次排序 / 列表选择。
+// Picker 模态：通用相对坐标盘 / 座次排序 / 列表选择。
 import { useEffect, useState } from 'react';
+import {
+  RelativeHexBoard,
+  type RelativeHover,
+  type RelativeOffset,
+} from '../../../../components/relative-hex/RelativeHexBoard';
 import type { RelativeTile } from '../model/profile';
 import { getPickerRequest, resolvePicker, subscribePicker, type PickerRequest } from '../pickers/modal-service';
 
+function toOffset(value: RelativeTile): RelativeOffset {
+  return { dq: value.q, dr: value.r };
+}
+
+function toRelative(value: RelativeOffset): RelativeTile {
+  return { q: value.dq, r: value.dr };
+}
+
+function formatOffset(value: RelativeOffset): string {
+  const q = value.dq > 0 ? `+${value.dq}` : String(value.dq);
+  const r = value.dr > 0 ? `+${value.dr}` : String(value.dr);
+  return `Δ${q}, ${r}`;
+}
+
+function distanceOf(value: RelativeOffset): number {
+  return Math.max(Math.abs(value.dq), Math.abs(value.dr), Math.abs(value.dq + value.dr));
+}
+
 export function PickerModals() {
   const [, force] = useState(0);
-  const [relative, setRelative] = useState<RelativeTile | null>(null);
+  const [relative, setRelative] = useState<RelativeTile | RelativeTile[] | null>(null);
+  const [hover, setHover] = useState<RelativeHover | null>(null);
   const [seats, setSeats] = useState<number[]>([]);
   const [listValue, setListValue] = useState('');
 
@@ -14,7 +38,16 @@ export function PickerModals() {
   const request = getPickerRequest();
   useEffect(() => {
     if (!request) return;
-    if (request.kind === 'relative') setRelative(request.value ?? { q: 0, r: 0 });
+    if (request.kind === 'relative') {
+      if (request.multiple) {
+        setRelative(Array.isArray(request.value) ? request.value : []);
+      } else {
+        setRelative(
+          request.value && !Array.isArray(request.value) ? request.value : { q: 0, r: 0 },
+        );
+      }
+      setHover(null);
+    }
     if (request.kind === 'seatOrder') {
       setSeats(request.value && request.value.length > 0 ? request.value : [...request.seats]);
     }
@@ -35,19 +68,122 @@ export function PickerModals() {
 
   if (!request) return null;
 
+  const relativeSingle = relative && !Array.isArray(relative) ? relative : null;
+  const relativeMulti = Array.isArray(relative) ? relative : [];
+  const selectedOffsets =
+    request.kind === 'relative'
+      ? request.multiple
+        ? relativeMulti.map(toOffset)
+        : relativeSingle
+          ? [toOffset(relativeSingle)]
+          : []
+      : [];
+
   return (
     <div className="tge-modal-backdrop" onClick={() => resolvePicker(null)}>
-      <div className="tge-modal" onClick={(event) => event.stopPropagation()}>
+      <div
+        className={`tge-modal${request.kind === 'relative' ? ' rhb-picker-modal' : ''}`}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="tge-modal-head">
-          <strong>{request.kind === 'relative' ? request.title ?? '相对坐标' : request.kind === 'seatOrder' ? request.title ?? '座次顺序' : request.title}</strong>
+          <strong>
+            {request.kind === 'relative'
+              ? request.title ?? (request.multiple ? '相对位置列表' : '相对位置')
+              : request.kind === 'seatOrder'
+                ? request.title ?? '座次顺序'
+                : request.title}
+          </strong>
         </div>
         <div className="tge-modal-body">
-          {request.kind === 'relative' && relative && (
-            <RelativeGrid value={relative} radius={request.radius ?? 4} onChange={setRelative} />
+          {request.kind === 'relative' && (
+            <div className="rhb-picker-layout">
+              <div className="rhb-picker-board">
+                {request.multiple ? (
+                  <RelativeHexBoard
+                    mode="multi"
+                    radius={request.radius ?? 6}
+                    centerTexture={request.centerTexture ?? null}
+                    centerColor="#2b3a51"
+                    value={relativeMulti.map(toOffset)}
+                    onChange={(next: RelativeOffset[]) => setRelative(next.map(toRelative))}
+                    onHover={setHover}
+                  />
+                ) : (
+                  <RelativeHexBoard
+                    mode="single"
+                    radius={request.radius ?? 6}
+                    centerTexture={request.centerTexture ?? null}
+                    centerColor="#2b3a51"
+                    value={relativeSingle ? toOffset(relativeSingle) : null}
+                    onChange={(next: RelativeOffset | null) =>
+                      setRelative(next ? toRelative(next) : null)
+                    }
+                    onHover={setHover}
+                  />
+                )}
+              </div>
+              <aside className="rhb-picker-side">
+                <div className="rhb-picker-readout">
+                  <div className="rhb-picker-big">
+                    {request.multiple
+                      ? `${selectedOffsets.length} 个位置`
+                      : relativeSingle
+                        ? formatOffset(toOffset(relativeSingle))
+                        : 'Δ—'}
+                  </div>
+                  <div className="rhb-picker-cap">
+                    {request.anchor !== undefined
+                      ? `锚点 #${request.anchor} · 相对偏移`
+                      : '相对本地块 (0,0)'}
+                  </div>
+                  {hover && (
+                    <div className="rhb-picker-dist">
+                      悬停 {formatOffset({ dq: hover.dq, dr: hover.dr })} · 距离 {hover.dist}
+                    </div>
+                  )}
+                  {!hover && !request.multiple && relativeSingle && (
+                    <div className="rhb-picker-dist">
+                      距离 {distanceOf(toOffset(relativeSingle))}
+                    </div>
+                  )}
+                </div>
+                <div className="rhb-picker-selected">
+                  <div className="rhb-picker-selected-head">
+                    <span>已选</span>
+                    <b>{selectedOffsets.length}</b>
+                  </div>
+                  <div className="rhb-picker-chips">
+                    {selectedOffsets.length === 0 && (
+                      <span className="rhb-picker-empty">点击盘面选择相对偏移</span>
+                    )}
+                    {selectedOffsets.map((offset, index) => (
+                      <span className="rhb-picker-chip" key={`${offset.dq},${offset.dr}`}>
+                        {formatOffset(offset)}
+                        <button
+                          type="button"
+                          aria-label={`移除 ${formatOffset(offset)}`}
+                          onClick={() => {
+                            if (request.multiple) {
+                              setRelative(relativeMulti.filter((_, i) => i !== index));
+                            } else {
+                              setRelative(null);
+                            }
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="rhb-picker-help">
+                  邻接关系存 <span className="mono">dq/dr</span>；触发器存 <span className="mono">q/r</span>。
+                  实际地图按锚点换算绝对坐标，水平环绕地图会显示等价表示。
+                </div>
+              </aside>
+            </div>
           )}
-          {request.kind === 'seatOrder' && (
-            <SeatOrder seats={seats} onChange={setSeats} />
-          )}
+          {request.kind === 'seatOrder' && <SeatOrder seats={seats} onChange={setSeats} />}
           {request.kind === 'list' && (
             <select
               className="tge-input tge-select"
@@ -63,12 +199,19 @@ export function PickerModals() {
           )}
         </div>
         <div className="tge-modal-foot">
+          {request.kind === 'relative' && (
+            <span className="rhb-picker-hint">
+              {request.multiple ? '多选模式 · 点击或拖动多格' : '单选模式 · 点击一格'}
+            </span>
+          )}
+          <span className="tge-spacer" />
           <button type="button" className="tge-mini" onClick={() => resolvePicker(null)}>
             取消
           </button>
           <button
             type="button"
             className="tge-submit"
+            disabled={request.kind === 'relative' && selectedOffsets.length === 0}
             onClick={() => resolvePicker(confirmValue(request, relative, seats, listValue))}
           >
             确定
@@ -81,51 +224,13 @@ export function PickerModals() {
 
 function confirmValue(
   request: PickerRequest,
-  relative: RelativeTile | null,
+  relative: RelativeTile | RelativeTile[] | null,
   seats: number[],
   listValue: string,
 ): unknown {
   if (request.kind === 'relative') return relative;
   if (request.kind === 'seatOrder') return seats;
   return listValue;
-}
-
-function RelativeGrid({
-  value,
-  radius,
-  onChange,
-}: {
-  value: RelativeTile;
-  radius: number;
-  onChange(next: RelativeTile): void;
-}) {
-  const rows: number[] = [];
-  for (let r = -radius; r <= radius; r += 1) rows.push(r);
-  return (
-    <div className="tge-hex-grid">
-      {rows.map((r) => {
-        const cols: number[] = [];
-        for (let q = -radius; q <= radius; q += 1) cols.push(q);
-        return (
-          <div className="tge-hex-row" key={r}>
-            {cols.map((q) => {
-              const on = value.q === q && value.r === r;
-              return (
-                <button
-                  key={q}
-                  type="button"
-                  className={`tge-hex${on ? ' tge-hex-on' : ''}${q === 0 && r === 0 ? ' tge-hex-center' : ''}`}
-                  onClick={() => onChange({ q, r })}
-                >
-                  {q === 0 && r === 0 ? '●' : `${q},${r}`}
-                </button>
-              );
-            })}
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 function SeatOrder({ seats, onChange }: { seats: number[]; onChange(next: number[]): void }) {

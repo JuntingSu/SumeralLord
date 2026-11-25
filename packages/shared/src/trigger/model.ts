@@ -495,6 +495,8 @@ export interface TriggerDefV4 {
    * ref_value 只解析本表 + 组件树内的 cid，不跨 trigger。
    */
   components?: ValueLibraryEntry[];
+  /** 地图触发器的相对坐标锚点（地块索引）；地形规则由 terrain.tile 提供 */
+  anchor?: number;
   /** 内部：地形实例触发器元数据；仅运行时编译产生，不写入地图 JSON */
   terrain?: { slot: number; tile: number; rule_id: string };
 }

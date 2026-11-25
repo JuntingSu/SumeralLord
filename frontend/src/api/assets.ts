@@ -72,6 +72,13 @@ export function createTerrainAsset(input: TerrainAssetInput): Promise<AssetDetai
   });
 }
 
+export function renameTerrainAsset(id: string, nextId: string): Promise<AssetDetail> {
+  return api<AssetDetail>(`/api/assets/${encodeURIComponent(id)}/rename`, {
+    method: 'POST',
+    body: JSON.stringify({ id: nextId }),
+  });
+}
+
 export function createTerrainVersion(id: string, input: TerrainAssetInput): Promise<AssetDetail> {
   return api<AssetDetail>(`/api/assets/${encodeURIComponent(id)}/versions`, {
     method: 'POST',

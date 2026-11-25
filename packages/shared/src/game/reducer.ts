@@ -442,13 +442,19 @@ function applyInactiveJudgment(ctx: Ctx, from: number, to: number): void {
   const fromTerrain = ctx.state.tiles[from].terrain;
   const toTerrain = ctx.state.tiles[to].terrain;
   const toBehavior = ctx.terrain.behaviorOf(toTerrain);
-  if (toBehavior && ctx.terrain.matchesInactivityFrom(toBehavior.enterInactivity, fromTerrain)) {
+  if (
+    toBehavior &&
+    ctx.terrain.matchesInactivityFrom(toBehavior.enterInactivity, fromTerrain, toTerrain)
+  ) {
     lose = true;
   }
   if (!lose) {
     for (const n of neighborsOf(to, ctx.geo)) {
       const behavior = ctx.terrain.behaviorOf(ctx.state.tiles[n].terrain);
-      if (!behavior || !ctx.terrain.matchesInactivityFrom(behavior.contactInactivity, fromTerrain)) {
+      if (
+        !behavior ||
+        !ctx.terrain.matchesInactivityFrom(behavior.contactInactivity, fromTerrain, toTerrain)
+      ) {
         continue;
       }
       const occ = ctx.state.tiles[n].soldier;

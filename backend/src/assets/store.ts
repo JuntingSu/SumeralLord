@@ -4,7 +4,7 @@
 // 文件布局：<dir>/<assetId>/v<version>.png、v<version>_preview.png；
 // @fastify/static 已把 /static/** 映射到 staticRoot，因此 URL 为 /static/assets/<assetId>/<file>。
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import {
@@ -18,6 +18,8 @@ import {
   validateTriggerMacroLogic,
   isTriggerMacroLogic,
   triggerComboPublishError,
+  isValidAssetId,
+  isValidTerrainAssetId,
 } from '@dl/shared';
 import type {
   AssetBatchResult,
@@ -45,11 +47,10 @@ import type {
   WorkshopSort,
 } from '@dl/shared';
 import type { Db } from '../db/client.js';
-import { assetMapRefs, assetSubscriptions, assetVersions, assets, userMaps } from '../db/schema.js';
+import { assetMapRefs, assetSubscriptions, assetVersions, assets, userMaps, users } from '../db/schema.js';
 import type { AssetRow, AssetSubscriptionRow, AssetVersionRow } from '../db/schema.js';
 import { decodePngDataUrlSized } from '../skin.js';
 
-const ASSET_ID_RE = /^[a-z]_[a-z0-9]{8}$/;
 const ASSET_PNG_WIDTH = 192;
 const ASSET_PNG_HEIGHT = 216;
 const COMBO_PREVIEW_WIDTH = 480;
@@ -91,6 +92,7 @@ export interface WorkshopListOptions {
 }
 
 interface ParsedInput {
+  id?: string;
   name: string;
   tags: string[];
   logic: TerrainLogic;
@@ -191,7 +193,11 @@ function parseInput(raw: unknown): ParsedInput {
       throw new AssetError(400, 'INVALID_PARAMS', `${key} 必须是 base64 data URL、null 或省略`);
     }
   }
+  if (input.id !== undefined && !isValidTerrainAssetId(input.id)) {
+    throw new AssetError(400, 'INVALID_PARAMS', '地形 id 必须以 terrain_ 开头，总长不超过 32');
+  }
   return {
+    id: input.id,
     name: input.name.trim(),
     tags: input.tags.map((t) => t.trim()),
     logic: input.logic,
@@ -287,7 +293,13 @@ export class AssetStore {
 
   createTerrain(userId: number, username: string, raw: unknown): AssetDetail {
     const input = parseInput(raw);
-    const id = this.newId();
+    const id = input.id ?? this.newId('terrain');
+    if (!isValidTerrainAssetId(id)) {
+      throw new AssetError(400, 'INVALID_PARAMS', '地形 id 必须以 terrain_ 开头，总长不超过 32');
+    }
+    if (this.assetRow(id)) {
+      throw new AssetError(409, 'INVALID_PARAMS', '地形 id 已存在');
+    }
     const now = Date.now();
     let textureFile: string | null = null;
     let previewFile: string | null = null;
@@ -452,6 +464,55 @@ export class AssetStore {
     return this.detail(id, userId)!;
   }
 
+  /** 修改未发布地形素材的 id；发布后锁定。 */
+  rename(userId: number, id: string, rawNewId: unknown): AssetDetail {
+    const asset = this.requireOwned(userId, id);
+    if (asset.kind !== 'terrain') {
+      throw new AssetError(400, 'INVALID_PARAMS', '只有地形素材可以修改 id');
+    }
+    const newId = typeof rawNewId === 'string' ? rawNewId.trim() : '';
+    if (!isValidTerrainAssetId(newId)) {
+      throw new AssetError(400, 'INVALID_PARAMS', '地形 id 必须以 terrain_ 开头，总长不超过 32');
+    }
+    if (newId === id) return this.detail(id, userId)!;
+    if (this.assetRow(newId)) throw new AssetError(409, 'INVALID_PARAMS', '地形 id 已存在');
+    const current = this.currentVersionRow(id);
+    if (!current) throw new AssetError(404, 'ASSET_NOT_FOUND', '素材不存在');
+    if (current.published || this.latestPublishedVersion(id) !== null) {
+      throw new AssetError(409, 'INVALID_PARAMS', '地形已发布，不能修改 id');
+    }
+    const referenced = this.db
+      .select({ mapId: assetMapRefs.mapId })
+      .from(assetMapRefs)
+      .where(eq(assetMapRefs.assetId, id))
+      .all();
+    if (referenced.length > 0) {
+      throw new AssetError(409, 'INVALID_PARAMS', '地形已被地图引用，不能修改 id');
+    }
+    const oldDir = this.assetDir(id);
+    const newDir = this.assetDir(newId);
+    if (existsSync(newDir)) throw new AssetError(409, 'INVALID_PARAMS', '地形 id 已存在');
+    let moved = false;
+    try {
+      if (existsSync(oldDir)) {
+        renameSync(oldDir, newDir);
+        moved = true;
+      }
+      this.db.transaction((tx) => {
+        tx.update(assets).set({ id: newId }).where(eq(assets.id, id)).run();
+        tx.update(assetVersions).set({ assetId: newId }).where(eq(assetVersions.assetId, id)).run();
+        tx.update(assetSubscriptions).set({ assetId: newId }).where(eq(assetSubscriptions.assetId, id)).run();
+        tx.update(assetMapRefs).set({ assetId: newId }).where(eq(assetMapRefs.assetId, id)).run();
+      });
+    } catch (err) {
+      if (moved && existsSync(newDir) && !existsSync(oldDir)) {
+        try { renameSync(newDir, oldDir); } catch { /* 保留原始错误 */ }
+      }
+      throw err;
+    }
+    return this.detail(newId, userId)!;
+  }
+
   publish(userId: number, id: string): AssetDetail {
     const asset = this.requireOwned(userId, id);
     const current = this.currentVersionRow(id);
@@ -571,6 +632,7 @@ export class AssetStore {
     if (scope === 'mine') {
       fromSql = sql`
         assets a
+        LEFT JOIN users u ON u.id = a.owner_id
         JOIN current c ON c.asset_id = a.id
         JOIN asset_versions v ON v.asset_id = a.id AND v.version = c.version
         LEFT JOIN latest_pub lp ON lp.asset_id = a.id
@@ -578,6 +640,7 @@ export class AssetStore {
     } else if (scope === 'subscribed') {
       fromSql = sql`
         assets a
+        LEFT JOIN users u ON u.id = a.owner_id
         JOIN asset_subscriptions s ON s.asset_id = a.id AND s.user_id = ${userId}
         JOIN asset_versions v ON v.asset_id = a.id AND v.version = s.version
         LEFT JOIN latest_pub lp ON lp.asset_id = a.id
@@ -585,6 +648,7 @@ export class AssetStore {
     } else {
       fromSql = sql`
         assets a
+        LEFT JOIN users u ON u.id = a.owner_id
         JOIN latest_pub lp ON lp.asset_id = a.id
         JOIN asset_versions v ON v.asset_id = a.id AND v.version = lp.version
       `;
@@ -596,7 +660,7 @@ export class AssetStore {
         a.id AS id,
         a.kind AS kind,
         a.owner_id AS owner_id,
-        a.author AS author,
+        COALESCE(u.username, a.author) AS author,
         v.version AS version,
         v.name AS name,
         v.tags AS tags,
@@ -653,7 +717,7 @@ export class AssetStore {
     }
     if (search) {
       assetWhere.push(
-        sql`(v.name LIKE ${pattern} OR v.tags LIKE ${pattern} OR a.author LIKE ${pattern})`,
+        sql`(v.name LIKE ${pattern} OR v.tags LIKE ${pattern} OR COALESCE(u.username, a.author) LIKE ${pattern})`,
       );
       mapWhere.push(
         sql`(m.title LIKE ${pattern} OR m.tags LIKE ${pattern} OR m.author LIKE ${pattern})`,
@@ -672,7 +736,7 @@ export class AssetStore {
         'asset' AS item_type,
         a.id AS id,
         v.name AS title,
-        a.author AS author,
+        COALESCE(u.username, a.author) AS author,
         v.tags AS tags,
         v.updated_at AS updated_at,
         (SELECT COUNT(*) FROM asset_map_refs r
@@ -696,6 +760,7 @@ export class AssetStore {
         NULL AS has_triggers,
         NULL AS likes
       FROM assets a
+      LEFT JOIN users u ON u.id = a.owner_id
       JOIN latest_pub lp ON lp.asset_id = a.id
       JOIN asset_versions v ON v.asset_id = a.id AND v.version = lp.version
       WHERE ${sql.join(assetWhere, sql` AND `)}
@@ -772,7 +837,7 @@ export class AssetStore {
       type: row.asset_kind === 'trigger_combo' ? 'trigger_combo' : 'terrain',
       id: row.id,
       title: row.title,
-      author: row.author,
+      author: this.usernameOf(row.owner_id) ?? row.author,
       tags: parseTags(row.tags),
       updatedAt: row.updated_at,
       heat: row.heat,
@@ -983,6 +1048,16 @@ export class AssetStore {
 
   // ---------- 内部 ----------
 
+  /** 作者动态跟随用户名；用户不存在时回退到创建时快照。 */
+  private usernameOf(userId: number): string | null {
+    const row = this.db
+      .select({ username: users.username })
+      .from(users)
+      .where(eq(users.id, userId))
+      .get();
+    return row?.username ?? null;
+  }
+
   private newId(prefix = 't'): string {
     for (let i = 0; i < 20; i++) {
       const id = `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 8)}`;
@@ -992,7 +1067,7 @@ export class AssetStore {
   }
 
   private assetRow(id: string): AssetRow | undefined {
-    if (!ASSET_ID_RE.test(id)) return undefined;
+    if (!isValidAssetId(id)) return undefined;
     return this.db.select().from(assets).where(eq(assets.id, id)).get();
   }
 
@@ -1084,7 +1159,7 @@ export class AssetStore {
       kind: asset.kind as AssetKind,
       ownerId: asset.ownerId,
       name: version.name,
-      author: asset.author,
+      author: this.usernameOf(asset.ownerId) ?? asset.author,
       tags: parseTags(version.tags),
       version: version.version,
       published: !!version.published,
@@ -1113,7 +1188,7 @@ export class AssetStore {
       kind: row.kind as AssetKind,
       ownerId: row.owner_id,
       name: row.name,
-      author: row.author,
+      author: this.usernameOf(row.owner_id) ?? row.author,
       tags: parseTags(row.tags),
       version: row.version,
       published: !!row.published,
@@ -1159,7 +1234,7 @@ export class AssetStore {
   }
 
   private assetDir(assetId: string): string {
-    if (!ASSET_ID_RE.test(assetId)) {
+    if (!isValidAssetId(assetId)) {
       throw new AssetError(400, 'INVALID_PARAMS', '素材 id 非法');
     }
     return path.join(this.dir, assetId);

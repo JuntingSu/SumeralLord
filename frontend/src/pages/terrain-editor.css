@@ -1,0 +1,1735 @@
+/* 地形编辑器：复用 macro-editor 的仪表盘 token/顶栏/表单，只补地形专用区域。 */
+.tre-app {
+  --info-w: 320px;
+  --right-w: 378px;
+  --publish: #237a4d;
+  --publish-hover: #1f6d43;
+  --tre-in: #7fa9e9;
+  --tre-out: #66c795;
+  --tre-both: #dcb069;
+}
+.tre-app .btn.primary {
+  background: var(--publish);
+  border-color: var(--publish);
+  color: #fff;
+}
+.tre-app .btn.primary:hover {
+  background: var(--publish-hover);
+  border-color: var(--publish-hover);
+  color: #fff;
+}
+.tre-app .brand-name {
+  display: inline;
+}
+
+/* ---------- top bar ---------- */
+.tre-terrain-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  min-width: 0;
+  flex: 0 1 auto;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.tre-terrain-switch:hover {
+  background: var(--card);
+  border-color: var(--line);
+}
+.tre-terrain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 550;
+  border: 1px solid var(--eff-line);
+  background: var(--eff-soft);
+  color: var(--eff);
+  white-space: nowrap;
+}
+.tre-terrain-switch .ms-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tre-terrain-switch .chev {
+  color: var(--dim);
+  display: flex;
+}
+.tre-version-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.tre-version-chip .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.tre-version-chip[data-state="published"] .dot {
+  background: var(--ok);
+}
+.tre-inspector-toggle {
+  display: none;
+}
+.tre-app .issue-pill .lbl {
+  white-space: nowrap;
+}
+
+/* ---------- work area ---------- */
+.tre-work {
+  flex: 1;
+  display: grid;
+  grid-template-columns: var(--info-w) minmax(0, 1fr) var(--right-w);
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+.tre-work.rules-mode {
+  grid-template-columns: var(--info-w) minmax(0, 1fr);
+}
+.tre-work.rules-mode .tre-right {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--right-w);
+  transform: translateX(104%);
+  z-index: 45;
+  transition: transform var(--dur) var(--ease);
+  box-shadow: -28px 0 60px rgba(0, 0, 0, 0.38);
+}
+.tre-work.rules-mode.inspector-open .tre-right {
+  transform: none;
+}
+.tre-work.rules-mode .tre-inspector-toggle {
+  display: inline-flex;
+}
+.tre-info {
+  background: var(--surface-left);
+  border-right: 1px solid var(--region-line);
+  box-shadow: 1px 0 0 var(--seam);
+}
+.tre-right {
+  background: var(--surface-right);
+  border-left: 1px solid var(--region-line);
+  box-shadow: -1px 0 0 var(--seam);
+}
+.tre-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  border-right: 1px solid var(--region-line);
+  overflow: hidden;
+}
+.tre-app .panel-scroll {
+  padding: 14px 16px 28px;
+  gap: 18px;
+}
+
+/* ---------- left identity ---------- */
+.tre-identity {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.tre-hex-thumb {
+  width: 72px;
+  height: 83px;
+  position: relative;
+  flex: none;
+}
+.tre-hex-thumb .hex-img {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  background: var(--surface-2) center/cover no-repeat;
+}
+.tre-hex-thumb .hex-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tre-identity-main {
+  flex: 1;
+  min-width: 0;
+}
+.tre-identity-main .inp {
+  height: 34px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.tre-meta {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tre-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--dim);
+}
+.tre-meta-row .k {
+  width: 30px;
+  flex: none;
+  color: var(--dim);
+}
+.tre-id-group {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  height: 27px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.tre-id-prefix {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--dim);
+  padding: 0 4px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.tre-id-suffix {
+  border: 0;
+  background: transparent;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-soft);
+  padding: 0 4px;
+  outline: none;
+}
+.tre-id-suffix:focus {
+  background: var(--card);
+}
+.tre-id-suffix.err {
+  color: var(--danger);
+}
+.tre-id-suffix:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.tre-id-copy {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dim);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.tre-id-copy:hover {
+  color: var(--text);
+}
+.tre-lock {
+  color: var(--dim);
+  display: flex;
+  padding-right: 4px;
+}
+.tre-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #2b3a51, #1a2534);
+  border: 1px solid var(--line-strong);
+  color: var(--text-soft);
+  font-size: 9px;
+  font-weight: 600;
+}
+.tre-meta-row .v {
+  min-width: 0;
+  flex: 1;
+  color: var(--text-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tre-id-hint {
+  margin-top: 6px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.tre-id-hint.err {
+  color: var(--danger);
+}
+
+/* ---------- connectivity ---------- */
+.tre-conn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.tre-conn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  text-align: left;
+  min-width: 0;
+  cursor: pointer;
+  color: var(--text-soft);
+}
+.tre-conn:hover {
+  background: var(--card);
+  border-color: var(--line-strong);
+}
+.tre-conn[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-dim);
+}
+.tre-conn .diagram {
+  width: 30px;
+  height: 24px;
+  flex: none;
+  color: var(--dim);
+}
+.tre-conn[aria-pressed="true"] .diagram {
+  color: var(--accent);
+}
+.tre-conn-name {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.tre-conn-sub {
+  display: block;
+  font-size: 9.5px;
+  color: var(--muted);
+  line-height: 1.3;
+  margin-top: 2px;
+}
+.tre-conn .check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+  opacity: 0;
+}
+.tre-conn[aria-pressed="true"] .check {
+  opacity: 1;
+}
+.tre-attr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  min-width: 0;
+}
+.tre-attr-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.tre-switch {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--surface-3);
+  border: 1px solid var(--line-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.tre-switch::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  top: 2px;
+  left: 2px;
+  transition: left var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.tre-switch[aria-checked="true"] {
+  background: var(--eff-soft);
+  border-color: var(--eff-line);
+}
+.tre-switch[aria-checked="true"]::after {
+  left: 18px;
+  background: var(--eff);
+}
+.tre-switch[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tre-counter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tre-counter .inp {
+  width: 72px;
+  height: 28px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 0 7px;
+}
+.tre-mini {
+  width: 26px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  cursor: pointer;
+}
+.tre-mini:hover {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.tre-mini[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tre-inf-btn {
+  width: 26px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  cursor: pointer;
+}
+.tre-inf-btn:hover {
+  background: var(--card);
+  color: var(--text);
+}
+.tre-inf-btn[aria-pressed="true"] {
+  border-color: var(--eff-line);
+  background: var(--eff-soft);
+  color: var(--eff);
+}
+.tre-attr-note {
+  margin-top: 7px;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--dim);
+}
+.tre-attr-note.warn {
+  color: var(--warn);
+}
+
+/* ---------- inactivity ---------- */
+.tre-act-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.tre-act-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.tre-token-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 7px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  cursor: pointer;
+  text-align: left;
+}
+.tre-token-btn:hover {
+  background: var(--card);
+  border-color: var(--line-strong);
+}
+.tre-token-btn .lbl {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tre-token-btn .chev {
+  color: var(--dim);
+  display: flex;
+}
+.tre-swatch {
+  width: 18px;
+  height: 21px;
+  flex: none;
+  background: var(--surface-2) center/cover no-repeat;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+.tre-swatch[data-kind="none"] {
+  clip-path: none;
+  border-radius: 4px;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+}
+.tre-swatch[data-kind="any"] {
+  clip-path: none;
+  border-radius: 4px;
+  background: var(--card);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.tre-swatch[data-kind="void"] {
+  clip-path: none;
+  border-radius: 4px;
+  border: 1px dashed var(--line-strong);
+  background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--card) 0 50%) 0 0/8px 8px;
+}
+.tre-act-note {
+  margin-top: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  padding: 9px 10px;
+}
+.tre-act-diagram {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 7px;
+  font-size: 10px;
+  color: var(--dim);
+  flex-wrap: wrap;
+}
+.tre-act-node {
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-soft);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.tre-act-node.self {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+.tre-act-arrow {
+  color: var(--dim);
+  font-size: 11px;
+}
+.tre-act-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.tre-act-line + .tre-act-line {
+  margin-top: 5px;
+}
+.tre-act-line .k {
+  flex: none;
+  color: var(--muted);
+  min-width: 46px;
+}
+.tre-act-line b {
+  color: var(--text-soft);
+  font-weight: 550;
+}
+.tre-act-line .tre-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.tre-move-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-soft);
+}
+.tre-move-summary .num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.tre-move-summary .cap {
+  font-size: 10px;
+  color: var(--dim);
+}
+
+/* ---------- pop menu ---------- */
+.tre-popmenu {
+  position: fixed;
+  z-index: 130;
+  min-width: 248px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.46);
+  padding: 6px;
+}
+.tre-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 7px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.tre-pop-head .spacer {
+  flex: 1;
+}
+.tre-pop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.tre-pop-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  text-align: left;
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 0;
+  background: none;
+  cursor: pointer;
+}
+.tre-pop-opt:hover {
+  background: var(--card);
+  color: var(--text);
+}
+.tre-pop-opt.on {
+  border-color: var(--accent-line);
+  background: var(--accent-dim);
+  color: var(--text);
+}
+.tre-pop-opt .swatch {
+  width: 20px;
+  height: 23px;
+}
+.tre-pop-opt .txt {
+  min-width: 0;
+}
+.tre-pop-opt .txt b {
+  display: block;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.tre-pop-opt .txt span {
+  display: block;
+  font-size: 8.5px;
+  color: var(--dim);
+  line-height: 1.3;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tre-pop-note {
+  padding: 7px 6px 3px;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--dim);
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+}
+
+/* ---------- center tabs / board ---------- */
+.tre-center-head {
+  flex: 0 0 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-3);
+  position: relative;
+  z-index: 3;
+}
+.tre-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  position: relative;
+  white-space: nowrap;
+  background: none;
+  cursor: pointer;
+}
+.tre-tab:hover {
+  background: var(--card);
+  color: var(--text);
+}
+.tre-tab[aria-selected="true"] {
+  background: var(--card);
+  color: var(--text);
+}
+.tre-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -7px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.tre-tab .count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  line-height: 15px;
+}
+.tre-tab-spacer {
+  flex: 1;
+}
+.tre-center-head .hint {
+  font-size: 11px;
+  color: var(--dim);
+}
+.tre-neighbor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.tre-toolbar {
+  flex: 0 0 auto;
+  padding: 10px 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tre-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.tre-side-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tre-side-toggle .sw {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+.tre-side-toggle[data-side="in"][aria-pressed="true"] {
+  border-color: var(--tre-in);
+  background: rgba(127, 169, 233, 0.17);
+  color: var(--tre-in);
+}
+.tre-side-toggle[data-side="in"][aria-pressed="true"] .sw {
+  background: var(--tre-in);
+}
+.tre-side-toggle[data-side="out"][aria-pressed="true"] {
+  border-color: var(--tre-out);
+  background: rgba(102, 199, 149, 0.15);
+  color: var(--tre-out);
+}
+.tre-side-toggle[data-side="out"][aria-pressed="true"] .sw {
+  background: var(--tre-out);
+}
+.tre-side-toggle .n {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  opacity: 0.8;
+}
+.tre-tool-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+  flex: none;
+  margin: 0 1px;
+}
+.tre-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tre-chip-btn:hover {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.tre-chip-btn[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+.tre-ring-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.tre-ring-btns .rb {
+  width: 22px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+  background: none;
+  cursor: pointer;
+}
+.tre-ring-btns .rb:hover {
+  background: var(--card);
+  color: var(--text);
+}
+.tre-ring-btns .rb.on {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+.tre-board-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px 4px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(141, 185, 234, 0.06), transparent 58%),
+    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px) 0 0/18px 18px;
+}
+.tre-board-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 52%, rgba(9, 12, 18, 0.55) 100%);
+  pointer-events: none;
+}
+.tre-board-stage .rhb-board {
+  position: relative;
+  z-index: 1;
+}
+.tre-board-readout {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(15, 19, 27, 0.86);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.tre-board-readout .d {
+  color: var(--text-soft);
+}
+.tre-board-legend {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--dim);
+  pointer-events: none;
+}
+.tre-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tre-legend-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.tre-board-foot {
+  flex: 0 0 auto;
+  padding: 8px 14px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.tre-sel-chips {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 22px;
+  flex-wrap: wrap;
+}
+.tre-sel-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+.tre-sel-group .g-label {
+  font-size: 10px;
+  color: var(--dim);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.tre-sel-group .g-label .sw {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.tre-sel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 21px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.tre-sel-chip button {
+  color: var(--dim);
+  display: flex;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.tre-sel-chip button:hover {
+  color: var(--danger);
+}
+.tre-sel-more {
+  font-size: 9.5px;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  align-self: center;
+}
+.tre-empty-chips {
+  font-size: 10px;
+  color: var(--dim);
+  line-height: 22px;
+}
+.tre-board-warning {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--warn);
+}
+.tre-board-warning.on {
+  display: flex;
+}
+
+/* ---------- rules view ---------- */
+.tre-rules-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tre-rules-context {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.tre-context-thumb {
+  width: 24px;
+  height: 28px;
+  flex: none;
+  background: var(--surface-3) center/cover no-repeat;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+.tre-context-text {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tre-context-text b {
+  color: var(--text-soft);
+  font-weight: 550;
+}
+.tre-context-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--dim);
+}
+.tre-rules-view .tge-terrain {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 0;
+  min-height: 0;
+  padding: 0;
+  background: var(--bg);
+  font: 13px/1.5 var(--font-body);
+  color: var(--text);
+}
+.tre-rules-view .tge-rule-list {
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface-left);
+  padding: 6px;
+  min-height: 0;
+}
+.tre-rules-view .tge-rule-head {
+  padding: 0 4px 6px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.tre-rules-view .tge-rule-item {
+  border-color: transparent;
+  background: transparent;
+  border-radius: 6px;
+  padding: 7px 8px;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.tre-rules-view .tge-rule-item:hover {
+  background: var(--card);
+  color: var(--text-soft);
+}
+.tre-rules-view .tge-rule-item-on {
+  border-color: var(--line-strong);
+  background: var(--card);
+  color: var(--text);
+}
+.tre-rules-view .tge-terrain-main {
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px 12px;
+  gap: 8px;
+}
+.tre-rules-view .tge-terrain-bar {
+  background: var(--surface-2);
+  border-color: var(--line);
+  border-radius: 7px;
+}
+.tre-rules-view .tge-root {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  min-width: 0;
+  max-width: 860px;
+  margin: 0 auto;
+}
+.tre-rules-view .tge-footer {
+  border-top-color: var(--line);
+}
+
+/* ---------- right inspector ---------- */
+.tre-right .panel-scroll {
+  padding: 14px 16px 28px;
+  gap: 18px;
+}
+.tre-right .panel-head .icon-btn {
+  display: none;
+}
+.tre-work.rules-mode .tre-right .panel-head .icon-btn {
+  display: inline-flex;
+}
+@media (max-width: 1200px) {
+  .tre-right .panel-head .icon-btn {
+    display: inline-flex;
+  }
+}
+.tre-specimen-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.tre-specimen-wrap {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 196px;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+.tre-specimen-wrap[data-bg="grid"] {
+  background-color: #151a23;
+  background-image:
+    linear-gradient(45deg, #1c2330 25%, transparent 25%),
+    linear-gradient(-45deg, #1c2330 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1c2330 75%),
+    linear-gradient(-45deg, transparent 75%, #1c2330 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+.tre-specimen-wrap[data-bg="dark"] {
+  background: var(--bg);
+}
+.tre-specimen-wrap[data-bg="light"] {
+  background: #dfe6ef;
+}
+.tre-specimen {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 238px;
+}
+.tre-specimen-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tre-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.tre-seg button {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: var(--dim);
+  white-space: nowrap;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.tre-seg button:hover {
+  color: var(--text);
+}
+.tre-seg button.on {
+  background: var(--card-2);
+  color: var(--text-soft);
+}
+.tre-specimen-label {
+  font-size: 10px;
+  color: var(--dim);
+}
+.tre-skin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tre-skin-meta {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--dim);
+}
+.tre-color-well {
+  width: 34px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+  cursor: pointer;
+}
+.tre-color-well input[type="color"] {
+  width: 46px;
+  height: 40px;
+  margin: -6px;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+.tre-color-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-soft);
+  letter-spacing: 0.04em;
+}
+.tre-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 0;
+}
+.tre-preview-hex {
+  width: 34px;
+  height: 39px;
+  flex: none;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  background: var(--surface-2) center/cover no-repeat;
+}
+.tre-preview-meta {
+  flex: 1;
+  min-width: 0;
+}
+.tre-preview-meta b {
+  display: block;
+  font-size: 11px;
+  color: var(--text-soft);
+  font-weight: 550;
+}
+.tre-preview-meta span {
+  display: block;
+  font-size: 9.5px;
+  color: var(--dim);
+  margin-top: 1px;
+}
+.tre-behavior {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.tre-behavior-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.tre-behavior-row .k {
+  color: var(--muted);
+}
+.tre-behavior-row .v {
+  color: var(--text-soft);
+}
+.tre-check-list {
+  display: flex;
+  flex-direction: column;
+}
+.tre-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  cursor: default;
+}
+.tre-check-item:last-child {
+  border-bottom: 0;
+}
+.tre-check-item[data-goto] {
+  cursor: pointer;
+}
+.tre-check-item[data-goto]:hover .ct b {
+  color: var(--text);
+}
+.tre-check-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  color: var(--dim);
+  margin-top: 1px;
+}
+.tre-check-dot.ok {
+  border-color: var(--eff-line);
+  background: var(--eff-soft);
+  color: var(--eff);
+}
+.tre-check-dot.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.tre-check-dot.err {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.tre-check-item .ct {
+  flex: 1;
+  min-width: 0;
+}
+.tre-check-item .ct b {
+  display: block;
+  color: var(--text-soft);
+  font-weight: 550;
+  font-size: 11.5px;
+}
+.tre-check-item .ct span {
+  display: block;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 1.45;
+  margin-top: 1px;
+}
+.tre-publish-box {
+  margin-top: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  padding: 9px;
+}
+.tre-publish-box .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tre-publish-box .row .btn {
+  flex: 1;
+}
+.tre-publish-box .note {
+  margin-top: 7px;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.tre-version-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  font-size: 10px;
+  color: var(--dim);
+}
+.tre-version-line b {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+/* ---------- texture modal ---------- */
+.tre-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 8, 12, 0.74);
+  backdrop-filter: blur(3px);
+}
+.tre-modal {
+  width: min(1040px, calc(100vw - 48px));
+  height: min(760px, calc(100dvh - 64px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--region-line);
+  border-radius: 12px;
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.55);
+}
+.tre-modal-head {
+  flex: 0 0 54px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-3);
+}
+.tre-modal-head .mt {
+  min-width: 0;
+}
+.tre-modal-head .mt b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.tre-modal-head .mt span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--dim);
+  margin-top: 1px;
+}
+.tre-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.tre-modal-body .crop-editor,
+.tre-modal-body > div {
+  height: 100%;
+}
+.tre-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+}
+
+
+.tre-message {
+  flex: 0 0 auto;
+  padding: 7px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.tre-message.error {
+  border-bottom-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: #f3b1b1;
+}
+.tre-conn[disabled],
+.tre-chip-btn[disabled],
+.tre-token-btn[disabled],
+.tre-inf-btn[disabled],
+.tre-sel-chip button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tre-pop-opt .tre-swatch {
+  width: 20px;
+  height: 23px;
+}
+.tre-crop .bg-slate-700 {
+  background: var(--card) !important;
+  color: var(--text-soft) !important;
+}
+.tre-crop .hover\:bg-slate-600:hover {
+  background: var(--card-2) !important;
+}
+.tre-crop .bg-slate-800 {
+  background: var(--surface-2) !important;
+  color: var(--text-soft) !important;
+}
+.tre-crop .hover\:bg-slate-700:hover {
+  background: var(--card) !important;
+}
+.tre-crop .bg-emerald-600 {
+  background: var(--publish) !important;
+}
+.tre-crop .hover\:bg-emerald-500:hover {
+  background: var(--publish-hover) !important;
+}
+.tre-crop .border-slate-600 {
+  border-color: var(--line-strong) !important;
+}
+.tre-crop .text-slate-300,
+.tre-crop .text-slate-400,
+.tre-crop .text-slate-500 {
+  color: var(--muted) !important;
+}
+.tre-crop .bg-slate-900 {
+  background: var(--bg) !important;
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1200px) {
+  .tre-work {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .tre-right {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 370px;
+    transform: translateX(104%);
+    z-index: 45;
+    transition: transform var(--dur) var(--ease);
+    box-shadow: -28px 0 60px rgba(0, 0, 0, 0.38);
+  }
+  .tre-work.inspector-open .tre-right {
+    transform: none;
+  }
+  .tre-inspector-toggle {
+    display: inline-flex;
+  }
+  .tre-work.rules-mode {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+  .tre-sel-group {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 880px) {
+  .tre-app {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .tre-work {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .tre-info,
+  .tre-center,
+  .tre-right {
+    position: static !important;
+    width: auto !important;
+    min-width: 0;
+    transform: none !important;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--region-line);
+    box-shadow: none;
+  }
+  .tre-info {
+    flex: none;
+  }
+  .tre-center {
+    flex: none;
+    min-height: 700px;
+  }
+  .tre-neighbor {
+    min-height: 650px;
+  }
+  .tre-right {
+    flex: none;
+    display: flex;
+  }
+  .tre-app .panel-scroll,
+  .tre-right .panel-scroll {
+    overflow: visible;
+  }
+  .tre-rules-view {
+    min-height: 700px;
+  }
+  .tre-rules-view .tge-terrain {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .tre-rules-view .tge-rule-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    max-height: none;
+  }
+  .tre-rules-view .tge-terrain-main {
+    overflow: visible;
+  }
+  .tre-specimen-wrap {
+    max-width: 430px;
+    margin: 0 auto;
+  }
+  .tre-board-stage {
+    padding: 8px 6px 2px;
+  }
+  .tre-modal {
+    width: calc(100vw - 20px);
+    height: calc(100dvh - 20px);
+  }
+}
+@media (max-width: 760px) {
+  .tre-app .top .btn .lbl {
+    display: none;
+  }
+  .tre-app .top .btn {
+    padding: 0 9px;
+  }
+  .tre-app .issue-pill .lbl {
+    display: none;
+  }
+  .tre-app .issue-pill {
+    padding: 0 7px;
+  }
+  .tre-pop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .tre-app .brand-name,
+  .tre-app .save-state,
+  .tre-version-chip,
+  .tre-app .crumbs {
+    display: none;
+  }
+  .tre-terrain-switch .ms-name {
+    max-width: 110px;
+  }
+  .tre-app .panel-head {
+    padding: 0 16px;
+  }
+  .tre-app .panel-scroll,
+  .tre-right .panel-scroll {
+    padding: 16px 16px 26px;
+  }
+  .tre-toolbar {
+    padding: 8px 16px 0;
+  }
+  .tre-board-foot {
+    padding: 8px 16px 12px;
+  }
+  .tre-sel-group {
+    flex: 1 1 100%;
+  }
+  .tre-board-readout {
+    left: 8px;
+    bottom: 8px;
+  }
+  .tre-board-legend {
+    display: none;
+  }
+  .tre-rules-context {
+    padding: 8px 16px;
+  }
+  .tre-center-head {
+    padding: 0 16px;
+  }
+  .tre-rules-view .tge-terrain-main {
+    padding: 10px 16px 12px;
+  }
+  .tre-rules-view .tge-rule-list {
+    padding: 6px 16px;
+  }
+  .tre-specimen-wrap {
+    margin: 0 auto;
+  }
+  .tre-seg button {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tre-app * {
+    transition-duration: 0.001ms !important;
+  }
+}

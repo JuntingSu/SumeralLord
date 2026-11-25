@@ -352,7 +352,7 @@ export function HexCropEditor({
           onClick={() => document.getElementById('hex-crop-file-input')?.click()}
           className="rounded bg-slate-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-600"
         >
-          📁 上传图片
+          上传图片
         </button>
         <input
           id="hex-crop-file-input"

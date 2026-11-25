@@ -2,7 +2,15 @@
 import type { RelativeTile } from '../model/profile';
 
 export type PickerRequest =
-  | { kind: 'relative'; title?: string; value?: RelativeTile; radius?: number }
+  | {
+      kind: 'relative';
+      title?: string;
+      value?: RelativeTile | RelativeTile[] | null;
+      radius?: number;
+      multiple?: boolean;
+      anchor?: number;
+      centerTexture?: string | null;
+    }
   | { kind: 'seatOrder'; title?: string; seats: number[]; value?: number[] }
   | { kind: 'list'; title: string; options: Array<{ value: string; label: string }>; value?: string };
 

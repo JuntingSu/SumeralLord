@@ -84,7 +84,7 @@ describe('结构与参数', () => {
     expect(codes(doc)).toContain('trigger.instance.list_not_allowed');
   });
 
-  it('地图上下文拒绝 relativeTile', () => {
+  it('地图上下文缺少锚点时 relativeTile 报锚点错误', () => {
     const doc = cloneDoc();
     doc.triggers![0].effects[1] = {
       op: 'spawn_soldier',
@@ -95,7 +95,38 @@ describe('结构与参数', () => {
         movement: { kind: 'literal', value: false },
       },
     };
-    expect(codes(doc)).toContain('trigger.instance.relative_tile_context');
+    expect(codes(doc)).toContain('trigger.instance.relative_tile_anchor');
+  });
+
+  it('地图上下文提供锚点后允许 relativeTile', () => {
+    const doc = cloneDoc();
+    doc.triggers![0].effects[1] = {
+      op: 'spawn_soldier',
+      params: {
+        tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } },
+        force: { kind: 'literal', value: 1 },
+        strength: { kind: 'literal', value: 1 },
+        movement: { kind: 'literal', value: false },
+      },
+    };
+    const issues = validateDocumentV4(doc, { ...DOC_CTX, anchor: 0 });
+    expect(issues.some((item) => item.code === 'trigger.instance.relative_tile_anchor')).toBe(false);
+  });
+
+  it('地图触发器自身 anchor 可满足 relativeTile', () => {
+    const doc = cloneDoc();
+    doc.triggers![0].anchor = 3;
+    doc.triggers![0].effects[1] = {
+      op: 'spawn_soldier',
+      params: {
+        tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } },
+        force: { kind: 'literal', value: 1 },
+        strength: { kind: 'literal', value: 1 },
+        movement: { kind: 'literal', value: false },
+      },
+    };
+    const issues = validateDocumentV4(doc, DOC_CTX);
+    expect(issues.some((item) => item.code === 'trigger.instance.relative_tile_anchor')).toBe(false);
   });
 
   it('activeWhen 未激活的参数出现即报错', () => {

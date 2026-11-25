@@ -83,10 +83,12 @@ export function TerrainTriggerEditorHost({
   rules,
   onChange,
   readOnly = false,
+  centerTexture = null,
 }: {
   rules: TriggerDefV4[];
   onChange: (rules: TriggerDefV4[]) => void;
   readOnly?: boolean;
+  centerTexture?: string | null;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(rules[0]?.id ?? null);
   const selected = rules.find((rule) => rule.id === selectedId) ?? rules[0];
@@ -154,6 +156,7 @@ export function TerrainTriggerEditorHost({
               rules={rules}
               onChange={onChange}
               readOnly={readOnly}
+              centerTexture={centerTexture}
             />
           </>
         ) : (
@@ -169,11 +172,13 @@ function RuleEditor({
   rules,
   onChange,
   readOnly,
+  centerTexture,
 }: {
   rule: TriggerDefV4;
   rules: TriggerDefV4[];
   onChange: (rules: TriggerDefV4[]) => void;
   readOnly: boolean;
+  centerTexture?: string | null;
 }) {
   const init = useRef<{ doc: EditorDoc; ids: UidAllocator; meta: TriggerMeta } | null>(null);
   if (!init.current) {
@@ -188,13 +193,19 @@ function RuleEditor({
   rulesRef.current = rules;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const pickers = useMemo(() => createTerrainPickerHost(), []);
+  const pickers = useMemo(() => createTerrainPickerHost({ centerTexture }), [centerTexture]);
   const profile = useMemo(() => createTerrainProfile({ pickers }), [pickers]);
   const issues = useMemo(() => profile.validate(state.doc, meta), [profile, state.doc, meta]);
 
+  const lastSerialized = useRef<string | null>(null);
   useEffect(() => {
     try {
       const def = profile.serialize(state.doc, meta) as TriggerDefV4;
+      const json = JSON.stringify(def);
+      if (lastSerialized.current === json) return;
+      const first = lastSerialized.current === null;
+      lastSerialized.current = json;
+      if (first) return;
       onChangeRef.current(rulesRef.current.map((entry) => (entry.id === rule.id ? def : entry)));
     } catch {
       // 条件为空等中间态不写回；校验区会提示。
