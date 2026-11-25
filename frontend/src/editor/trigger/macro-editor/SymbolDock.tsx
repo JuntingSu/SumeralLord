@@ -5,7 +5,7 @@ import { componentsOf, getComponent } from '@dl/shared';
 import { createDefaultNode } from '../editor/model/defaults';
 import { useDrag } from '../editor/ui/DragLayer';
 import { useEditorUi } from '../editor/ui/context';
-import { ParamControl } from '../editor/ui/ParamControl';
+import { ParamSlot } from '../editor/ui/slot/ParamSlot';
 import { Icon } from './Icon';
 import { SlotBlock, type SymbolSelect } from './SentenceCard';
 import { typeLabel, slotCardinalityLabel } from './model/labels';
@@ -557,7 +557,7 @@ function ValueInspector({
                 <div className="value-param" key={param.key}>
                   <span className="vp-key">{param.label ?? param.key}</span>
                   <span className="vp-val">
-                    <ParamControl
+                    <ParamSlot
                       node={node}
                       param={param}
                       value={node.params[param.key]}

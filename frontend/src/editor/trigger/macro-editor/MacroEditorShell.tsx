@@ -185,6 +185,7 @@ export function MacroEditorShell({
         holeOptions: api.holeOptions,
         holeTypes: Object.fromEntries(api.holes.map((hole) => [hole.name, hole.types])),
         renameHole: api.renameHole,
+        createHole: api.newHole,
       }}
     >
       <DragProvider>

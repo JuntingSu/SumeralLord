@@ -1,4 +1,4 @@
-// 宏体句子卡：display.template 直接驱动；参数位复用内联 ParamControl。
+// 宏体句子卡：display.template 直接驱动；参数位复用内联 ParamSlot。
 import type { ReactNode } from 'react';
 import type { ComponentDef, DisplaySegment, ParamDef, SlotDef } from '@dl/shared';
 import { getComponent } from '@dl/shared';
@@ -88,10 +88,6 @@ export function SentenceCard({
             param={param}
             path={param.key}
             accepted={accepted}
-            holes={holes}
-            slots={slots}
-            onNewHole={onNewHole}
-            onSelectSymbol={onSelectSymbol}
           />
         );
       }
@@ -113,10 +109,6 @@ export function SentenceCard({
                     param={param}
                     path={`patch.${param.key}`}
                     accepted={param.type.kind === 'static' ? param.type.accepted : []}
-                    holes={holes}
-                    slots={slots}
-                    onNewHole={onNewHole}
-                    onSelectSymbol={onSelectSymbol}
                   />
                 </span>
               );

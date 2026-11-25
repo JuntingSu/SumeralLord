@@ -25,6 +25,7 @@ export interface SlotOption {
   label: string;
   group?: string;
   disabled?: boolean;
+  meta?: Record<string, unknown>;
 }
 
 export interface SlotModel {
@@ -99,6 +100,9 @@ export function buildSlotModel(input: SlotInput): SlotModel {
   };
 }
 
+/** 下拉选项上限：超过则退回文本框（地块这类空间域常常很大）。 */
+export const SELECT_LIMIT = 32;
+
 /**
  * 枚举来源：类型静态 values 优先，其次类型声明域（地图势力等）。
  * 无地图时，状态路径回退到静态路径表；值引用回退到文档内 cid。
@@ -118,7 +122,12 @@ export function slotOptions(slot: SlotModel): SlotOption[] | null {
   }
   if (typeId === 'statePath') {
     const options = slot.mapView ? slot.mapView.paths() : statePathOptions();
-    return options.map((entry) => ({ value: entry.value, label: entry.label, group: entry.group }));
+    return options.map((entry) => ({
+      value: entry.value,
+      label: entry.label,
+      group: entry.group,
+      meta: entry.meta,
+    }));
   }
   if (typeId === 'valueCid') {
     const options = slot.doc.values
@@ -131,6 +140,11 @@ export function slotOptions(slot: SlotModel): SlotOption[] | null {
   }
   if (type.domainSource) {
     if (!slot.mapView) return null;
+    // 地块是空间域：大图不物化选项，避免每次渲染枚举全部地块。
+    if (typeId === 'tile') {
+      const geo = slot.mapView.geometry();
+      if (geo.rows * geo.columns > SELECT_LIMIT) return null;
+    }
     const options = domainOptions(typeId, { map: slot.mapView, typeId });
     return options.length > 0
       ? options.map((entry) => ({
@@ -138,6 +152,7 @@ export function slotOptions(slot: SlotModel): SlotOption[] | null {
           label: entry.label,
           group: entry.group,
           disabled: entry.disabled,
+          meta: entry.meta,
         }))
       : null;
   }

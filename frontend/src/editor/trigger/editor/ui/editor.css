@@ -986,3 +986,110 @@
 .tge-terrain select {
   font: inherit;
 }
+
+/* ---------- 参数槽（主框 + "…" 入口） ---------- */
+.tge-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.tge-slot > .tge-input,
+.tge-slot > .tge-select {
+  min-width: 0;
+}
+.tge-input-invalid {
+  border-color: #b45454;
+  box-shadow: 0 0 0 1px rgba(180, 84, 84, 0.35);
+}
+.tge-slot-more {
+  flex: none;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  line-height: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--tge-muted);
+  cursor: pointer;
+}
+.tge-slot-more:hover {
+  background: #222b3d;
+  border-color: var(--tge-line-2);
+  color: var(--tge-text);
+}
+.tge-slot-more:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* "…" 菜单：真实位置（fixed）跟随按钮，入口不随值组件绑定消失 */
+.tge-slot-menu {
+  position: fixed;
+  z-index: 9500;
+  width: 272px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--tge-panel);
+  border: 1px solid var(--tge-line-2);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  color: var(--tge-text);
+  font: 12px/1.5 "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+}
+.tge-slot-menu-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  color: #e2e8f3;
+}
+.tge-slot-menu-type {
+  color: var(--tge-muted);
+}
+.tge-slot-menu-group {
+  padding: 6px 6px 2px;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-slot-menu-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--tge-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tge-slot-menu-item:hover {
+  background: #222b3d;
+}
+.tge-slot-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tge-slot-menu-hint {
+  flex: none;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-slot-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--tge-line-2);
+}
+.tge-slot-menu-empty {
+  padding: 10px 8px;
+  color: var(--tge-muted);
+}

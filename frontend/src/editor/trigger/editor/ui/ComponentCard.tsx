@@ -6,7 +6,7 @@ import { familyOf, isMacroNode, nodeDef } from '../model/nodes';
 import { displayText } from '../model/summary';
 import type { EditorFocus, EditorNode } from '../model/types';
 import { Draggable } from './DragLayer';
-import { ParamControl } from './ParamControl';
+import { ParamSlot } from './slot/ParamSlot';
 import { SlotEditor } from './SlotEditor';
 import { useEditorUi, useNodeIssues } from './context';
 
@@ -122,7 +122,7 @@ export function ComponentCard({
               : undefined
             : node.params[param.key];
           return (
-            <ParamControl
+            <ParamSlot
               key={param.key}
               node={node}
               param={param}

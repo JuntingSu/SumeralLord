@@ -22,6 +22,8 @@ export interface EditorUiValue {
   holeTypes?: Record<string, string[]>;
   /** 宏 profile：洞改名需同步全部出现位置与展示文本 */
   renameHole?: (from: string, to: string) => void;
+  /** 宏 profile：新建参数洞并返回名字 */
+  createHole?: () => string;
 }
 
 const EditorUiContext = createContext<EditorUiValue | null>(null);

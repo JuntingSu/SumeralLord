@@ -77,17 +77,11 @@ describe('resolvePickers', () => {
     }
   });
 
-  it('地块在地图里用棋盘拾取，地形/宏里用编号输入', () => {
+  it('地块只有地图上下文提供棋盘拾取；地形/宏由参数槽直接输入编号', () => {
     const mapIds = resolvePickers(makeEnv({ context: 'map', typeId: 'tile' })).map((picker) => picker.id);
     expect(mapIds).toEqual(['builtin.tile']);
-    const terrainIds = resolvePickers(makeEnv({ context: 'terrain', typeId: 'tile' })).map(
-      (picker) => picker.id,
-    );
-    expect(terrainIds).toEqual(['builtin.tile.number']);
-    const macroIds = resolvePickers(makeEnv({ context: 'macro', typeId: 'tile' })).map(
-      (picker) => picker.id,
-    );
-    expect(macroIds).toEqual(['builtin.tile.number']);
+    expect(resolvePickers(makeEnv({ context: 'terrain', typeId: 'tile' }))).toEqual([]);
+    expect(resolvePickers(makeEnv({ context: 'macro', typeId: 'tile' }))).toEqual([]);
   });
 
   it('列表槽位按 list 能力裁剪：数值输入与地图点击只产标量', () => {

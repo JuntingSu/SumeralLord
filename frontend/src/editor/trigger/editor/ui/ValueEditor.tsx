@@ -1,4 +1,4 @@
-// 值编辑区：所有值切换条 + 当前值参数（复用 ComponentCard/ParamControl）。
+// 值编辑区：所有值切换条 + 当前值参数（复用 ComponentCard/ParamSlot）。
 import { countValueReferences, nodeCid } from '../model/nodes';
 import { nodeTitle } from '../model/summary';
 import { ComponentCard } from './ComponentCard';

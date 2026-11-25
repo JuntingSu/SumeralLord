@@ -1,11 +1,9 @@
 // 值输入方式（picker）注册表：声明产出类型 / 列表能力 / 适用范围 / 交互内容。
-// 填充参数时按页面元素（同节点其它参数、地图、文档）筛选候选；多个候选时由调用方弹选择器。
-import type { ComponentType } from 'react';
+// 参数槽的 "…" 菜单按页面元素（同节点其它参数、地图、文档）筛选候选。
 import type { ComponentFamily, LiteralValue, MapView, ParamDef, TypeId } from '@dl/shared';
 import { parseGenericTypeId } from '@dl/shared';
 import type { EditorContext, EditorDoc, EditorNode, EditorParam } from '../model/types';
 import type { PickerHost } from '../model/profile';
-import type { ParamControlProps } from '../ui/types';
 
 /** picker 运行环境：既能描述"填在哪"，也能读取页面元素值。 */
 export interface PickerEnv {
@@ -48,9 +46,7 @@ export interface PickerDescriptor {
   available?(env: PickerEnv): boolean;
   /** 越大越靠前；不参与"是否弹选择器"的判定。 */
   priority?: number;
-  /** 单候选时的内联控件。 */
-  Control?: ComponentType<ParamControlProps>;
-  /** 交互式拾取；多候选时必须有。返回 null 表示取消。 */
+  /** 交互式拾取；返回 null 表示取消。 */
   run?(env: PickerEnv): Promise<LiteralValue | null>;
 }
 
