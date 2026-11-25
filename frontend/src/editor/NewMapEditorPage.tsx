@@ -357,6 +357,11 @@ export default function NewMapEditorPage() {
     document.title = `${map?.title || editorId} · 数字领主地图工作室`;
   }, [editorId, map?.title]);
 
+  // 离开工作室（SPA 内跳转不会重载 index.html）时恢复站点默认标题
+  useEffect(() => () => {
+    document.title = '数字领主';
+  }, []);
+
   const requestLeave = useCallback(
     (action: () => void) => {
       if (!isWorkDirty()) {
