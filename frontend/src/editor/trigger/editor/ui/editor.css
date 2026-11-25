@@ -684,6 +684,57 @@
   min-width: 64px;
   font-size: 12px;
 }
+/* 输入方式选择：多个 picker 匹配同一参数位 */
+.tge-picker-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tge-picker-choice-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #1c2230;
+  border: 1px solid var(--tge-line-2);
+  border-radius: 6px;
+  color: var(--tge-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tge-picker-choice-item:hover {
+  background: #222b3d;
+  border-color: var(--tge-condition);
+}
+.tge-picker-choice-current {
+  border-color: var(--tge-condition);
+}
+.tge-picker-choice-label {
+  font-size: 13px;
+}
+.tge-picker-choice-hint {
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+/* 相对偏移数值输入 */
+.tge-offset-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tge-offset-input label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-offset-input .tge-input {
+  width: 80px;
+}
 .tge-hex-grid {
   display: flex;
   flex-direction: column;

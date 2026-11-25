@@ -12,7 +12,16 @@ export type PickerRequest =
       centerTexture?: string | null;
     }
   | { kind: 'seatOrder'; title?: string; seats: number[]; value?: number[] }
-  | { kind: 'list'; title: string; options: Array<{ value: string; label: string }>; value?: string };
+  | { kind: 'list'; title: string; options: Array<{ value: string; label: string }>; value?: string }
+  /** 相对偏移数值输入。 */
+  | { kind: 'offset'; title?: string; value?: RelativeTile | null; anchor?: number }
+  /** 输入方式选择：多个 picker 匹配同一参数位时使用。 */
+  | {
+      kind: 'choice';
+      title?: string;
+      options: Array<{ id: string; label: string; hint?: string }>;
+      value?: string;
+    };
 
 type PickerResolver = (value: unknown) => void;
 

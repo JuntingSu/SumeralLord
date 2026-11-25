@@ -32,6 +32,7 @@ export function PickerModals() {
   const [hover, setHover] = useState<RelativeHover | null>(null);
   const [seats, setSeats] = useState<number[]>([]);
   const [listValue, setListValue] = useState('');
+  const [offset, setOffset] = useState<{ q: number; r: number } | null>(null);
 
   useEffect(() => subscribePicker(() => force((value) => value + 1)), []);
 
@@ -52,6 +53,10 @@ export function PickerModals() {
       setSeats(request.value && request.value.length > 0 ? request.value : [...request.seats]);
     }
     if (request.kind === 'list') setListValue(request.value ?? request.options[0]?.value ?? '');
+    if (request.kind === 'offset') {
+      const current = request.value && !Array.isArray(request.value) ? request.value : null;
+      setOffset({ q: current?.q ?? 0, r: current?.r ?? 0 });
+    }
   }, [request]);
 
   useEffect(() => {
@@ -184,6 +189,47 @@ export function PickerModals() {
             </div>
           )}
           {request.kind === 'seatOrder' && <SeatOrder seats={seats} onChange={setSeats} />}
+          {request.kind === 'offset' && offset && (
+            <div className="tge-offset-input">
+              <label>
+                <span>Δq</span>
+                <input
+                  className="tge-input"
+                  type="number"
+                  autoFocus
+                  value={offset.q}
+                  onChange={(event) => setOffset({ ...offset, q: Number(event.target.value) })}
+                />
+              </label>
+              <label>
+                <span>Δr</span>
+                <input
+                  className="tge-input"
+                  type="number"
+                  value={offset.r}
+                  onChange={(event) => setOffset({ ...offset, r: Number(event.target.value) })}
+                />
+              </label>
+              <span className="rhb-picker-cap">
+                {request.anchor !== undefined ? `锚点 #${request.anchor} · 相对偏移` : '相对本地块 (0,0)'}
+              </span>
+            </div>
+          )}
+          {request.kind === 'choice' && (
+            <div className="tge-picker-choice">
+              {request.options.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`tge-picker-choice-item${request.value === option.id ? ' tge-picker-choice-current' : ''}`}
+                  onClick={() => resolvePicker(option.id)}
+                >
+                  <span className="tge-picker-choice-label">{option.label}</span>
+                  {option.hint && <span className="tge-picker-choice-hint">{option.hint}</span>}
+                </button>
+              ))}
+            </div>
+          )}
           {request.kind === 'list' && (
             <select
               className="tge-input tge-select"
@@ -208,14 +254,16 @@ export function PickerModals() {
           <button type="button" className="tge-mini" onClick={() => resolvePicker(null)}>
             取消
           </button>
-          <button
-            type="button"
-            className="tge-submit"
-            disabled={request.kind === 'relative' && selectedOffsets.length === 0}
-            onClick={() => resolvePicker(confirmValue(request, relative, seats, listValue))}
-          >
-            确定
-          </button>
+          {request.kind !== 'choice' && (
+            <button
+              type="button"
+              className="tge-submit"
+              disabled={request.kind === 'relative' && selectedOffsets.length === 0}
+              onClick={() => resolvePicker(confirmValue(request, relative, seats, listValue, offset))}
+            >
+              确定
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -227,9 +275,11 @@ function confirmValue(
   relative: RelativeTile | RelativeTile[] | null,
   seats: number[],
   listValue: string,
+  offset: { q: number; r: number } | null,
 ): unknown {
   if (request.kind === 'relative') return relative;
   if (request.kind === 'seatOrder') return seats;
+  if (request.kind === 'offset') return offset;
   return listValue;
 }
 

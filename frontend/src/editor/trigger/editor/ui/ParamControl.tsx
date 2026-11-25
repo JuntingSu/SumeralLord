@@ -9,8 +9,10 @@ import { createDefaultNode } from '../model/defaults';
 import { isComponentNode, isMacroNode, nodeCid, nodeDef, resolveValueNode } from '../model/nodes';
 import { ARG_TYPE, defaultValueFor, literalTypeFor, parseLiteral } from '../model/param-types';
 import { nodeSummary, paramSummary } from '../model/summary';
-import type { EditorNode, EditorParam } from '../model/types';
-import { resolveParamInput } from '../pickers/registry';
+import type { EditorDoc, EditorNode, EditorParam } from '../model/types';
+import type { EditorProfile } from '../model/profile';
+import { nodeParamOf, resolvePickers, type PickerDescriptor, type PickerEnv } from '../pickers/registry';
+import { requestPicker } from '../pickers/modal-service';
 import { useEditorUi, useParamIssues } from './context';
 import { DropZone } from './DragLayer';
 import { useFitWidth } from './use-fit-width';
@@ -53,16 +55,6 @@ export function ParamControl(props: ParamControlProps) {
   const error = issues.some((issue) => issue.severity === 'error');
   const label = param.label ?? param.key;
   const typeId = literalTypeFor(param, value) ?? accepted[0];
-  const registry =
-    isMacroNode(node) || !typeId
-      ? undefined
-      : resolveParamInput({
-          context: profile.context,
-          family: node.family,
-          op: node.op,
-          paramKey: param.key,
-          typeId,
-        });
 
   const tooltip = [
     label,
@@ -100,7 +92,6 @@ export function ParamControl(props: ParamControlProps) {
               typeId={typeId}
               accepted={accepted}
               disabled={disabled}
-              registry={registry}
               onChange={onChange}
             />
           )}
@@ -141,7 +132,6 @@ export function ParamControl(props: ParamControlProps) {
               typeId={typeId}
               accepted={accepted}
               disabled={disabled}
-              registry={registry}
               onChange={onChange}
             />
           )}
@@ -176,7 +166,6 @@ export function ParamControl(props: ParamControlProps) {
           typeId={typeId}
           accepted={accepted}
           disabled={disabled}
-          registry={registry}
           onChange={onChange}
         />
       </>
@@ -205,7 +194,6 @@ function ValueBody({
   typeId,
   accepted,
   disabled,
-  registry,
   onChange,
 }: {
   node: EditorNode;
@@ -215,10 +203,9 @@ function ValueBody({
   typeId: TypeId | undefined;
   accepted: TypeId[];
   disabled: boolean;
-  registry: ReturnType<typeof resolveParamInput>;
   onChange(next: EditorParam): void;
 }) {
-  const { state, dispatch, mapView, profile, slotLabels } = useEditorUi();
+  const { state, dispatch, mapView, profile, slotLabels, anchor } = useEditorUi();
 
   if (value?.kind === 'hole') {
     return (
@@ -261,14 +248,36 @@ function ValueBody({
     );
   }
 
-  if (registry) {
-    const Control = registry.Control;
-    return <Control {...{ node, param, value, path, accepted, profile, focus: false, disabled, onChange, onFocus: () => undefined }} />;
-  }
-
   if (!typeId) return <span className="tge-sentinel">—</span>;
 
   const multi = accepted.length > 1;
+  const pickerEnv = buildPickerEnv({
+    node,
+    param,
+    path,
+    typeId,
+    accepted,
+    value,
+    doc: state.doc,
+    mapView,
+    context: profile.context,
+    anchor,
+    pickers: profile.pickers,
+  });
+  const candidates = resolvePickers(pickerEnv);
+  const controlProps: ParamControlProps = {
+    node,
+    param,
+    value,
+    path,
+    accepted,
+    profile,
+    focus: false,
+    disabled,
+    onChange,
+    onFocus: () => undefined,
+  };
+
   return (
     <>
       {multi && (
@@ -285,15 +294,174 @@ function ValueBody({
           }
         />
       )}
-      <LiteralControl
-        node={node}
-        param={param}
-        typeId={typeId}
-        value={value?.kind === 'literal' ? value.value : undefined}
-        disabled={disabled}
-        onChange={(next) => onChange({ kind: 'literal', type: typeId, value: next })}
-      />
+      {candidates.length === 0 && (
+        <LiteralControl
+          node={node}
+          param={param}
+          typeId={typeId}
+          value={value?.kind === 'literal' ? value.value : undefined}
+          disabled={disabled}
+          onChange={(next) => onChange({ kind: 'literal', type: typeId, value: next })}
+        />
+      )}
+      {candidates.length === 1 && (() => {
+        const picker = candidates[0];
+        if (picker.Control) {
+          const Control = picker.Control;
+          return <Control {...controlProps} />;
+        }
+        if (picker.run) {
+          return (
+            <RunPickerButton
+              picker={picker}
+              env={pickerEnv}
+              typeId={typeId}
+              value={value}
+              disabled={disabled}
+              onChange={onChange}
+            />
+          );
+        }
+        return null;
+      })()}
+      {candidates.length > 1 && (
+        <PickerChoiceButton
+          candidates={candidates}
+          env={pickerEnv}
+          typeId={typeId}
+          value={value}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      )}
     </>
+  );
+}
+
+interface PickerEnvInput {
+  node: EditorNode;
+  param: ParamDef;
+  path: string;
+  typeId: TypeId;
+  accepted: TypeId[];
+  value: EditorParam | undefined;
+  doc: EditorDoc;
+  mapView: MapView | null;
+  context: EditorProfile['context'];
+  anchor?: number;
+  pickers: EditorProfile['pickers'];
+}
+
+function readNodeParam(node: EditorNode, path: string, key: string): EditorParam | undefined {
+  return nodeParamOf(node, path, key);
+}
+
+function buildPickerEnv(input: PickerEnvInput): PickerEnv {
+  const readParam = (key: string): EditorParam | undefined => readNodeParam(input.node, input.path, key);
+  const literalOf = (key: string) => {
+    const found = readParam(key);
+    return found?.kind === 'literal' ? found.value : undefined;
+  };
+  return {
+    context: input.context,
+    family: input.node.kind === 'component' ? input.node.family : undefined,
+    op: input.node.kind === 'component' ? input.node.op : '',
+    paramKey: input.param.key,
+    paramPath: input.path,
+    param: input.param,
+    typeId: input.typeId,
+    accepted: input.accepted,
+    node: input.node,
+    doc: input.doc,
+    mapView: input.mapView,
+    pickers: input.pickers,
+    current: input.value?.kind === 'literal' ? input.value.value : undefined,
+    anchor: input.anchor,
+    readParam,
+    literalOf,
+  };
+}
+
+function RunPickerButton({
+  picker,
+  env,
+  typeId,
+  value,
+  disabled,
+  onChange,
+}: {
+  picker: PickerDescriptor;
+  env: PickerEnv;
+  typeId: TypeId;
+  value: EditorParam | undefined;
+  disabled: boolean;
+  onChange(next: EditorParam): void;
+}) {
+  const text = value?.kind === 'literal' ? formatLiteral(typeId, value.value) : picker.label;
+  return (
+    <button
+      type="button"
+      className="tge-pick"
+      disabled={disabled}
+      style={{ maxWidth: useFitWidth(text, { maxCh: 12, extra: 8 }) }}
+      title={picker.hint ?? picker.label}
+      onClick={() => {
+        if (!picker.run) return;
+        void picker.run(env).then((next) => {
+          if (next !== null) onChange({ kind: 'literal', type: typeId, value: next });
+        });
+      }}
+    >
+      {text}
+    </button>
+  );
+}
+
+/** 多候选：每次填值都要求选择输入方式。 */
+function PickerChoiceButton({
+  candidates,
+  env,
+  typeId,
+  value,
+  disabled,
+  onChange,
+}: {
+  candidates: PickerDescriptor[];
+  env: PickerEnv;
+  typeId: TypeId;
+  value: EditorParam | undefined;
+  disabled: boolean;
+  onChange(next: EditorParam): void;
+}) {
+  const text = value?.kind === 'literal' ? formatLiteral(typeId, value.value) : '填值…';
+  return (
+    <button
+      type="button"
+      className="tge-pick"
+      disabled={disabled}
+      style={{ maxWidth: useFitWidth(text, { maxCh: 12, extra: 8 }) }}
+      title="选择输入方式"
+      onClick={() => {
+        void requestPicker({
+          kind: 'choice',
+          title: '选择输入方式',
+          options: candidates.map((candidate) => ({
+            id: candidate.id,
+            label: candidate.label,
+            hint: candidate.hint,
+          })),
+        }).then((chosen) => {
+          if (typeof chosen !== 'string') return;
+          const picker = candidates.find((candidate) => candidate.id === chosen);
+          if (!picker?.run) return;
+          void picker.run(env).then((next) => {
+            if (next !== null) onChange({ kind: 'literal', type: typeId, value: next });
+          });
+        });
+      }}
+    >
+      {text}
+    </button>
   );
 }
 
@@ -333,17 +501,25 @@ function ValueSourceSelect({
 }) {
   const { state, dispatch, mapView, profile } = useEditorUi();
   const options = useMemo(
-    () => componentsOf('value').filter((def) => canFill(def, accepted, { types: {} })),
-    [accepted],
+    () =>
+      componentsOf('value').filter(
+        (def) => profile.isOpAllowed('value', def.op) && canFill(def, accepted, { types: {} }),
+      ),
+    [accepted, profile],
   );
   const existing = useMemo(
     () =>
       state.doc.values.filter((value) => {
         if (isMacroNode(value)) return false;
         const def = nodeDef(value);
-        return !!def && def.family === 'value' && canFill(def, accepted, { types: {} });
+        return (
+          !!def &&
+          def.family === 'value' &&
+          profile.isOpAllowed('value', def.op) &&
+          canFill(def, accepted, { types: {} })
+        );
       }),
-    [state.doc.values, accepted],
+    [state.doc.values, accepted, profile],
   );
 
   return (
