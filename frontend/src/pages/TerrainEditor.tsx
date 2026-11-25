@@ -1272,7 +1272,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
                 <span className="tre-context-badge">规则 <b>{draft.logic.rules.length}</b>/64</span>
                 <span className="tre-context-badge">变量 无</span>
                 <span className="spacer" />
-                <span className="hint">relativeTile 只存相对偏移，需由「相对地块」组件按显式锚点换算</span>
+                <span className="hint">relativeTile 只存相对偏移，需由「相对坐标」组件按显式锚点换算</span>
               </div>
               <TerrainTriggerEditorHost
                 rules={draft.logic.rules}

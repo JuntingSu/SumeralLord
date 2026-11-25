@@ -95,6 +95,19 @@ describe('display 与控件注册表', () => {
     });
     expect(text).toBe('在 右上 显示文本 欢迎');
   });
+
+  it('相对坐标：句子模板与相对偏移格式化', () => {
+    const def = getComponent('value', 'relative_tile');
+    if (!def) throw new Error('missing relative_tile');
+    const text = formatDisplay(def.display, {
+      param: (key) => (key === 'anchor' ? '12' : formatLiteral('relativeTile', { q: 1, r: -1 })),
+      list: () => '',
+      patch: () => '',
+      slot: () => '',
+    });
+    expect(text).toBe('相对12Δ+1, -1的地块');
+    expect(def.display.label).toBe('相对坐标');
+  });
 });
 
 describe('级联裁剪', () => {

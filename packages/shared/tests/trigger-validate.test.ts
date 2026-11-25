@@ -308,3 +308,61 @@ describe('self_tile 上下文', () => {
     expect(map.filter((item) => item.code === 'trigger.instance.op_context')).toHaveLength(1);
   });
 });
+
+describe('relative_tile 上下文', () => {
+  const relativeDoc = (): TriggerDocumentV4 => ({
+    trigger_schema_version: 4,
+    triggers: [
+      {
+        id: 'r1',
+        when: {
+          op: 'turn_start',
+          params: { turn: { kind: 'literal', type: 'int', value: 1 } },
+        },
+        effects: [
+          {
+            op: 'spawn_soldier',
+            params: {
+              tile: {
+                kind: 'value',
+                node: {
+                  op: 'relative_tile',
+                  params: {
+                    anchor: { kind: 'literal', type: 'tile', value: 0 },
+                    dqr: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } },
+                  },
+                },
+              },
+              force: { kind: 'literal', type: 'seat', value: 1 },
+              strength: { kind: 'literal', type: 'int', value: 1 },
+              movement: { kind: 'literal', type: 'bool', value: false },
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  it('没有地图也能声明并通过校验', () => {
+    const issues = validateDocumentV4(relativeDoc(), {});
+    expect(issues.filter((item) => item.severity === 'error')).toEqual([]);
+  });
+
+  it('地图上下文按域校验锚点；无地图时跳过域检查', () => {
+    const withMap = validateDocumentV4(relativeDoc(), {
+      map: DEMO_MAP_VIEW,
+      triggerIds: [],
+      textIds: [],
+      varIds: [],
+    });
+    expect(withMap.some((item) => item.code === 'trigger.instance.value_domain')).toBe(false);
+
+    const outOfMap: TriggerDocumentV4 = JSON.parse(JSON.stringify(relativeDoc()));
+    const effect = outOfMap.triggers![0].effects[0] as unknown as {
+      params: { tile: { node: { params: { anchor: { value: number } } } } };
+    };
+    effect.params.tile.node.params.anchor.value = 9999;
+    const bad = validateDocumentV4(outOfMap, { map: DEMO_MAP_VIEW });
+    expect(bad.some((item) => item.code === 'trigger.instance.value_domain')).toBe(true);
+  });
+});
