@@ -1,9 +1,6 @@
 import type { AssetMeta, AssetScope } from '@dl/shared';
+import { ASSET_KIND_LABEL } from '../lib/assetKind';
 import { formatEditTime } from './MapCard';
-
-function kindLabel(kind: AssetMeta['kind']): string {
-  return kind === 'terrain' ? '地形' : '触发器宏';
-}
 
 const KIND_CLASS: Record<AssetMeta['kind'], string> = {
   terrain: 'bg-emerald-900/85 text-emerald-200',
@@ -49,7 +46,7 @@ export function AssetCard({ asset, onClick, mode = 'mine', heat }: Props) {
         <span
           className={`absolute left-2 top-2 rounded px-1.5 py-0.5 text-[11px] ${KIND_CLASS[asset.kind]}`}
         >
-          {kindLabel(asset.kind)}
+          {ASSET_KIND_LABEL[asset.kind]}
         </span>
         <span className="absolute right-2 top-2 rounded bg-slate-900/85 px-1.5 py-0.5 text-[11px] text-slate-300">
           {status}

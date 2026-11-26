@@ -8,6 +8,7 @@ import type {
 } from '@dl/shared';
 import { deriveMacroHoles, isTriggerMacroLogic } from '@dl/shared';
 import { getAsset } from '../api/assets';
+import { ASSET_KIND_LABEL } from '../lib/assetKind';
 import { formatEditTime } from './MapCard';
 
 const COMBO_KIND_LABEL: Record<string, string> = {
@@ -100,10 +101,6 @@ const INACTIVITY_KIND_LABEL: Record<string, string> = {
   any: '任意',
 };
 
-function kindLabel(kind: AssetMeta['kind']): string {
-  return kind === 'terrain' ? '地形' : '触发器组合';
-}
-
 function displayName(detail: AssetDetail | null, asset: AssetMeta): string {
   return detail?.name ?? asset.name;
 }
@@ -180,7 +177,7 @@ export function AssetDetailDialog({ asset, onClose, actions, heat }: Props) {
                 {displayName(detail, asset)}
               </h2>
               <span className="shrink-0 rounded bg-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300">
-                {kindLabel(current.kind)}
+                {ASSET_KIND_LABEL[current.kind]}
               </span>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">

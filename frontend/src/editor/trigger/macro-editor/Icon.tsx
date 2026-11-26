@@ -42,18 +42,14 @@ const SYMBOLS = `
 <symbol id="i-eye" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M1.4 8s2.5-4.3 6.6-4.3S14.6 8 14.6 8 12.1 12.3 8 12.3 1.4 8 1.4 8z"/><circle cx="8" cy="8" r="1.8"/></symbol>
 <symbol id="i-any" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M8 2v12M2.8 5l10.4 6M13.2 5 2.8 11"/></symbol>
 <symbol id="i-brush" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M10.9 2.4 13.6 5.1 6.8 11.9 3.1 12.9l1-3.7 6.8-6.8z"/><path d="M9.6 3.7 12.3 6.4"/><path d="M3.1 12.9 2 14"/></symbol>
-<symbol id="i-hand" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.4 8.2V4.1a1.1 1.1 0 0 1 2.2 0v3.4M7.6 7.4V3.1a1.1 1.1 0 0 1 2.2 0v4.3M9.8 7.6V4.3a1.1 1.1 0 0 1 2.2 0v4.9c0 2.4-1.4 4.6-3.9 4.6-2 0-3.1-1-4-2.5L2.8 9.6a1.1 1.1 0 0 1 1.9-1.1l.7 1.1"/></symbol>
 <symbol id="i-pointer" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 2.2 12.2 8l-3.8.7 1.9 3.6-1.7.9-1.9-3.7-2.3 2.2L3.6 2.2z"/></symbol>
 <symbol id="i-flag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 14V2.4"/><path d="M3.6 3h7.9l-1.7 2.8 1.7 2.8H3.6"/></symbol>
-<symbol id="i-users" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.2" cy="5.6" r="2.2"/><path d="M2.4 13.2c0-2 1.7-3.4 3.8-3.4s3.8 1.4 3.8 3.4"/><path d="M10.4 3.9a2 2 0 0 1 0 3.8M11.6 9.9c1.3.4 2.2 1.5 2.2 3.3"/></symbol>
 <symbol id="i-file" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M4 1.9h5.2l3.4 3.4V14H4V1.9z"/><path d="M9.2 1.9v3.4h3.4"/></symbol>
 <symbol id="i-folder" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M1.9 4.2A1.3 1.3 0 0 1 3.2 2.9h3l1.4 1.6h5.2a1.3 1.3 0 0 1 1.3 1.3v6a1.3 1.3 0 0 1-1.3 1.3H3.2a1.3 1.3 0 0 1-1.3-1.3V4.2z"/></symbol>
 <symbol id="i-download" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.4v7.4M5.2 7l2.8 2.8L10.8 7M2.8 12.8h10.4"/></symbol>
-<symbol id="i-play" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M5.2 3.1 12.4 8l-7.2 4.9V3.1z"/></symbol>
 <symbol id="i-fit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.4H2.4V6M10 2.4h3.6V6M6 13.6H2.4V10M10 13.6h3.6V10"/></symbol>
 <symbol id="i-zoom-in" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.2 3.2M5.2 7h3.6M7 5.2v3.6"/></symbol>
 <symbol id="i-zoom-out" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.2 3.2M5.2 7h3.6"/></symbol>
-<symbol id="i-shield" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M8 1.9 13.2 3.6v4.3c0 3-2.2 5.1-5.2 6.2-3-1.1-5.2-3.2-5.2-6.2V3.6L8 1.9z"/></symbol>
 <symbol id="i-clock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.6V8l2.4 1.4"/></symbol>
 <symbol id="i-spark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 9.5 6l4.2 1.5L9.5 9 8 13.2 6.5 9 2.3 7.5 6.5 6 8 1.8z"/><path d="M12.8 11.6v2M11.8 12.6h2"/></symbol>
 <symbol id="i-map" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M2.2 3.6 6 2.2l4 1.4 3.8-1.4v10.2L10 13.8 6 12.4l-3.8 1.4V3.6z"/><path d="M6 2.2v10.2M10 3.6v10.2"/></symbol>
@@ -62,11 +58,11 @@ const SYMBOLS = `
 export type IconName =
   | 'back' | 'chev' | 'plus' | 'minus' | 'grip' | 'trash' | 'copy' | 'search'
   | 'close' | 'check' | 'warn' | 'info' | 'lock' | 'locate' | 'tag' | 'more'
-  | 'undo' | 'redo' | 'link' | 'effect' | 'condition' | 'value' | 'slot' | 'hole'
+  | 'undo' | 'redo' | 'effect' | 'condition' | 'value' | 'slot' | 'hole'
   | 'panel' | 'grid' | 'layers' | 'up' | 'down' | 'edit' | 'image' | 'save'
   | 'hex' | 'target' | 'ruler' | 'swap' | 'book' | 'terrain' | 'upload' | 'eye' | 'any'
-  | 'brush' | 'hand' | 'pointer' | 'flag' | 'users' | 'file' | 'folder' | 'download' | 'play'
-  | 'fit' | 'zoom-in' | 'zoom-out' | 'shield' | 'clock' | 'spark' | 'map';
+  | 'brush' | 'pointer' | 'flag' | 'file' | 'folder' | 'download'
+  | 'fit' | 'zoom-in' | 'zoom-out' | 'clock' | 'spark' | 'map';
 
 export function IconSprite() {
   return (

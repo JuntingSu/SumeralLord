@@ -11,6 +11,7 @@ import type {
 import { listCommunityWorks } from '../api/workshop';
 import { getCommunityMapPreview } from '../api/userMaps';
 import { subscribeAsset, unsubscribeAsset } from '../api/assets';
+import { ASSET_KIND_LABEL } from '../lib/assetKind';
 import { useAuth } from '../stores/auth';
 import { AssetCard } from '../components/AssetCard';
 import { AssetDetailDialog } from '../components/AssetDetailDialog';
@@ -22,8 +23,8 @@ const PAGE_SIZE = 12;
 
 const TYPE_OPTIONS: Array<{ value: WorkshopFilter; label: string }> = [
   { value: 'all', label: '全部' },
-  { value: 'terrain', label: '地形' },
-  { value: 'trigger_combo', label: '触发器宏' },
+  { value: 'terrain', label: ASSET_KIND_LABEL.terrain },
+  { value: 'trigger_combo', label: ASSET_KIND_LABEL.trigger_combo },
   { value: 'map', label: '地图' },
 ];
 

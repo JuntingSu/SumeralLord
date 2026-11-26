@@ -18,7 +18,16 @@ interface Props {
   heat?: number;
 }
 
+/** 预览缓存：跨卡片复用已拉取的预览；上限 100 条，超出按插入序淘汰最旧的，避免长期浏览累积常驻内存 */
+const PREVIEW_CACHE_LIMIT = 100;
 const previewCache = new Map<string, MapPreview>();
+
+function cachePreview(id: string, preview: MapPreview): void {
+  previewCache.set(id, preview);
+  if (previewCache.size <= PREVIEW_CACHE_LIMIT) return;
+  const oldest = previewCache.keys().next();
+  if (!oldest.done) previewCache.delete(oldest.value);
+}
 
 export function formatEditTime(ts?: number): string {
   if (!ts) return '';
@@ -49,7 +58,7 @@ export function MapCard({ meta, loadPreview, onClick, showLikes, heat }: Props) 
     setFailed(false);
     loadPreview(meta.id)
       .then((p) => {
-        previewCache.set(meta.id, p);
+        cachePreview(meta.id, p);
         if (alive) setPreview(p);
       })
       .catch(() => {

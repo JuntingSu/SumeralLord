@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AssetKind, AssetListResult, AssetMeta, AssetScope, AssetSort } from '@dl/shared';
+import { ASSET_KIND_LABEL } from '../lib/assetKind';
 import { AssetCard } from './AssetCard';
 import { AssetDetailDialog } from './AssetDetailDialog';
 import { PaginationBar } from './PaginationBar';
@@ -139,8 +140,8 @@ export function AssetGallery({
                 className="rounded bg-slate-800 px-2 py-1.5 text-sm text-slate-200 outline-none ring-1 ring-slate-700 focus:ring-2 focus:ring-emerald-500"
               >
                 <option value="all">全部</option>
-                <option value="terrain">地形</option>
-                <option value="trigger_combo">触发器组合</option>
+                <option value="terrain">{ASSET_KIND_LABEL.terrain}</option>
+                <option value="trigger_combo">{ASSET_KIND_LABEL.trigger_combo}</option>
               </select>
             </>
           ) : null}

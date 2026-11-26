@@ -675,10 +675,6 @@
   background: var(--accent-dim);
   color: var(--text);
 }
-.tre-pop-opt .swatch {
-  width: 20px;
-  height: 23px;
-}
 .tre-pop-opt .txt {
   min-width: 0;
 }
@@ -1488,7 +1484,6 @@
   min-height: 0;
   overflow: hidden;
 }
-.tre-modal-body .crop-editor,
 .tre-modal-body > div {
   height: 100%;
 }
