@@ -5,8 +5,7 @@
 import type { MapFullData, PlayerIntent, RoomServerMsg, SeatAssignment } from '@dl/shared';
 import { ConsensusPayloadSchema } from '@dl/shared';
 import type { GameTransport } from '../stores/game';
-
-export type WsStatus = 'connecting' | 'open' | 'closed';
+import type { WsStatus } from '../ws/client';
 
 export interface MockGameOptions {
   map?: MapFullData;

@@ -1,5 +1,6 @@
 import type { ConsensusPayload, PlayerIntent, RoomServerMsg } from '@dl/shared';
 import { reducerVersion } from '@dl/shared';
+import { api } from '../api/client';
 import type { GameTransport } from '../stores/game';
 
 export type WsStatus = 'connecting' | 'open' | 'closed';
@@ -39,20 +40,19 @@ export class WsClient implements GameTransport {
 
   private async connectOnce(): Promise<void> {
     this.emitStatus('connecting');
-    const token = localStorage.getItem('dl_token') ?? '';
-    const res = await fetch('/api/ws-ticket', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const body = (await res.json()) as { success: boolean; data?: { ticket: string }; message?: string };
-    // close() 已调用（组件卸载/顶替）：不再建立连接，避免迟到连接顶替新连接
-    if (this.closedByUser) return;
-    if (!body.success || !body.data) {
+    let ticket: string;
+    try {
+      ticket = (await api<{ ticket: string }>('/api/ws-ticket')).ticket;
+    } catch (err) {
+      // close() 已调用（组件卸载/顶替）：不再建立连接，避免迟到连接顶替新连接
+      if (this.closedByUser) return;
       this.emitStatus('closed');
-      throw new Error(body.message ?? '获取连接票据失败');
+      throw err;
     }
+    if (this.closedByUser) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(
-      `${proto}://${location.host}/ws?ticket=${body.data.ticket}&roomId=${this.roomId}&reducerVersion=${encodeURIComponent(reducerVersion())}`,
+      `${proto}://${location.host}/ws?ticket=${ticket}&roomId=${this.roomId}&reducerVersion=${encodeURIComponent(reducerVersion())}`,
     );
     this.ws = ws;
 
@@ -119,18 +119,14 @@ export class WsClient implements GameTransport {
     this.sendJson({ type: 'SETTLEMENT_DISMISSED', gameId });
   }
 
-  async fetchEvents(
+  fetchEvents(
     gameId: string,
     after: number,
     limit = 500,
   ): Promise<{ events: Array<Record<string, unknown>>; nextCursor: number }> {
-    const token = localStorage.getItem('dl_token') ?? '';
-    const res = await fetch(`/api/game/${gameId}/events?after=${after}&limit=${limit}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const body = (await res.json()) as { success: boolean; data?: { events: Array<Record<string, unknown>>; nextCursor: number } };
-    if (!body.success || !body.data) throw new Error('补发拉取失败');
-    return body.data;
+    return api<{ events: Array<Record<string, unknown>>; nextCursor: number }>(
+      `/api/game/${gameId}/events?after=${after}&limit=${limit}`,
+    );
   }
 
   private sendJson(msg: object): void {
