@@ -3,7 +3,7 @@
 // CONSENSUS_RESULT 延迟回 CONSENSUS_CONFIRMED、脚本对手注入（走同一 submitIntent 路径）。
 // 额外支持跳号模拟（dropEventId 丢弃广播，验证 EVENT_GAP 补发）。
 import type { MapFullData, PlayerIntent, RoomServerMsg, SeatAssignment } from '@dl/shared';
-import { ConsensusPayloadSchema } from '@dl/shared';
+import { ConsensusPayloadSchema, TIME_DEFAULTS } from '@dl/shared';
 import type { GameTransport } from '../stores/game';
 import type { WsStatus } from '../ws/client';
 
@@ -201,7 +201,7 @@ export class MockWsServer implements GameTransport {
       map,
       seatAssignments: seats,
       seed: 'mock-seed',
-      timeSettings: this.opts.timeSettings ?? { stepTime: 90, gameTime: 1200, additionalTime: 0 },
+      timeSettings: this.opts.timeSettings ?? { ...TIME_DEFAULTS },
       reducerVersion: '0.1.0+mock',
     };
   }

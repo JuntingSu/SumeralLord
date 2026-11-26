@@ -20,7 +20,15 @@ import type {
   TextPlacement,
   TextScreenPosition,
 } from '@dl/shared';
-import { applyIntent, applyInverseDiff, diffGameState, formatStateText, initState, isMacroInstance } from '@dl/shared';
+import {
+  applyIntent,
+  applyInverseDiff,
+  diffGameState,
+  formatStateText,
+  initState,
+  isMacroInstance,
+  TIME_DEFAULTS,
+} from '@dl/shared';
 import type { GameState, GameStateDiff } from '@dl/shared';
 import { collectConsensusNodes, sameConsensus } from '../game/consensus';
 import { initialTimer, onTurnChange, tick, type TimerState } from '../game/timer';
@@ -434,6 +442,58 @@ function applyStreamMessage(
   return 'applied';
 }
 
+/** 开新局/读档/悔棋/复位都要回到的干净切片：5 处手写 20+ 字段容易各漏几个，统一从这里取。 */
+type GameResetSlice = Pick<
+  GameStore,
+  | 'appliedEventId'
+  | 'eventQueue'
+  | 'lastChain'
+  | 'ackMap'
+  | 'localIntents'
+  | 'pendingConsensus'
+  | 'lastPointTile'
+  | 'gameOver'
+  | 'fatal'
+  | 'disconnectedSeats'
+  | 'opponentClocks'
+  | 'submitting'
+  | 'chat'
+  | 'phaseAnnouncements'
+  | 'systemNotices'
+  | 'killCounts'
+  | 'triggerTexts'
+  | 'undoMode'
+  | 'undoStack'
+  | 'undoBaseEventId'
+  | 'undoAvailable'
+>;
+
+function freshGameSlice(): GameResetSlice {
+  return {
+    appliedEventId: 0,
+    eventQueue: [],
+    lastChain: [],
+    ackMap: {},
+    localIntents: {},
+    pendingConsensus: {},
+    lastPointTile: null,
+    gameOver: null,
+    fatal: null,
+    disconnectedSeats: [],
+    opponentClocks: {},
+    submitting: false,
+    chat: [],
+    phaseAnnouncements: [],
+    systemNotices: [],
+    killCounts: {},
+    triggerTexts: [],
+    undoMode: false,
+    undoStack: [],
+    undoBaseEventId: 0,
+    undoAvailable: false,
+  };
+}
+
 export const useGame = create<GameStore>((set, get) => {
   let hasOpenedOnce = false;
 
@@ -458,6 +518,7 @@ export const useGame = create<GameStore>((set, get) => {
   }
 
   return {
+    ...freshGameSlice(),
     transport: null,
     gameId: null,
     roomId: null,
@@ -465,36 +526,13 @@ export const useGame = create<GameStore>((set, get) => {
     seatAssignments: null,
     mySeat: null,
     isSpectator: false,
-    timeSettings: { stepTime: 90, gameTime: 1200, additionalTime: 0 },
+    timeSettings: { ...TIME_DEFAULTS },
     fogMode: false,
 
     board: null,
-    appliedEventId: 0,
-    eventQueue: [],
-    lastChain: [],
-    ackMap: {},
-    localIntents: {},
-    pendingConsensus: {},
-    lastPointTile: null,
 
     connection: 'connecting',
-    timer: initialTimer({ stepTime: 90, gameTime: 1200, additionalTime: 0 }),
-    opponentClocks: {},
-    disconnectedSeats: [],
-
-    gameOver: null,
-    fatal: null,
-    submitting: false,
-    chat: [],
-    phaseAnnouncements: [],
-    systemNotices: [],
-    killCounts: {},
-    triggerTexts: [],
-
-    undoMode: false,
-    undoStack: [],
-    undoBaseEventId: 0,
-    undoAvailable: false,
+    timer: initialTimer(TIME_DEFAULTS),
 
     startGame: ({ roomId, startMsg, myUserId, fogMode }) => {
       const init = initState({
@@ -512,6 +550,7 @@ export const useGame = create<GameStore>((set, get) => {
       const initNotices: SystemNotice[] = [];
       if (init.state.currentSeat > 0) initNotices.push({ kind: 'turnStart', seat: init.state.currentSeat });
       set({
+        ...freshGameSlice(),
         gameId: startMsg.gameId,
         roomId,
         map: startMsg.map,
@@ -521,26 +560,10 @@ export const useGame = create<GameStore>((set, get) => {
         timeSettings: startMsg.timeSettings,
         fogMode,
         board: init.state,
-        appliedEventId: 0,
-        eventQueue: [],
         lastChain: init.chain,
-        ackMap: {},
-        localIntents: {},
-        pendingConsensus: {},
-        lastPointTile: null,
         timer: initialTimer(startMsg.timeSettings),
-        gameOver: null,
-        fatal: null,
-        disconnectedSeats: [],
-        opponentClocks: {},
-        chat: [],
         phaseAnnouncements: initAnnouncements,
         systemNotices: initNotices,
-        killCounts: {},
-        undoMode: false,
-        undoStack: [],
-        undoBaseEventId: 0,
-        undoAvailable: false,
       });
       // 首个回合的计时基准（initState 已自动完成首势力准备 → 行动）
       const seat = init.state.currentSeat;
@@ -564,6 +587,7 @@ export const useGame = create<GameStore>((set, get) => {
         pendingChoiceTexts(board),
       );
       set({
+        ...freshGameSlice(),
         gameId,
         roomId,
         map,
@@ -573,27 +597,12 @@ export const useGame = create<GameStore>((set, get) => {
         timeSettings: board.timeSettings,
         fogMode,
         board,
-        appliedEventId: 0,
-        eventQueue: [],
         lastChain: chain,
-        ackMap: {},
-        localIntents: {},
-        pendingConsensus: {},
-        lastPointTile: null,
         timer: initialTimer(board.timeSettings),
-        gameOver: null,
-        fatal: null,
-        disconnectedSeats: [],
-        opponentClocks: {},
-        chat: [],
         phaseAnnouncements: announcements,
         systemNotices: notices,
-        killCounts: {},
         triggerTexts: initialTexts,
         undoMode: true,
-        undoStack: [],
-        undoBaseEventId: 0,
-        undoAvailable: false,
       });
       if (board.currentSeat > 0) {
         set({ timer: onTurnChange(initialTimer(board.timeSettings), board.currentSeat, board.timeSettings) });
@@ -607,6 +616,7 @@ export const useGame = create<GameStore>((set, get) => {
         board.forces.find((f) => f.playerId !== null && f.playerId === myUserId)?.seat ??
         null;
       set({
+        ...freshGameSlice(),
         gameId,
         roomId,
         map,
@@ -616,27 +626,9 @@ export const useGame = create<GameStore>((set, get) => {
         timeSettings: board.timeSettings,
         fogMode,
         board,
-        appliedEventId: 0,
-        eventQueue: [],
-        lastChain: [],
-        ackMap: {},
-        localIntents: {},
-        pendingConsensus: {},
-        lastPointTile: null,
         timer: initialTimer(board.timeSettings),
-        gameOver: null,
-        fatal: null,
-        disconnectedSeats: [],
-        opponentClocks: {},
-        chat: [],
-        phaseAnnouncements: [],
-        systemNotices: [],
-        killCounts: {},
         triggerTexts: pendingChoiceTexts(board),
         undoMode: true,
-        undoStack: [],
-        undoBaseEventId: 0,
-        undoAvailable: false,
       });
       if (board.currentSeat > 0) {
         set({ timer: onTurnChange(initialTimer(board.timeSettings), board.currentSeat, board.timeSettings) });
@@ -673,8 +665,7 @@ export const useGame = create<GameStore>((set, get) => {
         triggerTexts: mergeTriggerTexts(keptTexts, pending),
         undoStack: stack,
         undoAvailable: stack.length > 0,
-      });
-    },
+      });    },
 
     onServerMessage: (msg) => {
       const s = get();
@@ -883,6 +874,7 @@ export const useGame = create<GameStore>((set, get) => {
     reset: () => {
       hasOpenedOnce = false;
       set({
+        ...freshGameSlice(),
         transport: null,
         gameId: null,
         roomId: null,
@@ -891,28 +883,7 @@ export const useGame = create<GameStore>((set, get) => {
         mySeat: null,
         isSpectator: false,
         board: null,
-        appliedEventId: 0,
-        eventQueue: [],
-        lastChain: [],
-        ackMap: {},
-        localIntents: {},
-        pendingConsensus: {},
-        lastPointTile: null,
-        gameOver: null,
-        fatal: null,
-        timer: initialTimer({ stepTime: 90, gameTime: 1200, additionalTime: 0 }),
-        opponentClocks: {},
-        disconnectedSeats: [],
-        submitting: false,
-        chat: [],
-        phaseAnnouncements: [],
-        systemNotices: [],
-        killCounts: {},
-        triggerTexts: [],
-        undoMode: false,
-        undoStack: [],
-        undoBaseEventId: 0,
-        undoAvailable: false,
+        timer: initialTimer(TIME_DEFAULTS),
       });
     },
   };

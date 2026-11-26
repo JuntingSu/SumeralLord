@@ -19,7 +19,7 @@ import MapPicker from '../components/MapPicker';
 import { CommunityMapBrowser } from '../components/CommunityMapBrowser';
 import { flagImgUrl } from '../lib/flags';
 import { decodeMapCode } from '../lib/mapcode';
-import { normalizeImportedMap, readMapFile } from '../lib/mapJson';
+import { normalizeImportedMap, readMapFile, PVE_MAP_MAX_COLUMNS, PVE_MAP_MAX_ROWS } from '../lib/mapJson';
 
 const PHASE_LABEL: Record<string, string> = {
   PREPARE: '准备阶段',
@@ -658,8 +658,8 @@ export default function PveRoom() {
               setError('社区地图至少需要 2 个势力才能进行 PVE 对局');
               return;
             }
-            if (map.row > 255 || map.column > 255) {
-              setError('该地图尺寸超过 PVE 上限（255×255）');
+            if (map.row > PVE_MAP_MAX_ROWS || map.column > PVE_MAP_MAX_COLUMNS) {
+              setError(`该地图尺寸超过 PVE 上限（${PVE_MAP_MAX_ROWS}×${PVE_MAP_MAX_COLUMNS}）`);
               return;
             }
             setError(null);
