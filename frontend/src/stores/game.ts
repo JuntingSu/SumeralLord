@@ -650,22 +650,15 @@ export const useGame = create<GameStore>((set, get) => {
       const pendingIds = new Set(pending.map((p) => p.textId));
       const keptTexts = s.triggerTexts.filter((t) => !t.blocking || pendingIds.has(t.textId));
       set({
+        ...freshGameSlice(),
         board: restored,
         appliedEventId: newEventId,
-        eventQueue: [],
-        lastChain: [],
-        lastPointTile: null,
-        pendingConsensus: {},
-        ackMap: {},
-        localIntents: {},
-        submitting: false,
-        phaseAnnouncements: [],
-        systemNotices: [],
-        killCounts: {},
         triggerTexts: mergeTriggerTexts(keptTexts, pending),
+        undoMode: true,
         undoStack: stack,
         undoAvailable: stack.length > 0,
-      });    },
+      });
+    },
 
     onServerMessage: (msg) => {
       const s = get();
