@@ -129,10 +129,21 @@ export interface UidAllocator {
   nextCid(): string;
 }
 
-/** uid 只在编辑器内使用；cid 是 trigger 作用域引用，使用 v1、v2… */
-export function createAllocator(usedCids: Iterable<string> = []): UidAllocator {
+/**
+ * 续接已有 id 的分配器：从既有 uid / cid 的最大序号往后发。
+ * 编辑器载入既有内容时必须用它，否则新节点会领到已经存在的 uid
+ * （React 按 uid 复用节点，表现为两个东西互相串改）。
+ */
+export function createSeededAllocator(
+  usedUids: Iterable<string> = [],
+  usedCids: Iterable<string> = [],
+): UidAllocator {
   let uid = 0;
   let cid = 0;
+  for (const value of usedUids) {
+    const match = /(?:^|_)n(\d+)$/.exec(value);
+    if (match) uid = Math.max(uid, Number(match[1]));
+  }
   for (const value of usedCids) {
     const match = /^v(\d+)$/.exec(value);
     if (match) cid = Math.max(cid, Number(match[1]));
@@ -141,6 +152,11 @@ export function createAllocator(usedCids: Iterable<string> = []): UidAllocator {
     nextUid: () => `n${++uid}`,
     nextCid: () => `v${++cid}`,
   };
+}
+
+/** uid 只在编辑器内使用；cid 是 trigger 作用域引用，使用 v1、v2… */
+export function createAllocator(usedCids: Iterable<string> = []): UidAllocator {
+  return createSeededAllocator([], usedCids);
 }
 
 export function emptySelection(): EditorSelection {

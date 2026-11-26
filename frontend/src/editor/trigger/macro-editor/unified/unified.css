@@ -161,19 +161,17 @@
   border-radius: 8px;
 }
 .u-app .u-struct-row:hover {
-  background: var(--card);
-  border-color: var(--line);
+  border-color: var(--line-strong);
 }
 .u-app .u-struct-row.is-active {
   background: var(--card-2);
-  border-color: var(--line-strong);
+  border-color: rgba(169, 154, 232, 0.55);
   box-shadow: inset 2px 0 0 #a99ae8;
 }
 .u-app .u-struct-pick {
   flex: 1;
   min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
   gap: 8px;
   padding: 3px 2px;
@@ -228,6 +226,9 @@
   background: linear-gradient(90deg, transparent, var(--card) 32%);
   opacity: 0;
 }
+.u-app .u-struct-row:hover .u-struct-actions {
+  background: linear-gradient(90deg, transparent, var(--surface-left) 32%);
+}
 .u-app .u-struct-row.is-active .u-struct-actions {
   background: linear-gradient(90deg, transparent, var(--card-2) 32%);
 }
@@ -251,7 +252,6 @@
   background: var(--card-2);
   border-color: var(--accent-line);
   padding: 4px 6px;
-  gap: 8px;
 }
 .u-app .u-struct-edit-input {
   flex: 1;

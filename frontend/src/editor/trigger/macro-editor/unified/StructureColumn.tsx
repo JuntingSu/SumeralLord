@@ -40,7 +40,6 @@ export function StructureColumn({
   onClose: () => void;
 }) {
   const active = rows.find((row) => row.uid === activeUid) ?? rows[0];
-  const index = Math.max(0, rows.findIndex((row) => row.uid === active?.uid));
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
@@ -94,15 +93,14 @@ export function StructureColumn({
           </button>
         </div>
         <div className="u-struct-list">
-          {rows.map((row, at) =>
+          {rows.map((row) =>
             editing === row.uid ? (
               <div key={row.uid} className="u-struct-row is-editing">
-                <span className="u-struct-id">T{at + 1}</span>
                 <input
                   ref={inputRef}
                   className="tge-input u-struct-edit-input"
                   value={draft}
-                  aria-label={`内部触发器 T${at + 1} 的 id`}
+                  aria-label="内部触发器 id"
                   spellCheck={false}
                   onChange={(event) => {
                     setDraft(event.target.value);
@@ -127,7 +125,6 @@ export function StructureColumn({
                   onDoubleClick={() => startRename(row)}
                   title="单击切换，双击改名"
                 >
-                  <span className="u-struct-id">T{at + 1}</span>
                   <span className="u-struct-main">
                     <span className="u-struct-name">
                       <span className="u-sn-text">{row.localId}</span>
@@ -177,7 +174,7 @@ export function StructureColumn({
             <span className="cn">触发器属性</span>
             <span className="spacer" />
             <span className="u-ps-tag" title="属性只作用于选中的内部触发器">
-              T{index + 1} · {active.localId}
+              {active.localId}
             </span>
           </div>
           <label className="u-prop">

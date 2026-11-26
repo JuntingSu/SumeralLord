@@ -11,6 +11,7 @@ import type {
   EditorSlotValue,
   UidAllocator,
 } from './types';
+import { createSeededAllocator } from './types';
 
 export function isMacroNode(node: EditorNode): node is EditorMacroNode {
   return node.kind === 'macro';
@@ -73,6 +74,24 @@ export function walkDoc(doc: EditorDoc, visit: (node: EditorNode) => void): void
   doc.effects.forEach((node) => walkNode(node, visit, seen));
   doc.free.forEach((node) => walkNode(node, visit, seen));
   doc.values.forEach((node) => walkNode(node, visit, seen));
+}
+
+/** 文档里已占用的 uid / cid。 */
+export function docIds(doc: EditorDoc): { uids: string[]; cids: string[] } {
+  const uids: string[] = [];
+  const cids: string[] = [];
+  walkDoc(doc, (node) => {
+    uids.push(node.uid);
+    const cid = nodeCid(node);
+    if (cid) cids.push(cid);
+  });
+  return { uids, cids };
+}
+
+/** 载入既有文档时使用：新节点不会再领到重复 uid。 */
+export function createDocAllocator(doc: EditorDoc, extraUids: Iterable<string> = []): UidAllocator {
+  const ids = docIds(doc);
+  return createSeededAllocator([...ids.uids, ...extraUids], ids.cids);
 }
 
 export function findNode(doc: EditorDoc, uid: string): EditorNode | undefined {

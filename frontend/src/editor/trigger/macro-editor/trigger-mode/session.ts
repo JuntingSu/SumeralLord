@@ -28,9 +28,16 @@ import {
   convertMacroNode as convertIncomingMacroNode,
   type ImportContext,
 } from '../../editor/model/from-shared';
-import { collectReferencedCids, isComponentNode, isMacroNode, walkDoc } from '../../editor/model/nodes';
 import {
-  createAllocator,
+  collectReferencedCids,
+  createDocAllocator,
+  docIds,
+  isComponentNode,
+  isMacroNode,
+  walkDoc,
+} from '../../editor/model/nodes';
+import {
+  createSeededAllocator,
   emptyDoc,
   type EditorDoc,
   type EditorIssue,
@@ -318,7 +325,19 @@ function toEditorIssue(issue: ValidationIssue): EditorIssue {
 export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
   const [draft, setDraft] = useState<TriggerMacroDraft>(init.draft);
   const [deps] = useState<ComponentMacroDef[]>(init.dependencies);
-  const [allocator] = useState(() => createAllocator());
+  // 续接草稿里已有的 id（内部触发器 uid + 各宏体节点 uid/cid），
+  // 否则新建的内部触发器会拿到与既有触发器相同的 uid，行选中与内容都会串。
+  const [allocator] = useState(() => {
+    const uids: string[] = [];
+    const cids: string[] = [];
+    for (const body of init.draft.triggers) {
+      uids.push(body.uid);
+      const ids = docIds(body.doc);
+      uids.push(...ids.uids);
+      cids.push(...ids.cids);
+    }
+    return createSeededAllocator(uids, cids);
+  });
 
   const activeBody = draft.triggers.find((body) => body.uid === draft.activeUid) ?? draft.triggers[0];
   const [editor, setEditor] = useState<EditorState>(() => createEditorState(activeBody.doc, allocator));
@@ -490,7 +509,7 @@ export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
           ...current,
           triggers: current.triggers.map((body) => {
             if (body.uid === current.activeUid) return body;
-            const state = editorReducer(createEditorState(body.doc, createAllocator()), {
+            const state = editorReducer(createEditorState(body.doc, createDocAllocator(body.doc)), {
               type: 'renameHole',
               from,
               to: next,

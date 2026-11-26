@@ -175,7 +175,7 @@ export function TriggerComboEditor({
             <div className="cv-title">
               <strong>宏体</strong>
               {structureOpen ? (
-                <span className="u-cv-chip">T{rows.findIndex((row) => row.uid === api.draft.activeUid) + 1} · {api.activeBody.localId}</span>
+                <span className="u-cv-chip">{api.activeBody.localId}</span>
               ) : (
                 <button
                   type="button"
@@ -183,7 +183,7 @@ export function TriggerComboEditor({
                   title="展开结构与触发器属性"
                   onClick={() => setStructureOpen(true)}
                 >
-                  <span>T{rows.findIndex((row) => row.uid === api.draft.activeUid) + 1} · {api.activeBody.localId}</span>
+                  <span>{api.activeBody.localId}</span>
                 </button>
               )}
               <span className="canvas-meta">
