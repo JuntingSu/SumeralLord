@@ -11,6 +11,18 @@ import type {
   TypeId,
 } from '@dl/shared';
 import { deriveMacroHoles, validateMacroDef, type ValidationIssue } from '@dl/shared';
+import { renameParam } from '../model/display';
+import {
+  collectSlotUsageForRoots,
+  deriveHolesForRoots,
+  deriveSlotInfos,
+  deriveValuesForRoots,
+  displaySlotRefs,
+  type HoleInfo,
+  type SlotInfo,
+  type ValueInfo,
+} from '../model/holes';
+import type { SymbolApi } from '../model/symbol-api';
 import { convertMacroNode } from '../../editor/model/to-shared';
 import {
   convertMacroNode as convertIncomingMacroNode,
@@ -284,6 +296,13 @@ export interface TriggerMacroApi {
   buildError: string;
   createHole: () => string;
   setHoleDefault: (name: string, type: TypeId | undefined) => void;
+  /** 值区（符号坞）数据契约：参数洞 / 插槽 / 值组件统一在这里编辑 */
+  symbolApi: SymbolApi;
+  holeInfos: HoleInfo[];
+  slotInfos: SlotInfo[];
+  valueInfos: ValueInfo[];
+  setWhen: (segments: DisplaySegment[]) => void;
+  setThen: (segments: DisplaySegment[]) => void;
   build: (version?: number) => TriggerMacroDef;
 }
 
@@ -424,6 +443,135 @@ export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
     });
   }, []);
 
+  // ---- 值区（符号坞）----
+  const bodyRoots = useMemo(() => {
+    const roots = [] as EditorDoc['values'];
+    if (editor.doc.condition) roots.push(editor.doc.condition);
+    roots.push(...editor.doc.effects);
+    return roots;
+  }, [editor.doc]);
+
+  const holeInfos = useMemo(
+    () =>
+      deriveHolesForRoots(editor.doc, bodyRoots, {
+        orphanHoles: draft.orphanHoles,
+        holeDefaults: draft.holeDefaults,
+      }),
+    [bodyRoots, draft.orphanHoles, draft.holeDefaults, editor.doc],
+  );
+
+  const slotInfos = useMemo(
+    () =>
+      deriveSlotInfos(
+        draft.slots,
+        collectSlotUsageForRoots(editor.doc, bodyRoots),
+        displaySlotRefs([...draft.when, ...draft.then]),
+      ),
+    [bodyRoots, draft.slots, draft.when, draft.then, editor.doc],
+  );
+
+  const valueInfos = useMemo(
+    () => deriveValuesForRoots(editor.doc, bodyRoots),
+    [bodyRoots, editor.doc],
+  );
+
+  const renameHole = useCallback(
+    (from: string, to: string) => {
+      const next = to.trim();
+      if (!next || next === from) return;
+      dispatch({ type: 'renameHole', from, to: next });
+      setDraft((current) => {
+        const holeDefaults = { ...current.holeDefaults };
+        if (Object.prototype.hasOwnProperty.call(holeDefaults, from)) {
+          if (!Object.prototype.hasOwnProperty.call(holeDefaults, next)) holeDefaults[next] = holeDefaults[from];
+          delete holeDefaults[from];
+        }
+        return {
+          ...current,
+          triggers: current.triggers.map((body) => {
+            if (body.uid === current.activeUid) return body;
+            const state = editorReducer(createEditorState(body.doc, createAllocator()), {
+              type: 'renameHole',
+              from,
+              to: next,
+            });
+            return { ...body, doc: state.doc };
+          }),
+          when: renameParam(current.when, from, next),
+          then: renameParam(current.then, from, next),
+          orphanHoles: current.orphanHoles.filter((name) => name !== from),
+          holeDefaults,
+        };
+      });
+    },
+    [dispatch],
+  );
+
+  const newSlot = useCallback(
+    (slotKind: 'condition' | 'effect') => {
+      let added = '';
+      setDraft((current) => {
+        const used = new Set(current.slots.map((slot) => slot.name));
+        let index = current.slots.length + 1;
+        let name = `slot${index}`;
+        while (used.has(name)) {
+          index += 1;
+          name = `slot${index}`;
+        }
+        added = name;
+        return {
+          ...current,
+          slots: [
+            ...current.slots,
+            { name, label: `插槽${index}`, slotKind, cardinality: 'list', optional: true },
+          ],
+        };
+      });
+      return added;
+    },
+    [],
+  );
+
+  const updateSlot = useCallback((name: string, patch: Partial<SlotDef>) => {
+    setDraft((current) => ({
+      ...current,
+      slots: current.slots.map((slot) => (slot.name === name ? { ...slot, ...patch } : slot)),
+    }));
+  }, []);
+
+  const removeSlot = useCallback((name: string) => {
+    setDraft((current) => ({ ...current, slots: current.slots.filter((slot) => slot.name !== name) }));
+  }, []);
+
+  const setWhen = useCallback((segments: DisplaySegment[]) => {
+    setDraft((current) => ({ ...current, when: segments }));
+  }, []);
+
+  const setThen = useCallback((segments: DisplaySegment[]) => {
+    setDraft((current) => ({ ...current, then: segments }));
+  }, []);
+
+  const symbolApi = useMemo<SymbolApi>(
+    () => ({
+      displaySegments: [...draft.when, ...draft.then],
+      holes: holeInfos,
+      slots: slotInfos,
+      values: valueInfos,
+      newHole: createHole,
+      renameHole,
+      removeOrphanHole: (name) =>
+        setDraft((current) => ({
+          ...current,
+          orphanHoles: current.orphanHoles.filter((entry) => entry !== name),
+        })),
+      setHoleTypeDefault: (name, type) => setHoleDefault(name, type),
+      newSlot,
+      updateSlot,
+      removeSlot,
+    }),
+    [createHole, draft.when, draft.then, holeInfos, newSlot, removeSlot, renameHole, setHoleDefault, slotInfos, updateSlot, valueInfos],
+  );
+
   const build = useCallback(
     (version?: number) => buildTriggerMacroDraft(draft, deps, editor.doc, version),
     [draft, deps, editor.doc],
@@ -445,6 +593,12 @@ export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
     buildError: built.error,
     createHole,
     setHoleDefault,
+    symbolApi,
+    holeInfos,
+    slotInfos,
+    valueInfos,
+    setWhen,
+    setThen,
     build,
   };
 }

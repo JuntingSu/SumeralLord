@@ -16,14 +16,15 @@ import { useMacroCatalog } from '../editor/trigger/editor/ui/use-macro-catalog';
 import type { EditorDoc, MacroMeta } from '../editor/trigger/editor/model/types';
 import { createAllocator, emptyDoc } from '../editor/trigger/editor/model/types';
 import { Icon, IconSprite } from '../editor/trigger/macro-editor/Icon';
-import { MacroEditorShell, type ToastState } from '../editor/trigger/macro-editor/MacroEditorShell';
+import { ComponentMacroEditor } from '../editor/trigger/macro-editor/unified/ComponentMacroEditor';
+import { TriggerComboEditor } from '../editor/trigger/macro-editor/unified/TriggerComboEditor';
+import type { ToastState } from '../editor/trigger/macro-editor/unified/chrome';
 import { NewMacroDialog, type NewMacroResult } from '../editor/trigger/macro-editor/NewMacroDialog';
 import {
   macroInitFromDef,
   useMacroEditor,
   type MacroEditorInit,
 } from '../editor/trigger/macro-editor/use-macro-editor';
-import { TriggerMacroEditorShell } from '../editor/trigger/macro-editor/trigger-mode/TriggerMacroEditorShell';
 import {
   emptyTriggerMacroDraft,
   triggerMacroDraftOf,
@@ -40,6 +41,14 @@ interface SessionSeed {
   tags: string[];
   cover: string | null;
   detail: AssetDetail | null;
+}
+
+function catalogKindLabel(entry: { kind?: string; family?: string }): string {
+  if (entry.kind === 'trigger') return '触发器组合';
+  if (entry.family === 'condition') return '条件宏';
+  if (entry.family === 'effect') return '效果宏';
+  if (entry.family === 'value') return '值宏';
+  return '宏';
 }
 
 function customPreview(url: string | null): string | null {
@@ -390,39 +399,50 @@ function ComponentMacroSession({
 
   return (
     <>
-      <MacroEditorShell
+      <ComponentMacroEditor
         api={api}
-        assetId={assetId}
-        assetName={assetName}
-        setAssetName={setAssetName}
-        description={description}
-        setDescription={setDescription}
-        tags={tags}
-        setTags={setTags}
-        cover={cover}
-        onPickCover={() => setCoverOpen(true)}
-        onRemoveCover={() => {
-          setCover(null);
-          setCoverDirty(true);
+        chrome={{
+          assetId,
+          assetName,
+          setAssetName,
+          description,
+          setDescription,
+          tags,
+          setTags,
+          cover,
+          onPickCover: () => setCoverOpen(true),
+          onRemoveCover: () => {
+            setCover(null);
+            setCoverDirty(true);
+          },
+          dirty,
+          busy,
+          onBack: () => {
+            if (dirty && !window.confirm('当前宏有未保存修改，确定离开？')) return;
+            onBack();
+          },
+          onSave: () => void save(false),
+          onPublish: () => void save(true),
+          catalog: catalog.map((entry) => ({
+            assetId: entry.assetId,
+            label: entry.label,
+            version: entry.version,
+            kindLabel: catalogKindLabel(entry),
+          })),
+          ...(catalog.length > 0
+            ? {
+                onSwitch: (next: string) => {
+                  if (dirty && !window.confirm('当前宏有未保存修改，确定切换宏？')) return;
+                  onSwitch(next);
+                },
+              }
+            : {}),
+          onNew: () => {
+            if (dirty && !window.confirm('当前宏有未保存修改，确定新建宏？')) return;
+            onNew();
+          },
+          toast,
         }}
-        dirty={dirty}
-        busy={busy}
-        catalog={catalog}
-        onBack={() => {
-          if (dirty && !window.confirm('当前宏有未保存修改，确定离开？')) return;
-          onBack();
-        }}
-        onSave={() => void save(false)}
-        onPublish={() => void save(true)}
-        onSwitch={(next) => {
-          if (dirty && !window.confirm('当前宏有未保存修改，确定切换宏？')) return;
-          onSwitch(next);
-        }}
-        onNew={() => {
-          if (dirty && !window.confirm('当前宏有未保存修改，确定新建宏？')) return;
-          onNew();
-        }}
-        toast={toast}
       />
       <CropDialog
         open={coverOpen}
@@ -442,9 +462,12 @@ function ComponentMacroSession({
 function TriggerMacroSession({
   init,
   assetId,
+  catalog,
   notify,
   toast,
   onBack,
+  onSwitch,
+  onNew,
   onSaved,
 }: {
   init: TriggerMacroInit;
@@ -524,24 +547,48 @@ function TriggerMacroSession({
   };
 
   return (
-    <TriggerMacroEditorShell
+    <TriggerComboEditor
       api={api}
-      assetId={assetId}
-      assetName={assetName}
-      setAssetName={setAssetName}
-      description={description}
-      setDescription={setDescription}
-      tags={tags}
-      setTags={setTags}
-      dirty={dirty}
-      busy={busy}
-      onBack={() => {
-        if (dirty && !window.confirm('当前组合有未保存修改，确定离开？')) return;
-        onBack();
+      onLabelChange={(label) => api.setDraft((draft) => ({ ...draft, label }))}
+      chrome={{
+        assetId,
+        assetName,
+        setAssetName,
+        description,
+        setDescription,
+        tags,
+        setTags,
+        cover: null,
+        onPickCover: () => undefined,
+        onRemoveCover: () => undefined,
+        dirty,
+        busy,
+        onBack: () => {
+          if (dirty && !window.confirm('当前组合有未保存修改，确定离开？')) return;
+          onBack();
+        },
+        onSave: () => void save(false),
+        onPublish: () => void save(true),
+        catalog: catalog.map((entry) => ({
+          assetId: entry.assetId,
+          label: entry.label,
+          version: entry.version,
+          kindLabel: catalogKindLabel(entry),
+        })),
+        ...(catalog.length > 0
+          ? {
+              onSwitch: (next: string) => {
+                if (dirty && !window.confirm('当前组合有未保存修改，确定切换宏？')) return;
+                onSwitch(next);
+              },
+            }
+          : {}),
+        onNew: () => {
+          if (dirty && !window.confirm('当前组合有未保存修改，确定新建宏？')) return;
+          onNew();
+        },
+        toast,
       }}
-      onSave={() => void save(false)}
-      onPublish={() => void save(true)}
-      toast={toast}
     />
   );
 }

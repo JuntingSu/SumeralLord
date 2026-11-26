@@ -117,8 +117,11 @@ function intersectAll(lists: TypeId[][]): TypeId[] {
   return current;
 }
 
-/** hole 出现位置：只统计正式宏体（condition/effects/value 根）可达的节点。 */
-export function collectHoleOccurrences(doc: EditorDoc, meta: MacroMeta): Map<string, HoleOccurrence[]> {
+/** hole 出现位置：只统计给定根节点可达的节点。 */
+export function collectHoleOccurrencesForRoots(
+  doc: EditorDoc,
+  roots: readonly EditorNode[],
+): Map<string, HoleOccurrence[]> {
   const map = new Map<string, HoleOccurrence[]>();
   const seen = new Set<string>();
 
@@ -145,18 +148,33 @@ export function collectHoleOccurrences(doc: EditorDoc, meta: MacroMeta): Map<str
     }
   };
 
-  for (const root of bodyRoots(doc, meta)) walkNode(doc, root, visit, seen);
+  for (const root of roots) walkNode(doc, root, visit, seen);
   return map;
 }
 
-export function deriveHoles(doc: EditorDoc, meta: MacroMeta): HoleInfo[] {
-  const occurrences = collectHoleOccurrences(doc, meta);
-  const names = new Set<string>([...occurrences.keys(), ...(meta.orphanHoles ?? [])]);
+/** hole 出现位置：只统计正式宏体（condition/effects/value 根）可达的节点。 */
+export function collectHoleOccurrences(doc: EditorDoc, meta: MacroMeta): Map<string, HoleOccurrence[]> {
+  return collectHoleOccurrencesForRoots(doc, bodyRoots(doc, meta));
+}
+
+export interface HoleDefaults {
+  orphanHoles?: readonly string[];
+  holeDefaults?: Record<string, TypeId>;
+}
+
+/** 由显式根节点与洞默认值派生参数洞（触发器组合内部触发器可传入 condition + effects + values）。 */
+export function deriveHolesForRoots(
+  doc: EditorDoc,
+  roots: readonly EditorNode[],
+  ctx: HoleDefaults = {},
+): HoleInfo[] {
+  const occurrences = collectHoleOccurrencesForRoots(doc, roots);
+  const names = new Set<string>([...occurrences.keys(), ...(ctx.orphanHoles ?? [])]);
   const out: HoleInfo[] = [];
   for (const name of names) {
     const list = occurrences.get(name) ?? [];
     const types = intersectAll(list.map((entry) => entry.accepted));
-    const fallback = meta.holeDefaults?.[name];
+    const fallback = ctx.holeDefaults?.[name];
     const type = fallback && types.includes(fallback) ? fallback : types[0];
     out.push({ name, types, type, occurrences: list, formal: list.length > 0 });
   }
@@ -166,7 +184,14 @@ export function deriveHoles(doc: EditorDoc, meta: MacroMeta): HoleInfo[] {
   });
 }
 
-export function collectSlotUsage(doc: EditorDoc, meta: MacroMeta): Map<string, number> {
+export function deriveHoles(doc: EditorDoc, meta: MacroMeta): HoleInfo[] {
+  return deriveHolesForRoots(doc, bodyRoots(doc, meta), meta);
+}
+
+export function collectSlotUsageForRoots(
+  doc: EditorDoc,
+  roots: readonly EditorNode[],
+): Map<string, number> {
   const counts = new Map<string, number>();
   const bump = (name: string): void => {
     counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -190,8 +215,12 @@ export function collectSlotUsage(doc: EditorDoc, meta: MacroMeta): Map<string, n
     }
   };
 
-  for (const root of bodyRoots(doc, meta)) walkNode(doc, root, visit, seen);
+  for (const root of roots) walkNode(doc, root, visit, seen);
   return counts;
+}
+
+export function collectSlotUsage(doc: EditorDoc, meta: MacroMeta): Map<string, number> {
+  return collectSlotUsageForRoots(doc, bodyRoots(doc, meta));
 }
 
 function displayParamCounts(segments: readonly DisplaySegment[], counts = new Map<string, number>()): Map<string, number> {
@@ -214,24 +243,37 @@ export function displaySlotRefs(segments: readonly DisplaySegment[]): string[] {
   return out;
 }
 
-export function deriveSlots(doc: EditorDoc, meta: MacroMeta): SlotInfo[] {
-  const usage = collectSlotUsage(doc, meta);
-  const refs = displaySlotRefs(meta.display.template);
-  return meta.slots.map((slot) => {
+export function deriveSlotInfos(
+  slots: readonly SlotDef[],
+  usage: ReadonlyMap<string, number>,
+  displaySlotNames: readonly string[],
+): SlotInfo[] {
+  return slots.map((slot) => {
     const usages = usage.get(slot.name) ?? 0;
     return {
       slot,
       annotation: slot.label ?? slot.name,
       usages,
-      displayRefs: refs.filter((name) => name === slot.name).length,
+      displayRefs: displaySlotNames.filter((name) => name === slot.name).length,
       formal: usages > 0,
     };
   });
 }
 
-export function deriveValues(doc: EditorDoc, meta: MacroMeta): ValueInfo[] {
-  const root = meta.family === 'value' ? doc.values[0] : undefined;
-  const refs = countReferences(doc, meta);
+export function deriveSlots(doc: EditorDoc, meta: MacroMeta): SlotInfo[] {
+  return deriveSlotInfos(
+    meta.slots,
+    collectSlotUsage(doc, meta),
+    displaySlotRefs(meta.display.template),
+  );
+}
+
+export function deriveValuesForRoots(
+  doc: EditorDoc,
+  roots: readonly EditorNode[],
+  rootUid?: string,
+): ValueInfo[] {
+  const refs = countReferencesForRoots(doc, roots);
   return doc.values.map((node) => {
     const def = nodeDef(node);
     const references = refs.get(node.uid) ?? 0;
@@ -240,10 +282,15 @@ export function deriveValues(doc: EditorDoc, meta: MacroMeta): ValueInfo[] {
       label: nodeLabel(node),
       outputType: def ? outputTypeOf(node) : undefined,
       references,
-      formal: references > 0 || node.uid === root?.uid,
-      isRoot: node.uid === root?.uid,
+      formal: references > 0 || node.uid === rootUid,
+      isRoot: node.uid === rootUid,
     };
   });
+}
+
+export function deriveValues(doc: EditorDoc, meta: MacroMeta): ValueInfo[] {
+  const rootUid = meta.family === 'value' ? doc.values[0]?.uid : undefined;
+  return deriveValuesForRoots(doc, bodyRoots(doc, meta), rootUid);
 }
 
 function outputTypeOf(node: EditorNode): TypeId | undefined {
@@ -264,7 +311,10 @@ function nodeLabel(node: EditorNode): string {
   return '值组件';
 }
 
-function countReferences(doc: EditorDoc, meta: MacroMeta): Map<string, number> {
+export function countReferencesForRoots(
+  doc: EditorDoc,
+  roots: readonly EditorNode[],
+): Map<string, number> {
   const counts = new Map<string, number>();
   const seen = new Set<string>();
   const bump = (uid: string): void => {
@@ -291,13 +341,22 @@ function countReferences(doc: EditorDoc, meta: MacroMeta): Map<string, number> {
       else if (!isSlotRef(slot)) visit(slot);
     }
   };
-  for (const root of bodyRoots(doc, meta)) visit(root);
+  for (const root of roots) visit(root);
   return counts;
 }
 
 /** 正式洞（进入宏体）的展示引用计数；游离洞不可用于展示文本。 */
 export function holeDisplayCounts(_doc: EditorDoc, meta: MacroMeta): Map<string, number> {
   return displayParamCounts(meta.display.template);
+}
+
+/** 多个展示模板（触发器组合的 when + then）合并后的参数引用计数。 */
+export function displayParamCountsForTemplates(
+  templates: readonly (readonly DisplaySegment[])[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const template of templates) displayParamCounts(template, counts);
+  return counts;
 }
 
 export function nextHoleName(holes: readonly HoleInfo[]): string {

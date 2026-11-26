@@ -1,6 +1,6 @@
 // 符号坞：参数洞/插槽/值组件的单行列表 + 检查器。
 import { useEffect, useRef, useState } from 'react';
-import type { ParamDef, SlotDef } from '@dl/shared';
+import type { DisplaySegment, ParamDef, SlotDef } from '@dl/shared';
 import { componentsOf, getComponent } from '@dl/shared';
 import { createDefaultNode } from '../editor/model/defaults';
 import { useDrag } from '../editor/ui/DragLayer';
@@ -10,7 +10,7 @@ import { Icon } from './Icon';
 import { SlotBlock, type SymbolSelect } from './SentenceCard';
 import { typeLabel, slotCardinalityLabel } from './model/labels';
 import type { HoleInfo, SlotInfo, ValueInfo } from './model/holes';
-import type { MacroEditorApi } from './use-macro-editor';
+import type { SymbolApi } from './model/symbol-api';
 
 export function SymbolDock({
   api,
@@ -22,7 +22,7 @@ export function SymbolDock({
   onToggle,
   onLocateNode,
 }: {
-  api: MacroEditorApi;
+  api: SymbolApi;
   selected: SymbolSelect | null;
   onSelect: (symbol: SymbolSelect | null) => void;
   onNewHole: () => string;
@@ -300,7 +300,7 @@ function Inspector({
   onSelect,
   onLocateNode,
 }: {
-  api: MacroEditorApi;
+  api: SymbolApi;
   selected: SymbolSelect | null;
   onSelect: (symbol: SymbolSelect | null) => void;
   onLocateNode: (uid: string) => void;
@@ -329,7 +329,7 @@ function HoleInspector({
   onSelect,
   onLocateNode,
 }: {
-  api: MacroEditorApi;
+  api: SymbolApi;
   hole: HoleInfo;
   onSelect: (symbol: SymbolSelect | null) => void;
   onLocateNode: (uid: string) => void;
@@ -404,10 +404,7 @@ function HoleInspector({
             type="button"
             className="btn sm danger-btn"
             onClick={() => {
-              api.setMeta((current) => ({
-                ...current,
-                orphanHoles: (current.orphanHoles ?? []).filter((name) => name !== hole.name),
-              }));
+              api.removeOrphanHole(hole.name);
               onSelect(null);
             }}
           >
@@ -419,15 +416,15 @@ function HoleInspector({
   );
 }
 
-function countDisplay(api: MacroEditorApi, name: string): number {
+function countDisplay(api: SymbolApi, name: string): number {
   let count = 0;
-  const visit = (segments: typeof api.meta.display.template): void => {
+  const visit = (segments: readonly DisplaySegment[]): void => {
     for (const segment of segments) {
       if (segment.kind === 'param' && segment.key === name) count += 1;
       else if (segment.kind === 'group') visit(segment.segments);
     }
   };
-  visit(api.meta.display.template);
+  visit(api.displaySegments);
   return count;
 }
 
@@ -436,7 +433,7 @@ function SlotInspector({
   info,
   onSelect,
 }: {
-  api: MacroEditorApi;
+  api: SymbolApi;
   info: SlotInfo;
   onSelect: (symbol: SymbolSelect | null) => void;
 }) {
@@ -518,7 +515,7 @@ function ValueInspector({
   onSelect,
   onLocateNode,
 }: {
-  api: MacroEditorApi;
+  api: SymbolApi;
   info: ValueInfo;
   onSelect: (symbol: SymbolSelect | null) => void;
   onLocateNode: (uid: string) => void;

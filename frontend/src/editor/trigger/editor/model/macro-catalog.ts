@@ -1,11 +1,13 @@
 // 社区宏目录：我的/订阅分组、版本展示、去重。
-import type { AssetMeta, ComponentFamily } from '@dl/shared';
+import type { AssetMeta, ComponentFamily, MacroKind } from '@dl/shared';
 
 export interface MacroCatalogEntry {
   assetId: string;
   name: string;
   label: string;
   family: ComponentFamily;
+  /** 组件宏 / 片段 / 触发器组合 */
+  kind?: MacroKind;
   macroId: string;
   version: number;
   group: 'mine' | 'subscribed';
@@ -23,6 +25,7 @@ function entryOf(asset: AssetMeta, version: number, group: 'mine' | 'subscribed'
     name: asset.name,
     label: asset.macroLabel ?? asset.name,
     family: asset.macroFamily,
+    ...(asset.macroKind ? { kind: asset.macroKind } : {}),
     macroId: asset.macroId,
     version,
     group,
