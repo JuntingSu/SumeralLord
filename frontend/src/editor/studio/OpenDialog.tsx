@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MapMeta, UserMapMeta } from '@dl/shared';
 import { listMyMaps } from '../../api/userMaps';
 import { searchMaps } from '../core/io';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 import { Modal, Tabs, EmptyState, formatTime } from './ui';
 
 type Tab = 'work' | 'server' | 'local' | 'code';

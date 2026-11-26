@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { MapFileData } from '@dl/shared';
 import { useEditorStore } from '../../store/editorStore';
-import { Icon } from '../../trigger/macro-editor/Icon';
+import { Icon } from '../../../components/Icon';
 import { Switch, TextField } from '../ui';
 
 const ALL_TAGS = ['含触发器', '多人', '单人', 'PVE', 'PVP', '大图', '小图', '有剧情', '无剧情'];

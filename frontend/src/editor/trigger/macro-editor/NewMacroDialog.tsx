@@ -1,7 +1,7 @@
 // 新建宏：先选条件/效果/值；效果再选单根/片段；创建后类型锁定。
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentFamily, MacroKind } from '@dl/shared';
-import { Icon } from './Icon';
+import { Icon } from '../../../components/Icon';
 import { famName } from './model/labels';
 
 export interface NewMacroResult {

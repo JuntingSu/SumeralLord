@@ -10,7 +10,7 @@ import { FreeArea } from '../../editor/ui/FreeArea';
 import { DragProvider } from '../../editor/ui/DragLayer';
 import { PickerModals } from '../../editor/ui/PickerModals';
 import { EditorProvider } from '../../editor/ui/context';
-import { Icon } from '../Icon';
+import { Icon } from '../../../../components/Icon';
 
 export interface MacroBodyProps {
   state: EditorState;

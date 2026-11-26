@@ -6,7 +6,7 @@ import { createDefaultNode } from '../editor/model/defaults';
 import { useDrag } from '../editor/ui/DragLayer';
 import { useEditorUi } from '../editor/ui/context';
 import { ParamSlot } from '../editor/ui/slot/ParamSlot';
-import { Icon } from './Icon';
+import { Icon } from '../../../components/Icon';
 import { SlotBlock, type SymbolSelect } from './SentenceCard';
 import { typeLabel, slotCardinalityLabel } from './model/labels';
 import type { HoleInfo, SlotInfo, ValueInfo } from './model/holes';

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AssetListResult, AssetMeta, AssetScope } from '@dl/shared';
 import { listAssets } from '../../api/assets';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 import { Modal, EmptyState } from './ui';
 
 const PAGE_SIZE = 12;

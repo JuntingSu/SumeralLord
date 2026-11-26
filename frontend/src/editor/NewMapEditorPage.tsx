@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { AssetMeta, MapFileData } from '@dl/shared';
 import { useAuth } from '../stores/auth';
-import { IconSprite } from './trigger/macro-editor/Icon';
 import { StudioTopBar } from './studio/TopBar';
 import { BrushPanel } from './studio/BrushPanel';
 import { CanvasStage } from './studio/CanvasStage';
@@ -599,7 +598,6 @@ export default function NewMapEditorPage() {
 
   return (
     <div className={`mxe-app nle-app${mobile ? ' is-mobile' : ''}`}>
-      <IconSprite />
       <StudioTopBar
         map={map}
         work={work}

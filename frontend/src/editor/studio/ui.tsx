@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 
 /* ---------------- 外部点击 ---------------- */
 export function useOutside<T extends HTMLElement>(onClose: () => void, active = true) {

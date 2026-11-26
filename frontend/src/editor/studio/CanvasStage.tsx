@@ -5,7 +5,7 @@ import { OWNER_LABELS } from '../core/constants';
 import { terrainLabel } from '../core/terrain-display';
 import type { TerrainMetaMap } from '../core/terrain-display';
 import { useEditorStore } from '../store/editorStore';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 
 interface Props {
   map: MapFileData | null;

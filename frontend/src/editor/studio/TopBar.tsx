@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { MapFileData } from '@dl/shared';
 import type { WorkState } from '../store/editorStore';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 import { useOutside, formatTime } from './ui';
 
 interface Props {

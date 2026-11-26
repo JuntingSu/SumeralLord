@@ -1,6 +1,6 @@
 // 右下校验：共享宏校验 + 展示文本恰好一次 + 游离符号。
 import type { EditorIssue } from '../editor/model/types';
-import { Icon } from './Icon';
+import { Icon } from '../../../components/Icon';
 import { issueCounts } from './model/validation';
 
 export function ValidationPanel({

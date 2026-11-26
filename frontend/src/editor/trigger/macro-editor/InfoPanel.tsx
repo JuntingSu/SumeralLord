@@ -1,7 +1,7 @@
 // 基础信息栏：封面、素材名、宏 id、展示名、说明、标签。组件宏与触发器组合共用。
 import { useState } from 'react';
 import type { ComponentFamily } from '@dl/shared';
-import { Icon } from './Icon';
+import { Icon } from '../../../components/Icon';
 
 export type InfoFamily = ComponentFamily | 'trigger';
 

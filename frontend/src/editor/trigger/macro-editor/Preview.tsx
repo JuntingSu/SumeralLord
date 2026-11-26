@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ComponentFamily, DisplaySegment, TypeId } from '@dl/shared';
 import { getTypeDef } from '@dl/shared';
-import { Icon } from './Icon';
+import { Icon } from '../../../components/Icon';
 import { famName } from './model/labels';
 import type { SymbolSelect } from './SentenceCard';
 import type { HoleInfo, SlotInfo } from './model/holes';

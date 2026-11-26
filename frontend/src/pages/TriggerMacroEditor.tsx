@@ -15,7 +15,7 @@ import { HexCropEditor } from '../components/HexCropEditor';
 import { useMacroCatalog } from '../editor/trigger/editor/ui/use-macro-catalog';
 import type { EditorDoc, MacroMeta } from '../editor/trigger/editor/model/types';
 import { createAllocator, emptyDoc } from '../editor/trigger/editor/model/types';
-import { Icon, IconSprite } from '../editor/trigger/macro-editor/Icon';
+import { Icon } from '../components/Icon';
 import { ComponentMacroEditor } from '../editor/trigger/macro-editor/unified/ComponentMacroEditor';
 import { TriggerComboEditor } from '../editor/trigger/macro-editor/unified/TriggerComboEditor';
 import type { ToastState } from '../editor/trigger/macro-editor/unified/chrome';
@@ -208,7 +208,6 @@ export default function TriggerMacroEditor() {
   if (loading) {
     return (
       <div className="mxe-app">
-        <IconSprite />
         <div className="mxe-loading">正在加载宏资产…</div>
       </div>
     );
@@ -217,7 +216,6 @@ export default function TriggerMacroEditor() {
   if (loadError) {
     return (
       <div className="mxe-app">
-        <IconSprite />
         <div className="mxe-loading" style={{ gap: 12, textAlign: 'center' }}>
           <span>{loadError}</span>
           <button type="button" className="btn" onClick={back}>返回</button>
@@ -229,7 +227,6 @@ export default function TriggerMacroEditor() {
   if (!seed) {
     return (
       <div className="mxe-app" style={{ display: 'grid', placeItems: 'center' }}>
-        <IconSprite />
         <div className="preview-empty" style={{ maxWidth: 420 }}>
           还没有打开宏。新建一个条件/效果/值宏，或者返回素材库选择已有宏。
           <div className="empty-actions" style={{ marginTop: 12 }}>

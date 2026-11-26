@@ -1,5 +1,5 @@
 // 插槽占位行：整段条件或整条效果由调用方提供。
-import { Icon } from '../../macro-editor/Icon';
+import { Icon } from '../../../../components/Icon';
 
 export function SlotEntryRow({
   label,

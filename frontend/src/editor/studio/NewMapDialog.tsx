@@ -4,7 +4,7 @@ import { SYM_COLUMN_RANGE, SYM_ROW_RANGE, generateSymMap } from '@dl/shared';
 import { defaultAuthor, randomId, createDefaultMap } from '../core/map';
 import { generate, type GeneratorMode } from '../core/generator';
 import { useEditorStore } from '../store/editorStore';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 import { Modal, Tabs } from './ui';
 
 type Tab = 'blank' | 'random' | 'sym';

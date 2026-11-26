@@ -19,7 +19,7 @@ import {
 } from '../core/terrain-display';
 import { TERRAIN_NONE, type BrushState } from '../core/brush';
 import type { TerrainMetaMap } from '../core/terrain-display';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 import { useOutside } from './ui';
 
 interface Props {

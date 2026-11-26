@@ -1,7 +1,7 @@
 // 结构列：每一行是一个完整触发器（行内可改名）；下方属性只作用于选中的那一行。
 import { useEffect, useRef, useState } from 'react';
 import type { TriggerDelayV4 } from '@dl/shared';
-import { Icon } from '../Icon';
+import { Icon } from '../../../../components/Icon';
 
 export interface TriggerRowView {
   uid: string;

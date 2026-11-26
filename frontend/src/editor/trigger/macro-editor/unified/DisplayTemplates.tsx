@@ -1,7 +1,7 @@
 // 展示文本：文本 + 插入参数/插槽的所见即所得编辑；多段模板（when/then）用二选一切换。
 import { useRef, useState } from 'react';
 import type { DisplaySegment } from '@dl/shared';
-import { Icon } from '../Icon';
+import { Icon } from '../../../../components/Icon';
 import { SegmentTextEditor, type SegmentTextEditorHandle } from '../SegmentTextEditor';
 import type { SymbolSelect } from '../SentenceCard';
 import type { HoleInfo, SlotInfo } from '../model/holes';

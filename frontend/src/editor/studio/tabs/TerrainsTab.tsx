@@ -4,7 +4,7 @@ import { collectTerrainUsage } from '@dl/shared';
 import type { MapFileData } from '@dl/shared';
 import type { TerrainMetaMap } from '../../core/terrain-display';
 import { useEditorStore } from '../../store/editorStore';
-import { Icon } from '../../trigger/macro-editor/Icon';
+import { Icon } from '../../../components/Icon';
 import { EmptyState } from '../ui';
 import type { ConfirmRequest } from '../Inspector';
 

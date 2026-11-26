@@ -1,7 +1,7 @@
 // 统一宏编辑外壳：任何形态都是同一套顶栏 / 列 / 区域，差异只体现在内容与禁用态。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EditorIssue } from '../../editor/model/types';
-import { Icon, IconSprite } from '../Icon';
+import { Icon } from '../../../../components/Icon';
 import type { MacroMenuEntry, ToastState } from './chrome';
 import '../../editor/ui/editor.css';
 import '../../editor/pickers/builtin-inputs';
@@ -87,7 +87,6 @@ export function MacroFrame({
       className={`mxe-app u-app${infoOpen ? ' info-open' : ''}${structure ? ' has-structure' : ''}${narrow ? ' u-narrow' : ''}`}
       data-kind={kind}
     >
-      <IconSprite />
       <header className="u-top">
         <button type="button" className="icon-btn" aria-label="返回素材库" title="返回" onClick={onBack}>
           <Icon name="back" size={16} />

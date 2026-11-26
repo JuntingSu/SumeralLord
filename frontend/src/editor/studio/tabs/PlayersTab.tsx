@@ -9,7 +9,7 @@ import {
   flagImageOwner,
 } from '../../core/constants';
 import { useEditorStore } from '../../store/editorStore';
-import { Icon } from '../../trigger/macro-editor/Icon';
+import { Icon } from '../../../components/Icon';
 import { useOutside } from '../ui';
 import type { ConfirmRequest } from '../Inspector';
 

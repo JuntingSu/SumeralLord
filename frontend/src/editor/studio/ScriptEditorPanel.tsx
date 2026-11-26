@@ -2,7 +2,7 @@
 import { ComboInstanceEditorHost } from '../trigger/editor/hosts/ComboInstanceEditorHost';
 import { MapTriggerEditorHost } from '../trigger/editor/hosts/MapTriggerEditorHost';
 import { useMapTriggerSession } from '../trigger/editor/state/map-session';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 
 export function ScriptEditorPanel() {
   const editing = useMapTriggerSession((state) => state.editing);

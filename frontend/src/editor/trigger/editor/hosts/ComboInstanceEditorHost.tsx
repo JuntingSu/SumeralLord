@@ -22,7 +22,7 @@ import { DragProvider } from '../ui/DragLayer';
 import { EditorProvider } from '../ui/context';
 import { PickerModals } from '../ui/PickerModals';
 import { Sentence } from '../ui/Sentence';
-import { Icon } from '../../macro-editor/Icon';
+import { Icon } from '../../../../components/Icon';
 import '../pickers/builtin-inputs';
 import '../ui/editor.css';
 

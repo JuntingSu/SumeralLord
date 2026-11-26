@@ -1,7 +1,7 @@
 // 右栏「检查」页签：错误 / 警告列表。
 import type { MapFileData } from '@dl/shared';
 import type { MapIssue } from '../../core/validate';
-import { Icon } from '../../trigger/macro-editor/Icon';
+import { Icon } from '../../../components/Icon';
 import { EmptyState } from '../ui';
 
 export function CheckTab({ map, issues }: { map: MapFileData | null; issues: MapIssue[] }) {

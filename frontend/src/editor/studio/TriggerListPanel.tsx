@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { isTriggerMacroInstance } from '@dl/shared';
 import { useEditorStore } from '../store/editorStore';
 import { useMapTriggerSession } from '../trigger/editor/state/map-session';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 import { useOutside, EmptyState } from './ui';
 import { ComboImportDialog } from './ComboImportDialog';
 import type { ConfirmRequest } from './Inspector';

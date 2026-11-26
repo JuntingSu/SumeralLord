@@ -5,7 +5,7 @@ import { isTriggerMacroLogic } from '@dl/shared';
 import { getAssetVersion, listAssets } from '../../api/assets';
 import { formatDisplay } from '../trigger/registry/display';
 import { useMapTriggerSession } from '../trigger/editor/state/map-session';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 import { Modal } from './ui';
 
 interface ComboEntry {

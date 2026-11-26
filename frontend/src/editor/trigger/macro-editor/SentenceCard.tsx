@@ -7,7 +7,7 @@ import { isFirstLiteralUse } from '../editor/model/first-use';
 import type { EditorNode } from '../editor/model/types';
 import { DropZone, useDrag } from '../editor/ui/DragLayer';
 import { useEditorUi } from '../editor/ui/context';
-import { Icon } from './Icon';
+import { Icon } from '../../../components/Icon';
 import { InlineParam } from './InlineParam';
 import { slotCardinalityLabel } from './model/labels';
 import type { HoleInfo, SlotInfo } from './model/holes';

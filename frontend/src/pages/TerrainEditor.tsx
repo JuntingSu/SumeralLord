@@ -42,7 +42,7 @@ import {
 } from '../components/relative-hex/RelativeHexBoard';
 import { useAuth } from '../stores/auth';
 import { TerrainTriggerEditorHost } from '../editor/trigger/editor/hosts/TerrainTriggerEditorHost';
-import { Icon, IconSprite } from '../editor/trigger/macro-editor/Icon';
+import { Icon } from '../components/Icon';
 import { terrainImgUrl } from '../lib/terrain';
 import '../editor/trigger/macro-editor/macro-editor.css';
 import './terrain-editor.css';
@@ -758,7 +758,6 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
 
   return (
     <div className="mxe-app tre-app">
-      <IconSprite />
       <header className="top">
         <button
           type="button"

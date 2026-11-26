@@ -14,7 +14,7 @@ import {
 import { terrainColor, terrainLabel, terrainOrder, terrainTextureUrl } from '../core/terrain-display';
 import type { TerrainMetaMap } from '../core/terrain-display';
 import { TERRAIN_NONE, type BrushState } from '../core/brush';
-import { Icon } from '../trigger/macro-editor/Icon';
+import { Icon } from '../../components/Icon';
 
 function ownerFlagNum(map: MapFileData | null, owner: number): number {
   if (owner >= 1 && owner <= 127) return map?.player_list.find((player) => player.seat === owner)?.flag ?? 8;
