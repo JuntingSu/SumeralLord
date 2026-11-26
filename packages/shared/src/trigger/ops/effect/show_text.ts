@@ -1,7 +1,7 @@
 // 显示文本（§7.1）：text_id 可复用或新建，placement 为 position/tile 二选一。
 import type { EffectDef } from '../../model.js';
 import { asString, placementOf } from '../helpers.js';
-import { display, multiParam, p, param, text } from '../spec-helpers.js';
+import { display, firstUse, multiParam, p, param, text } from '../spec-helpers.js';
 
 export const showText: EffectDef = {
   op: 'show_text',
@@ -16,10 +16,11 @@ export const showText: EffectDef = {
   display: display('显示文本', [
     text('在 '),
     p('placement'),
-    text(' 显示文本 '),
+    text(' 显示id为'),
     p('text_id'),
-    text('：'),
-    p('text'),
+    text('的文本'),
+    // 首次出现 = 这里新建文本；之后的同 id 都是引用，不再展示内容。
+    firstUse('text_id', [p('text')]),
   ]),
   validateSemantic({ values }) {
     const content = values.text;

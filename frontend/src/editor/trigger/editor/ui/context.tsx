@@ -14,6 +14,11 @@ export interface EditorUiValue {
   readOnly: boolean;
   /** 宏 profile 可用的槽引用名；其它 profile 为空 */
   slotRefs: string[];
+  /**
+   * 地图宿主：排在本触发器之前的其它触发器已声明的文本 id。
+   * 展示层的 firstUse 用它判断"同 id 只在首次出现处展示定义内容"。
+   */
+  textIdsBefore?: ReadonlySet<string>;
   /** 宏 profile 已有的参数洞注释（用于洞改名时的候选下拉） */
   holeOptions?: string[];
   /** 宏 profile：slot 内部名 → 展示注释 */

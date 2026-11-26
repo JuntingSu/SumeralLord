@@ -27,13 +27,16 @@ describe('v4 编辑器契约', () => {
   it('display 模板可渲染', () => {
     const def = getComponent('effect', 'show_text');
     if (!def) throw new Error('missing show_text');
-    const text = formatDisplay(def.display, {
-      param: (key) => (key === 'placement' ? '右上' : '欢迎'),
+    const resolver = {
+      param: (key: string) => (key === 'placement' ? '右上' : '欢迎'),
       list: () => '',
       patch: () => '',
       slot: () => '',
-    });
-    expect(text).toBe('在 右上 显示文本 欢迎：欢迎');
+    };
+    expect(formatDisplay(def.display, resolver)).toBe('在 右上 显示id为欢迎的文本欢迎');
+    expect(formatDisplay(def.display, { ...resolver, firstUse: () => false })).toBe(
+      '在 右上 显示id为欢迎的文本',
+    );
   });
 
   it('ComponentNode ⇄ 编辑器模型 round-trip', () => {

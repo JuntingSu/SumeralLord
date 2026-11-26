@@ -34,4 +34,7 @@ export {
   statePathValueType,
   stateCompareValues,
   formatStateText,
+  stateTextToken,
+  parseStateTextTokens,
+  type StateTextTokenInfo,
 } from './state-paths.js';

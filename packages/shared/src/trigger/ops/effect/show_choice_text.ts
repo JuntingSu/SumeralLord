@@ -1,7 +1,7 @@
 // 选项文本（§7.1）：options 非空、长度受限。
 import type { EffectDef } from '../../model.js';
 import { asString, listValues, placementOf } from '../helpers.js';
-import { display, listParam, listSegment, multiParam, p, param, text } from '../spec-helpers.js';
+import { display, firstUse, listParam, listSegment, multiParam, p, param, text } from '../spec-helpers.js';
 
 export const showChoiceText: EffectDef = {
   op: 'show_choice_text',
@@ -17,10 +17,11 @@ export const showChoiceText: EffectDef = {
   display: display('显示选项文本', [
     text('在 '),
     p('placement'),
-    text(' 显示选项文本 '),
+    text(' 显示id为'),
     p('text_id'),
-    text('：'),
-    p('text'),
+    text('的文本'),
+    // 首次出现 = 这里新建文本；之后的同 id 都是引用，不再展示内容。
+    firstUse('text_id', [p('text')]),
     text('［'),
     listSegment('options'),
     text('］'),

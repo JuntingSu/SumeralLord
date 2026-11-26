@@ -78,6 +78,11 @@ export function concreteTypes(accepted: readonly TypeId[]): TypeId[] {
   return accepted.filter((type) => parseGenericTypeId(type)?.kind !== 'Any');
 }
 
+/** 域策略允许"域外新值"（如文本 id / 变量 id 可新建）：主框必须保持可输入。 */
+export function isOpenDomain(policy: ParamDef['domainPolicy']): boolean {
+  return policy === 'unrestricted' || policy === 'new' || policy === 'existingOrNew';
+}
+
 /** 参数显式接受的通配元素类型（Any<E> → E），供"任意"入口使用。 */
 export function wildcardElements(accepted: readonly TypeId[]): TypeId[] {
   const elements: TypeId[] = [];

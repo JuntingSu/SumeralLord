@@ -592,6 +592,41 @@ export function formatStateText(state: GameState, template: string): string {
   });
 }
 
+export interface StateTextTokenInfo {
+  /** 原文 token，含花括号。 */
+  token: string;
+  /** 去掉花括号的完整路径，形如 gamestate.tiles.12.terrain */
+  path: string;
+  /** 命中的字段定义；未知路径为 null。 */
+  def: StatePathDef | null;
+  /** 已填入的参数值。 */
+  args: Record<string, string>;
+  /** 运行期可解析（字段存在且不在 nullable 白名单外）。 */
+  valid: boolean;
+}
+
+/** 文本编辑器：把路径模板 + 参数值拼成可插入的 `{gamestate...}` token。 */
+export function stateTextToken(template: string, args: Record<string, string>): string {
+  return `{${fillStatePath(template, args)}}`;
+}
+
+/** 文本编辑器：解析文本里的全部 `{gamestate...}` token（预览与提示用）。 */
+export function parseStateTextTokens(template: string): StateTextTokenInfo[] {
+  const infos: StateTextTokenInfo[] = [];
+  for (const match of template.matchAll(TOKEN_RE)) {
+    const path = `gamestate.${match[1]}`;
+    const parsed = parseStatePath(path);
+    infos.push({
+      token: match[0],
+      path,
+      def: parsed?.def ?? null,
+      args: parsed?.args ?? {},
+      valid: !!parsed && statePathSupported(parsed.def),
+    });
+  }
+  return infos;
+}
+
 // ---------- 类型映射（§6.5）：全部来自 gamestate 字段声明 ----------
 
 /** 路径模板 → 值 kind；未知或暂不支持（nullable 白名单外）返回 undefined。 */

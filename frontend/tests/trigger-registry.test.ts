@@ -87,13 +87,17 @@ describe('display 与控件注册表', () => {
   it('display 模板渲染', () => {
     const def = getComponent('effect', 'show_text');
     if (!def) throw new Error('missing show_text');
-    const text = formatDisplay(def.display, {
-      param: (key) => (key === 'placement' ? '右上' : '欢迎'),
+    const resolver = {
+      param: (key: string) => (key === 'placement' ? '右上' : '欢迎'),
       list: () => '',
       patch: () => '',
       slot: () => '',
-    });
-    expect(text).toBe('在 右上 显示文本 欢迎：欢迎');
+    };
+    expect(formatDisplay(def.display, resolver)).toBe('在 右上 显示id为欢迎的文本欢迎');
+    // 非首次出现：同 id 只显示引用，不再展示内容
+    expect(formatDisplay(def.display, { ...resolver, firstUse: () => false })).toBe(
+      '在 右上 显示id为欢迎的文本',
+    );
   });
 
   it('相对坐标：句子模板与相对偏移格式化', () => {

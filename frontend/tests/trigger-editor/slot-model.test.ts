@@ -7,6 +7,7 @@ import {
   buildSlotModel,
   concreteTypes,
   formatSlotValue,
+  isOpenDomain,
   isWildcardType,
   parseOffsetText,
   parseSlotText,
@@ -208,5 +209,16 @@ describe('通配项裁剪', () => {
     expect(isWildcardType('tile')).toBe(false);
     expect(wildcardElementOf('List<tile>')).toBeUndefined();
     expect(wildcardElementOf(undefined)).toBeUndefined();
+  });
+});
+
+describe('域策略', () => {
+  it('existingOrNew / new / unrestricted 允许域外新值；existing / inherit 只列已有值', () => {
+    expect(isOpenDomain('existingOrNew')).toBe(true);
+    expect(isOpenDomain('new')).toBe(true);
+    expect(isOpenDomain('unrestricted')).toBe(true);
+    expect(isOpenDomain('existing')).toBe(false);
+    expect(isOpenDomain('inherit')).toBe(false);
+    expect(isOpenDomain(undefined)).toBe(false);
   });
 });

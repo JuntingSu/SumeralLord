@@ -23,6 +23,7 @@ import {
   buildSlotModel,
   concreteTypes,
   formatSlotValue,
+  isOpenDomain,
   isWildcardType,
   parseSlotText,
   SELECT_LIMIT,
@@ -55,6 +56,8 @@ export function ParamSlot(props: ParamControlProps) {
     focus,
     disabled = false,
     variant = 'block',
+    allowComponents = true,
+    dropEnabled = true,
     onChange,
     onFocus,
   } = props;
@@ -108,7 +111,9 @@ export function ParamSlot(props: ParamControlProps) {
           />
           不修改
         </label>
-        {!unchanged && <SlotBody slot={slot} value={value} onChange={onChange} />}
+        {!unchanged && (
+          <SlotBody slot={slot} value={value} onChange={onChange} allowComponents={allowComponents} />
+        )}
       </>
     );
   } else if (param.modifiers) {
@@ -139,11 +144,15 @@ export function ParamSlot(props: ParamControlProps) {
             </option>
           ))}
         </select>
-        {mode === 'value' && <SlotBody slot={slot} value={value} onChange={onChange} />}
+        {mode === 'value' && (
+          <SlotBody slot={slot} value={value} onChange={onChange} allowComponents={allowComponents} />
+        )}
       </>
     );
   } else {
-    body = <SlotBody slot={slot} value={value} onChange={onChange} />;
+    body = (
+      <SlotBody slot={slot} value={value} onChange={onChange} allowComponents={allowComponents} />
+    );
   }
 
   return (
@@ -153,6 +162,7 @@ export function ParamSlot(props: ParamControlProps) {
       title={tooltip}
       onActivate={onFocus}
       disabled={disabled}
+      drops={dropEnabled}
     >
       {!inline && <span className="tge-param-label">{label}</span>}
       {body}
@@ -175,10 +185,12 @@ function SlotBody({
   slot,
   value,
   onChange,
+  allowComponents = true,
 }: {
   slot: SlotModel;
   value: EditorParam | undefined;
   onChange(next: EditorParam): void;
+  allowComponents?: boolean;
 }) {
   const { state, dispatch, slotLabels } = useEditorUi();
 
@@ -241,12 +253,12 @@ function SlotBody({
             ×
           </button>
         </span>
-        <SlotMenuButton slot={slot} value={value} onChange={onChange} />
+        <SlotMenuButton slot={slot} value={value} onChange={onChange} allowComponents={allowComponents} />
       </span>
     );
   }
 
-  return <LiteralSlot slot={slot} value={value} onChange={onChange} />;
+  return <LiteralSlot slot={slot} value={value} onChange={onChange} allowComponents={allowComponents} />;
 }
 
 /** 字面量主框：按控件类别渲染，右侧固定 "…" 入口。 */
@@ -354,6 +366,17 @@ function PrimaryBox({
   }
   if (slot.control === 'toggle') return <ToggleBox slot={slot} value={value} onChange={onChange} />;
   if (slot.control === 'list') return <ListBox slot={slot} value={value} onChange={onChange} />;
+  // 可新建的域（existingOrNew 等）：保持自由输入，已有值用 datalist 提示。
+  if (isOpenDomain(slot.param.domainPolicy) && runtime === 'string') {
+    return (
+      <DraftInput
+        slot={slot}
+        value={value}
+        options={(options ?? []).map((option) => String(option.value))}
+        onChange={onChange}
+      />
+    );
+  }
   if (options && options.length > 0 && options.length <= SELECT_LIMIT) {
     return <SelectBox slot={slot} value={value} options={options} onChange={onChange} />;
   }
@@ -435,16 +458,19 @@ function ToggleBox({
   );
 }
 
-/** 文本/数字输入：宽度随内容变化，过长按上限截断。 */
+/** 文本/数字输入：宽度随内容变化，过长按上限截断；options 提供已有值提示（datalist）。 */
 function DraftInput({
   slot,
   value,
   numeric = false,
+  options,
   onChange,
 }: {
   slot: SlotModel;
   value: LiteralValue | undefined;
   numeric?: boolean;
+  /** 已有的域值：可输入新值，也可从下拉里挑。 */
+  options?: string[];
   onChange(next: LiteralValue): void;
 }) {
   const text = numeric
@@ -455,6 +481,8 @@ function DraftInput({
   const [draft, setDraft] = useState(text);
   const [invalid, setInvalid] = useState(false);
   const editing = useRef(false);
+  const listId = useRef(`tge-value-list-${Math.random().toString(36).slice(2)}`).current;
+  const suggestions = options && options.length > 0 ? options : undefined;
 
   useEffect(() => {
     if (!editing.current) {
@@ -469,14 +497,15 @@ function DraftInput({
     extra: 12,
   });
 
-  return (
+  const input = (
     <input
       className={`tge-input${invalid ? ' tge-input-invalid' : ''}`}
       style={{ width }}
       type={numeric ? 'number' : 'text'}
       value={draft}
       placeholder="—"
-      title={`${slot.typeLabel}${draft && draft !== text ? `\n输入：${draft}` : ''}`}
+      list={suggestions ? listId : undefined}
+      title={`${slot.typeLabel}${suggestions ? ` · 可输入新值，或从已有 ${suggestions.length} 项中选择` : ''}${draft && draft !== text ? `\n输入：${draft}` : ''}`}
       disabled={slot.disabled}
       onFocus={() => {
         editing.current = true;
@@ -502,6 +531,19 @@ function DraftInput({
         }
       }}
     />
+  );
+
+  if (!suggestions) return input;
+
+  return (
+    <>
+      {input}
+      <datalist id={listId}>
+        {suggestions.map((option) => (
+          <option key={option} value={option} />
+        ))}
+      </datalist>
+    </>
   );
 }
 

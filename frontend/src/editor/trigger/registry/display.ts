@@ -7,6 +7,8 @@ export interface DisplayResolver {
   list(key: string): string;
   patch(keys?: string[], fallback?: string): string;
   slot(name: string): string;
+  /** 展示期条件：key 的值是否在当前文档首次出现；缺省 true（无文档上下文时展开）。 */
+  firstUse?(key: string): boolean;
 }
 
 function formatSegment(segment: DisplaySegment, resolver: DisplayResolver): string {
@@ -21,6 +23,10 @@ function formatSegment(segment: DisplaySegment, resolver: DisplayResolver): stri
       return resolver.patch(segment.keys, segment.fallback);
     case 'slot':
       return resolver.slot(segment.name);
+    case 'firstUse':
+      return resolver.firstUse?.(segment.key) === false
+        ? ''
+        : segment.segments.map((inner) => formatSegment(inner, resolver)).join('');
     case 'group':
       return segment.segments.map((inner) => formatSegment(inner, resolver)).join('');
   }

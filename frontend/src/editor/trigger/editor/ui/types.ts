@@ -15,6 +15,10 @@ export interface ParamControlProps {
   disabled?: boolean;
   /** inline：句子内联；block：检查器/值编辑区（默认）。 */
   variant?: 'block' | 'inline';
+  /** false：不提供值组件/参数洞/槽位入口（临时参数槽，如文本 picker 的变量参数）。 */
+  allowComponents?: boolean;
+  /** false：不接受拖放（弹窗内的临时参数槽用）。 */
+  dropEnabled?: boolean;
   onChange(next: EditorParam): void;
   onFocus(): void;
 }

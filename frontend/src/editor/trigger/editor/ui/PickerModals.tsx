@@ -1,4 +1,4 @@
-// Picker 模态：通用相对坐标盘 / 座次排序 / 列表选择。
+// Picker 模态：按请求栈逐层渲染（栈顶在最上层），棋盘拾取期间整体临时隐藏。
 import { useEffect, useState } from 'react';
 import {
   RelativeHexBoard,
@@ -6,7 +6,17 @@ import {
   type RelativeOffset,
 } from '../../../../components/relative-hex/RelativeHexBoard';
 import type { RelativeTile } from '../model/profile';
-import { getPickerRequest, resolvePicker, subscribePicker, type PickerRequest } from '../pickers/modal-service';
+import {
+  getPickerStack,
+  pickersSuspended,
+  resolvePicker,
+  subscribePicker,
+  type PickerEntry,
+  type PickerRequest,
+} from '../pickers/modal-service';
+import { TextPickerModal } from './TextPickerModal';
+
+type PlainRequest = Exclude<PickerRequest, { kind: 'text' }>;
 
 function toOffset(value: RelativeTile): RelativeOffset {
   return { dq: value.q, dr: value.r };
@@ -26,52 +36,93 @@ function distanceOf(value: RelativeOffset): number {
   return Math.max(Math.abs(value.dq), Math.abs(value.dr), Math.abs(value.dq + value.dr));
 }
 
+function titleOf(request: PlainRequest): string {
+  if (request.kind === 'relative') {
+    return request.title ?? (request.multiple ? '相对位置列表' : '相对位置');
+  }
+  if (request.kind === 'seatOrder') return request.title ?? '座次顺序';
+  if (request.kind === 'offset') return request.title ?? '相对偏移';
+  if (request.kind === 'choice') return request.title ?? '选择输入方式';
+  return request.title;
+}
+
 export function PickerModals() {
   const [, force] = useState(0);
-  const [relative, setRelative] = useState<RelativeTile | RelativeTile[] | null>(null);
-  const [hover, setHover] = useState<RelativeHover | null>(null);
-  const [seats, setSeats] = useState<number[]>([]);
-  const [listValue, setListValue] = useState('');
-  const [offset, setOffset] = useState<{ q: number; r: number } | null>(null);
-
   useEffect(() => subscribePicker(() => force((value) => value + 1)), []);
 
-  const request = getPickerRequest();
-  useEffect(() => {
-    if (!request) return;
-    if (request.kind === 'relative') {
-      if (request.multiple) {
-        setRelative(Array.isArray(request.value) ? request.value : []);
-      } else {
-        setRelative(
-          request.value && !Array.isArray(request.value) ? request.value : { q: 0, r: 0 },
-        );
-      }
-      setHover(null);
-    }
-    if (request.kind === 'seatOrder') {
-      setSeats(request.value && request.value.length > 0 ? request.value : [...request.seats]);
-    }
-    if (request.kind === 'list') setListValue(request.value ?? request.options[0]?.value ?? '');
-    if (request.kind === 'offset') {
-      const current = request.value && !Array.isArray(request.value) ? request.value : null;
-      setOffset({ q: current?.q ?? 0, r: current?.r ?? 0 });
-    }
-  }, [request]);
+  const layers = getPickerStack();
+  const suspended = pickersSuspended();
+  const topId = layers.length > 0 ? layers[layers.length - 1].id : undefined;
 
   useEffect(() => {
-    if (!request) return;
+    if (topId === undefined) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        resolvePicker(null);
-      }
+      if (event.key !== 'Escape') return;
+      // 棋盘拾取中：Esc 交给拾取器自己取消
+      if (pickersSuspended()) return;
+      // 参数槽的 "…" 菜单自己处理 Esc，避免连带关掉整个弹窗
+      if (document.querySelector('.tge-slot-menu')) return;
+      event.preventDefault();
+      resolvePicker(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [request]);
+  }, [topId]);
 
-  if (!request) return null;
+  if (layers.length === 0) return null;
+
+  return (
+    <>
+      {layers.map((entry) => (
+        <PickerLayer key={entry.id} entry={entry} suspended={suspended} />
+      ))}
+    </>
+  );
+}
+
+function PickerLayer({ entry, suspended }: { entry: PickerEntry; suspended: boolean }) {
+  const { request } = entry;
+  if (request.kind === 'text') {
+    return (
+      <TextPickerModal
+        request={request}
+        suspended={suspended}
+        onCancel={() => resolvePicker(null)}
+        onConfirm={(text) => resolvePicker(text)}
+      />
+    );
+  }
+  return <SimplePickerLayer request={request} suspended={suspended} />;
+}
+
+function SimplePickerLayer({
+  request,
+  suspended,
+}: {
+  request: PlainRequest;
+  suspended: boolean;
+}) {
+  const [relative, setRelative] = useState<RelativeTile | RelativeTile[] | null>(() => {
+    if (request.kind !== 'relative') return null;
+    if (request.multiple) return Array.isArray(request.value) ? request.value : [];
+    return request.value && !Array.isArray(request.value) ? request.value : { q: 0, r: 0 };
+  });
+  const [hover, setHover] = useState<RelativeHover | null>(null);
+  const [seats, setSeats] = useState<number[]>(() =>
+    request.kind === 'seatOrder'
+      ? request.value && request.value.length > 0
+        ? request.value
+        : [...request.seats]
+      : [],
+  );
+  const [listValue, setListValue] = useState<string>(() =>
+    request.kind === 'list' ? (request.value ?? request.options[0]?.value ?? '') : '',
+  );
+  const [offset, setOffset] = useState<{ q: number; r: number } | null>(() => {
+    if (request.kind !== 'offset') return null;
+    const current = request.value && !Array.isArray(request.value) ? request.value : null;
+    return { q: current?.q ?? 0, r: current?.r ?? 0 };
+  });
 
   const relativeSingle = relative && !Array.isArray(relative) ? relative : null;
   const relativeMulti = Array.isArray(relative) ? relative : [];
@@ -85,19 +136,29 @@ export function PickerModals() {
       : [];
 
   return (
-    <div className="tge-modal-backdrop" onClick={() => resolvePicker(null)}>
+    <div
+      className={`tge-modal-backdrop${suspended ? ' tge-modal-suspended' : ''}`}
+      onClick={() => resolvePicker(null)}
+    >
       <div
         className={`tge-modal${request.kind === 'relative' ? ' rhb-picker-modal' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={titleOf(request)}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="tge-modal-head">
-          <strong>
-            {request.kind === 'relative'
-              ? request.title ?? (request.multiple ? '相对位置列表' : '相对位置')
-              : request.kind === 'seatOrder'
-                ? request.title ?? '座次顺序'
-                : request.title}
-          </strong>
+          <div className="tge-modal-titles">
+            <strong>{titleOf(request)}</strong>
+          </div>
+          <button
+            type="button"
+            className="tge-modal-x"
+            aria-label="关闭"
+            onClick={() => resolvePicker(null)}
+          >
+            ✕
+          </button>
         </div>
         <div className="tge-modal-body">
           {request.kind === 'relative' && (
@@ -161,12 +222,12 @@ export function PickerModals() {
                     {selectedOffsets.length === 0 && (
                       <span className="rhb-picker-empty">点击盘面选择相对偏移</span>
                     )}
-                    {selectedOffsets.map((offset, index) => (
-                      <span className="rhb-picker-chip" key={`${offset.dq},${offset.dr}`}>
-                        {formatOffset(offset)}
+                    {selectedOffsets.map((offsetValue, index) => (
+                      <span className="rhb-picker-chip" key={`${offsetValue.dq},${offsetValue.dr}`}>
+                        {formatOffset(offsetValue)}
                         <button
                           type="button"
-                          aria-label={`移除 ${formatOffset(offset)}`}
+                          aria-label={`移除 ${formatOffset(offsetValue)}`}
                           onClick={() => {
                             if (request.multiple) {
                               setRelative(relativeMulti.filter((_, i) => i !== index));
@@ -271,7 +332,7 @@ export function PickerModals() {
 }
 
 function confirmValue(
-  request: PickerRequest,
+  request: PlainRequest,
   relative: RelativeTile | RelativeTile[] | null,
   seats: number[],
   listValue: string,

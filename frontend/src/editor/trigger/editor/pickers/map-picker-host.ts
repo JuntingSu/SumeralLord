@@ -2,12 +2,14 @@
 import type { MapView } from '@dl/shared';
 import type { PickerHost, RelativeTile } from '../model/profile';
 import { useMapTriggerSession } from '../state/map-session';
-import { requestPicker } from './modal-service';
+import { requestPicker, suspendPickers } from './modal-service';
 
 export function createMapPickerHost(getMapView: () => MapView | null): PickerHost {
   return {
     async pickTile(): Promise<number | null> {
       const promise = useMapTriggerSession.getState().beginPickTile();
+      // 遮罩会挡住画布点击：拾取期间临时隐藏弹窗，结束后恢复（弹窗内的草稿不丢）。
+      suspendPickers(true);
       const onKey = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') useMapTriggerSession.getState().cancelPick();
       };
@@ -16,6 +18,7 @@ export function createMapPickerHost(getMapView: () => MapView | null): PickerHos
         return await promise;
       } finally {
         window.removeEventListener('keydown', onKey, true);
+        suspendPickers(false);
       }
     },
 

@@ -27,6 +27,8 @@ export interface TriggerEditorProps {
   onSubmit?: () => void;
   submitDisabled?: boolean;
   slotRefs?: string[];
+  /** 地图宿主：排在本触发器之前的其它触发器已声明的文本 id（firstUse 判定用）。 */
+  textIdsBefore?: ReadonlySet<string>;
   bodyOnly?: boolean;
 }
 
@@ -42,6 +44,7 @@ export function TriggerEditor({
   onSubmit,
   submitDisabled,
   slotRefs = [],
+  textIdsBefore,
   bodyOnly = false,
 }: TriggerEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -146,7 +149,7 @@ export function TriggerEditor({
     </div>
   );
 
-  const value = { state, dispatch, profile, issues, mapView, readOnly, slotRefs };
+  const value = { state, dispatch, profile, issues, mapView, readOnly, slotRefs, textIdsBefore };
   return (
     <EditorProvider value={value}>
       <DragProvider>{body}</DragProvider>

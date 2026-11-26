@@ -56,6 +56,11 @@ export function group(segments: DisplaySegment[]): DisplaySegment {
   return { kind: 'group', segments };
 }
 
+/** 首次出现才展示：key 的值在当前文档内首次出现时展开 segments。 */
+export function firstUse(key: string, segments: DisplaySegment[]): DisplaySegment {
+  return { kind: 'firstUse', key, segments };
+}
+
 export function patchSegment(keys?: string[], fallback?: string): DisplaySegment {
   return { kind: 'patch', keys, fallback };
 }

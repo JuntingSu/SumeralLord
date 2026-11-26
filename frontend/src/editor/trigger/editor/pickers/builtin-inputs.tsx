@@ -126,3 +126,18 @@ registerPicker({
     return typeof picked === 'string' ? picked : null;
   },
 });
+
+registerPicker({
+  id: 'builtin.textTemplate',
+  label: '文本编辑器',
+  hint: '编辑文本并插入 gamestate 变量',
+  produces: ['string'],
+  list: 'never',
+  scopes: 'any',
+  priority: 10,
+  async run(env) {
+    const value = typeof env.current === 'string' ? env.current : '';
+    const picked = await requestPicker({ kind: 'text', title: '编辑文本', value });
+    return typeof picked === 'string' ? picked : null;
+  },
+});

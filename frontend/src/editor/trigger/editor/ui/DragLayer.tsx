@@ -113,6 +113,7 @@ export function DropZone({
   children,
   onActivate,
   disabled = false,
+  drops = true,
   title,
 }: {
   target: DropTarget;
@@ -120,6 +121,8 @@ export function DropZone({
   children?: ReactNode;
   onActivate?: () => void;
   disabled?: boolean;
+  /** false：只渲染普通容器（弹窗内的临时参数槽用）。 */
+  drops?: boolean;
   title?: string;
 }) {
   const { drag, end } = useDrag();
@@ -129,6 +132,7 @@ export function DropZone({
   const allowed =
     !!drag &&
     !disabled &&
+    drops &&
     canDrop(drag.payload, target, {
       doc: state.doc,
       macros: state.doc.macros,

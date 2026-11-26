@@ -164,7 +164,12 @@ export type DisplaySegment =
   | { kind: 'patch'; keys?: string[]; separator?: string; fallback?: string }
   | { kind: 'list'; key: string; separator?: string; emptyText?: string; max?: number }
   | { kind: 'group'; segments: DisplaySegment[] }
-  | { kind: 'slot'; name: string };
+  | { kind: 'slot'; name: string }
+  /**
+   * 展示期条件：key 的当前值在当前文档里首次出现时才展开 segments。
+   * 用于"新建 id vs 引用已有 id"消歧（同一 id 只在第一处展示定义内容）。
+   */
+  | { kind: 'firstUse'; key: string; segments: DisplaySegment[] };
 
 export interface ComponentDisplay {
   label: string;

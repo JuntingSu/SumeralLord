@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ComponentDef, DisplaySegment, ParamDef, SlotDef } from '@dl/shared';
 import { getComponent } from '@dl/shared';
 import { isSlotRef } from '../editor/model/nodes';
+import { isFirstLiteralUse } from '../editor/model/first-use';
 import type { EditorNode } from '../editor/model/types';
 import { DropZone, useDrag } from '../editor/ui/DragLayer';
 import { useEditorUi } from '../editor/ui/context';
@@ -41,7 +42,7 @@ export function SentenceCard({
   onNewHole,
   onSelectSymbol,
 }: SentenceCardProps) {
-  const { dispatch } = useEditorUi();
+  const { state, dispatch, textIdsBefore } = useEditorUi();
   const { start, end } = useDrag();
   if (node.kind === 'macro') {
     return (
@@ -76,6 +77,13 @@ export function SentenceCard({
             {segment.segments.map((inner, i) => renderSegment(inner, `${key}.${i}`))}
           </span>
         );
+      case 'firstUse':
+        // 同一 id 只在首次出现处展示"定义内容"，其余是引用。
+        return isFirstLiteralUse(state.doc, node, segment.key, textIdsBefore) ? (
+          <span className="txt" key={key}>
+            {segment.segments.map((inner, i) => renderSegment(inner, `${key}.${i}`))}
+          </span>
+        ) : null;
       case 'param':
       case 'list': {
         const param = paramOf(def, segment.kind === 'param' ? segment.key : segment.key);

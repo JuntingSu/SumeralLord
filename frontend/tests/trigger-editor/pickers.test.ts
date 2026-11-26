@@ -126,6 +126,16 @@ describe('resolvePickers', () => {
     expect(resolvePickers(makeEnv({ typeId: 'List<int>' }))).toEqual([]);
   });
 
+  it('string 参数在三个上下文都有文本编辑器；List<string> 与 textId 不匹配', () => {
+    for (const context of ['map', 'terrain', 'macro'] as const) {
+      expect(resolvePickers(makeEnv({ context, typeId: 'string' })).map((picker) => picker.id)).toEqual([
+        'builtin.textTemplate',
+      ]);
+    }
+    expect(resolvePickers(makeEnv({ typeId: 'List<string>' }))).toEqual([]);
+    expect(resolvePickers(makeEnv({ typeId: 'textId' }))).toEqual([]);
+  });
+
   it('available 依赖页面元素值：无地图时隐藏', () => {
     registerPicker({
       id: 'test.mapOnly',

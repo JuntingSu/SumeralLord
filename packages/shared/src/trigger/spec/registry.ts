@@ -48,7 +48,9 @@ function issue(code: string, message: string, path?: string): ValidationIssue {
 function flattenDisplay(segments: readonly DisplaySegment[], out: DisplaySegment[] = []): DisplaySegment[] {
   for (const segment of segments) {
     out.push(segment);
-    if (segment.kind === 'group') flattenDisplay(segment.segments, out);
+    if (segment.kind === 'group' || segment.kind === 'firstUse') {
+      flattenDisplay(segment.segments, out);
+    }
   }
   return out;
 }

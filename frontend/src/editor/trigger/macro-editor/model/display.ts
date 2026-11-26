@@ -9,11 +9,11 @@ export type EditableSegment =
   | { kind: 'patch'; keys?: string[]; separator?: string; fallback?: string }
   | { kind: 'list'; key: string; separator?: string; emptyText?: string; max?: number };
 
-/** 只把 group 展开为可编辑结构；文本/参数/插槽/列表/patch 保留。 */
+/** 只把 group / firstUse 展开为可编辑结构；文本/参数/插槽/列表/patch 保留。 */
 export function toEditable(segments: readonly DisplaySegment[]): EditableSegment[] {
   const out: EditableSegment[] = [];
   for (const segment of segments) {
-    if (segment.kind === 'group') {
+    if (segment.kind === 'group' || segment.kind === 'firstUse') {
       out.push(...toEditable(segment.segments));
     } else {
       out.push({ ...segment });
@@ -43,7 +43,9 @@ export function countParam(segments: readonly DisplaySegment[], key: string): nu
   let count = 0;
   for (const segment of segments) {
     if (segment.kind === 'param' && segment.key === key) count += 1;
-    else if (segment.kind === 'group') count += countParam(segment.segments, key);
+    else if (segment.kind === 'group' || segment.kind === 'firstUse') {
+      count += countParam(segment.segments, key);
+    }
   }
   return count;
 }
@@ -54,7 +56,7 @@ export function allParamKeys(segments: readonly DisplaySegment[]): string[] {
     for (const segment of list) {
       if (segment.kind === 'param') {
         if (!out.includes(segment.key)) out.push(segment.key);
-      } else if (segment.kind === 'group') visit(segment.segments);
+      } else if (segment.kind === 'group' || segment.kind === 'firstUse') visit(segment.segments);
     }
   };
   visit(segments);
@@ -67,7 +69,7 @@ export function allSlotNames(segments: readonly DisplaySegment[]): string[] {
     for (const segment of list) {
       if (segment.kind === 'slot') {
         if (!out.includes(segment.name)) out.push(segment.name);
-      } else if (segment.kind === 'group') visit(segment.segments);
+      } else if (segment.kind === 'group' || segment.kind === 'firstUse') visit(segment.segments);
     }
   };
   visit(segments);
@@ -78,7 +80,7 @@ export function allSlotNames(segments: readonly DisplaySegment[]): string[] {
 export function renameParam(segments: DisplaySegment[], from: string, to: string): DisplaySegment[] {
   return segments.map((segment) => {
     if (segment.kind === 'param') return segment.key === from ? { ...segment, key: to } : segment;
-    if (segment.kind === 'group') {
+    if (segment.kind === 'group' || segment.kind === 'firstUse') {
       return { ...segment, segments: renameParam(segment.segments, from, to) };
     }
     return segment;
@@ -90,7 +92,7 @@ export function removeParam(segments: DisplaySegment[], key: string): DisplaySeg
     if (segment.kind === 'param' && segment.key === key) return false;
     return true;
   }).map((segment) => {
-    if (segment.kind === 'group') {
+    if (segment.kind === 'group' || segment.kind === 'firstUse') {
       return { ...segment, segments: removeParam(segment.segments, key) };
     }
     return segment;

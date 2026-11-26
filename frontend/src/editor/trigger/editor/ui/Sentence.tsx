@@ -12,6 +12,7 @@ import { flattenParamValues, isParamActive } from '@dl/shared';
 import type { ReactNode } from 'react';
 import { acceptedTypesFor } from '../model/param-types';
 import { getParamAt } from '../model/nodes';
+import { isFirstLiteralUse } from '../model/first-use';
 import type { EditorNode } from '../model/types';
 import { SlotEditor } from './SlotEditor';
 import { ParamSlot } from './slot/ParamSlot';
@@ -39,7 +40,7 @@ export function Sentence({
   allowRemove,
   fallback,
 }: SentenceProps) {
-  const { dispatch, profile, readOnly } = useEditorUi();
+  const { state, dispatch, profile, readOnly, textIdsBefore } = useEditorUi();
 
   if (!display) return <span className="tge-sentence-text">{fallback}</span>;
 
@@ -91,6 +92,13 @@ export function Sentence({
             {segment.segments.map((inner, index) => renderSegment(inner, `${key}.${index}`))}
           </div>
         );
+      case 'firstUse':
+        // 同一 id 只在首次出现处展示"定义内容"，其余是引用。
+        return isFirstLiteralUse(state.doc, node, segment.key, textIdsBefore) ? (
+          <span key={key}>
+            {segment.segments.map((inner, index) => renderSegment(inner, `${key}.${index}`))}
+          </span>
+        ) : null;
       case 'param':
       case 'list': {
         const param = params.find((entry) => entry.key === segment.key);
@@ -189,7 +197,9 @@ function ParamRow({
 function collectSlotNames(segments: readonly DisplaySegment[], into = new Set<string>()): Set<string> {
   for (const segment of segments) {
     if (segment.kind === 'slot') into.add(segment.name);
-    else if (segment.kind === 'group') collectSlotNames(segment.segments, into);
+    else if (segment.kind === 'group' || segment.kind === 'firstUse') {
+      collectSlotNames(segment.segments, into);
+    }
   }
   return into;
 }
@@ -199,7 +209,9 @@ function collectParamKeys(segments: readonly DisplaySegment[], into = new Set<st
   for (const segment of segments) {
     if (segment.kind === 'param' || segment.kind === 'list') into.add(segment.key);
     else if (segment.kind === 'patch') (segment.keys ?? []).forEach((key) => into.add(key));
-    else if (segment.kind === 'group') collectParamKeys(segment.segments, into);
+    else if (segment.kind === 'group' || segment.kind === 'firstUse') {
+      collectParamKeys(segment.segments, into);
+    }
   }
   return into;
 }
