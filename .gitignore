@@ -24,3 +24,5 @@ demo-maker/
 backend/static/user-maps/*.json
 # 用户地形贴图（运行时生成，不入库）
 backend/static/assets/
+
+原型/

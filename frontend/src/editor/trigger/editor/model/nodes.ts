@@ -11,6 +11,7 @@ import type {
   EditorSlotValue,
   UidAllocator,
 } from './types';
+import { createSeededAllocator, isSlotEntry } from './types';
 
 export function isMacroNode(node: EditorNode): node is EditorMacroNode {
   return node.kind === 'macro';
@@ -38,7 +39,8 @@ export function nodeCid(node: EditorNode): string | undefined {
 export function familyOf(node: EditorNode, macros: readonly MacroDef[]): ComponentFamily {
   if (isComponentNode(node)) return node.family;
   const def = macros.find((macro) => macro.id === node.macroId && macro.version === node.version);
-  return def?.family ?? 'effect';
+  if (!def || def.kind === 'trigger') return 'effect';
+  return def.family;
 }
 
 // ---------- 遍历 ----------
@@ -69,9 +71,37 @@ function walkParam(param: EditorParam, visit: (node: EditorNode) => void, seen: 
 export function walkDoc(doc: EditorDoc, visit: (node: EditorNode) => void): void {
   const seen = new Set<string>();
   if (doc.condition) walkNode(doc.condition, visit, seen);
-  doc.effects.forEach((node) => walkNode(node, visit, seen));
+  effectNodes(doc).forEach((node) => walkNode(node, visit, seen));
   doc.free.forEach((node) => walkNode(node, visit, seen));
   doc.values.forEach((node) => walkNode(node, visit, seen));
+}
+
+/** 文档里已占用的 uid / cid。 */
+/** 效果区里的真节点（插槽占位不是节点）。 */
+export function effectNodes(doc: EditorDoc): EditorNode[] {
+  return doc.effects.filter((entry): entry is EditorNode => !isSlotEntry(entry));
+}
+
+/** 效果区里所有条目，含插槽占位，按显示顺序。 */
+export function effectEntries(doc: EditorDoc) {
+  return doc.effects;
+}
+
+export function docIds(doc: EditorDoc): { uids: string[]; cids: string[] } {
+  const uids: string[] = [];
+  const cids: string[] = [];
+  walkDoc(doc, (node) => {
+    uids.push(node.uid);
+    const cid = nodeCid(node);
+    if (cid) cids.push(cid);
+  });
+  return { uids, cids };
+}
+
+/** 载入既有文档时使用：新节点不会再领到重复 uid。 */
+export function createDocAllocator(doc: EditorDoc, extraUids: Iterable<string> = []): UidAllocator {
+  const ids = docIds(doc);
+  return createSeededAllocator([...ids.uids, ...extraUids], ids.cids);
 }
 
 export function findNode(doc: EditorDoc, uid: string): EditorNode | undefined {
@@ -164,7 +194,7 @@ export function collectAttachedValueUids(doc: EditorDoc): Set<string> {
     }
   };
   if (doc.condition) visit(doc.condition);
-  doc.effects.forEach(visit);
+  effectNodes(doc).forEach(visit);
   doc.free.forEach(visit);
   doc.values.forEach(visit);
   return attached;
@@ -210,7 +240,7 @@ export function collectSerializableValueUids(doc: EditorDoc): Set<string> {
   };
   const seen = new Set<string>();
   if (doc.condition) visit(doc.condition, seen);
-  doc.effects.forEach((node) => visit(node, seen));
+  effectNodes(doc).forEach((node) => visit(node, seen));
   return out;
 }
 
@@ -244,7 +274,7 @@ export function collectReferencedCids(doc: EditorDoc): Set<string> {
     }
   };
   if (doc.condition) visit(doc.condition);
-  doc.effects.forEach(visit);
+  effectNodes(doc).forEach(visit);
   return cids;
 }
 
@@ -282,7 +312,7 @@ export function findValueReference(doc: EditorDoc, uid: string): ValueReference 
     }
   };
   if (doc.condition) visit(doc.condition);
-  doc.effects.forEach(visit);
+  effectNodes(doc).forEach(visit);
   doc.free.forEach(visit);
   doc.values.forEach(visit);
   return found;
@@ -314,7 +344,7 @@ export function countValueReferences(doc: EditorDoc, uid: string): number {
     }
   };
   if (doc.condition) visit(doc.condition);
-  doc.effects.forEach(visit);
+  effectNodes(doc).forEach(visit);
   doc.free.forEach(visit);
   doc.values.forEach(visit);
   return count;
@@ -368,7 +398,7 @@ export function removeUid(doc: EditorDoc, uid: string): boolean {
 function removeNested(doc: EditorDoc, uid: string): boolean {
   const roots: EditorNode[] = [
     ...(doc.condition ? [doc.condition] : []),
-    ...doc.effects,
+    ...effectNodes(doc),
     ...doc.free,
     ...doc.values,
   ];

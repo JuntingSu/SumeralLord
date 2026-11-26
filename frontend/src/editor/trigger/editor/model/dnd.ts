@@ -19,8 +19,8 @@ export type DragPayload =
   | { kind: 'value'; uid: string; fromParam?: ParamSource }
   /** 宏参数洞（游离洞拖到参数位）。 */
   | { kind: 'hole'; name: string }
-  /** 宏插槽引用（拖到槽位或参数位）。 */
-  | { kind: 'slotRef'; name: string }
+  /** 宏插槽引用：可拖到槽位、参数位，条件槽还能占位整段条件、效果槽能占位一条效果。 */
+  | { kind: 'slotRef'; name: string; slotKind: 'condition' | 'effect' }
   /** 组件库模板：拖拽开始时已创建好默认节点。 */
   | { kind: 'template'; node: EditorNode; values?: EditorNode[]; label?: string };
 
@@ -94,11 +94,14 @@ function valueNodeFits(payload: DragPayload, accepted: TypeId[], ctx: DropContex
 export function canDrop(payload: DragPayload, target: DropTarget, ctx: DropContext): boolean {
   if (payload.kind === 'hole') return target.kind === 'valueParam';
   if (payload.kind === 'slotRef') {
-    return (
-      target.kind === 'valueParam' ||
-      target.kind === 'conditionSlot' ||
-      target.kind === 'effectSlot'
-    );
+    if (payload.slotKind === 'condition') {
+      return (
+        target.kind === 'conditionRoot' ||
+        target.kind === 'conditionSlot' ||
+        target.kind === 'valueParam'
+      );
+    }
+    return target.kind === 'effectGap' || target.kind === 'effectSlot';
   }
   if (payload.kind === 'template') {
     const node = payload.node;

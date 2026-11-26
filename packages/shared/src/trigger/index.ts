@@ -21,6 +21,7 @@ export * from './types/defaults.js';
 export * from './types/param-type.js';
 export * from './spec/registry.js';
 export * from './macro/expand.js';
+export * from './macro/expand-triggers.js';
 export * from './macro/validate.js';
 export * from './validate/issues.js';
 export * from './validate/context.js';

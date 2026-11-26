@@ -52,6 +52,7 @@ export function slotKindLabel(slot: SlotDef): string {
   return slot.slotKind === 'condition' ? '条件' : '效果';
 }
 
-export function kindLabel(kind: 'component' | 'fragment'): string {
+export function kindLabel(kind: 'component' | 'fragment' | 'trigger'): string {
+  if (kind === 'trigger') return '组合';
   return kind === 'fragment' ? '片段' : '单根';
 }

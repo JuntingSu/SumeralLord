@@ -2,6 +2,7 @@
 import { useMemo, useReducer, useState, type Dispatch } from 'react';
 import type { MacroDef, SlotDef, TypeId } from '@dl/shared';
 import { fromMacroDef } from '../editor/model/from-shared';
+import { createDocAllocator } from '../editor/model/nodes';
 import { createMacroProfile } from '../editor/model/profile';
 import { buildMacroDef } from '../editor/model/to-shared';
 import {
@@ -60,7 +61,8 @@ export function macroInitFromDef(macro: MacroDef): MacroEditorInit {
 
 export function useMacroEditor(init: MacroEditorInit): MacroEditorApi {
   const [state, dispatch] = useReducer(editorReducer, undefined, () =>
-    createEditorState(init.doc, createAllocator()),
+    // 续接已有 uid：否则新建的组件会领到与既有节点相同的 uid
+    createEditorState(init.doc, createDocAllocator(init.doc)),
   );
   const [meta, setMetaState] = useState<MacroMeta>(init.meta);
   const pickers = useMemo(() => createMacroPickerHost(), []);

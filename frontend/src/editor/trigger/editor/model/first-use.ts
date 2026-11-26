@@ -2,7 +2,7 @@
 // 地图宿主用 textIdsBefore 接入"排在前面的其它触发器"；宏/地形文档本身就是完整命名空间。
 import type { ComponentNode, TriggerDefV4 } from '@dl/shared';
 import { walkComponent } from '@dl/shared';
-import type { EditorDoc, EditorNode } from './types';
+import { isSlotEntry, type EditorDoc, type EditorNode } from './types';
 import { isSlotRef } from './nodes';
 
 /** 文档遍历顺序：条件 → 效果 → 游离组件；先父后子，槽位子节点就地展开。 */
@@ -15,7 +15,7 @@ export function walkDocNodes(doc: EditorDoc, visit: (node: EditorNode) => void):
     }
   };
   if (doc.condition) walk(doc.condition);
-  for (const effect of doc.effects) walk(effect);
+  for (const effect of doc.effects) if (!isSlotEntry(effect)) walk(effect);
   for (const node of doc.free) walk(node);
 }
 

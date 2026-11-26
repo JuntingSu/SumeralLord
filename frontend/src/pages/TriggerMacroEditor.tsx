@@ -14,23 +14,41 @@ import { createComboAsset, createComboVersion, getAsset, publishAsset } from '..
 import { HexCropEditor } from '../components/HexCropEditor';
 import { useMacroCatalog } from '../editor/trigger/editor/ui/use-macro-catalog';
 import type { EditorDoc, MacroMeta } from '../editor/trigger/editor/model/types';
-import { emptyDoc } from '../editor/trigger/editor/model/types';
+import { createAllocator, emptyDoc } from '../editor/trigger/editor/model/types';
 import { Icon, IconSprite } from '../editor/trigger/macro-editor/Icon';
-import { MacroEditorShell, type ToastState } from '../editor/trigger/macro-editor/MacroEditorShell';
+import { ComponentMacroEditor } from '../editor/trigger/macro-editor/unified/ComponentMacroEditor';
+import { TriggerComboEditor } from '../editor/trigger/macro-editor/unified/TriggerComboEditor';
+import type { ToastState } from '../editor/trigger/macro-editor/unified/chrome';
 import { NewMacroDialog, type NewMacroResult } from '../editor/trigger/macro-editor/NewMacroDialog';
 import {
   macroInitFromDef,
   useMacroEditor,
   type MacroEditorInit,
 } from '../editor/trigger/macro-editor/use-macro-editor';
+import {
+  emptyTriggerMacroDraft,
+  triggerMacroDraftOf,
+  useTriggerMacroDraft,
+  type TriggerMacroInit,
+} from '../editor/trigger/macro-editor/trigger-mode/session';
 
 interface SessionSeed {
   init: MacroEditorInit;
+  /** 触发器组合宏的初始会话；与 init 二选一 */
+  trigger?: TriggerMacroInit;
   assetName: string;
   description: string;
   tags: string[];
   cover: string | null;
   detail: AssetDetail | null;
+}
+
+function catalogKindLabel(entry: { kind?: string; family?: string }): string {
+  if (entry.kind === 'trigger') return '触发器组合';
+  if (entry.family === 'condition') return '条件宏';
+  if (entry.family === 'effect') return '效果宏';
+  if (entry.family === 'value') return '值宏';
+  return '宏';
 }
 
 function customPreview(url: string | null): string | null {
@@ -108,10 +126,16 @@ export default function TriggerMacroEditor() {
           return;
         }
         const logic = detail.logic as TriggerMacroLogic;
-        const init = macroInitFromDef(logic.macro);
-        init.meta = { ...init.meta, version: detail.version };
+        const trigger =
+          logic.macro.kind === 'trigger'
+            ? triggerMacroDraftOf(logic.macro, createAllocator())
+            : undefined;
+        if (trigger) trigger.draft.version = detail.version;
+        const init = logic.macro.kind === 'trigger' ? null : macroInitFromDef(logic.macro);
+        if (init) init.meta = { ...init.meta, version: detail.version };
         setSeed({
-          init,
+          init: init ?? { doc: emptyDoc(), meta: createEmptyMeta(logic.macro.id, 'effect', 'component') },
+          ...(trigger ? { trigger } : {}),
           assetName: detail.name,
           description: logic.description ?? '',
           tags: detail.tags ?? [],
@@ -133,15 +157,30 @@ export default function TriggerMacroEditor() {
   }, [id]);
 
   const startNew = (result: NewMacroResult): void => {
-    const meta = createEmptyMeta(result.name, result.family, result.kind);
-    setSeed({
-      init: { doc: emptyDoc(), meta },
-      assetName: result.name,
-      description: '',
-      tags: [],
-      cover: null,
-      detail: null,
-    });
+    if (result.kind === 'trigger') {
+      setSeed({
+        init: {
+          doc: emptyDoc(),
+          meta: createEmptyMeta(result.name, 'effect', 'component'),
+        },
+        trigger: emptyTriggerMacroDraft(createAllocator(), result.name),
+        assetName: result.name,
+        description: '',
+        tags: [],
+        cover: null,
+        detail: null,
+      });
+    } else {
+      const meta = createEmptyMeta(result.name, result.family, result.kind);
+      setSeed({
+        init: { doc: emptyDoc(), meta },
+        assetName: result.name,
+        description: '',
+        tags: [],
+        cover: null,
+        detail: null,
+      });
+    }
     setSessionKey((key) => key + 1);
     setNewOpen(false);
     setLoadError('');
@@ -231,7 +270,22 @@ export default function TriggerMacroEditor() {
   );
 }
 
-function MacroEditorSession({
+function MacroEditorSession(props: {
+  seed: SessionSeed;
+  assetId: string | null;
+  catalog: ReturnType<typeof useMacroCatalog>['mine'];
+  notify: (message: string, kind?: ToastState['kind']) => void;
+  toast: ToastState | null;
+  onBack: () => void;
+  onSwitch: (assetId: string) => void;
+  onNew: () => void;
+  onSaved: (detail: AssetDetail) => void;
+}) {
+  if (props.seed.trigger) return <TriggerMacroSession {...props} init={props.seed.trigger} />;
+  return <ComponentMacroSession {...props} />;
+}
+
+function ComponentMacroSession({
   seed,
   assetId,
   catalog,
@@ -345,39 +399,50 @@ function MacroEditorSession({
 
   return (
     <>
-      <MacroEditorShell
+      <ComponentMacroEditor
         api={api}
-        assetId={assetId}
-        assetName={assetName}
-        setAssetName={setAssetName}
-        description={description}
-        setDescription={setDescription}
-        tags={tags}
-        setTags={setTags}
-        cover={cover}
-        onPickCover={() => setCoverOpen(true)}
-        onRemoveCover={() => {
-          setCover(null);
-          setCoverDirty(true);
+        chrome={{
+          assetId,
+          assetName,
+          setAssetName,
+          description,
+          setDescription,
+          tags,
+          setTags,
+          cover,
+          onPickCover: () => setCoverOpen(true),
+          onRemoveCover: () => {
+            setCover(null);
+            setCoverDirty(true);
+          },
+          dirty,
+          busy,
+          onBack: () => {
+            if (dirty && !window.confirm('当前宏有未保存修改，确定离开？')) return;
+            onBack();
+          },
+          onSave: () => void save(false),
+          onPublish: () => void save(true),
+          catalog: catalog.map((entry) => ({
+            assetId: entry.assetId,
+            label: entry.label,
+            version: entry.version,
+            kindLabel: catalogKindLabel(entry),
+          })),
+          ...(catalog.length > 0
+            ? {
+                onSwitch: (next: string) => {
+                  if (dirty && !window.confirm('当前宏有未保存修改，确定切换宏？')) return;
+                  onSwitch(next);
+                },
+              }
+            : {}),
+          onNew: () => {
+            if (dirty && !window.confirm('当前宏有未保存修改，确定新建宏？')) return;
+            onNew();
+          },
+          toast,
         }}
-        dirty={dirty}
-        busy={busy}
-        catalog={catalog}
-        onBack={() => {
-          if (dirty && !window.confirm('当前宏有未保存修改，确定离开？')) return;
-          onBack();
-        }}
-        onSave={() => void save(false)}
-        onPublish={() => void save(true)}
-        onSwitch={(next) => {
-          if (dirty && !window.confirm('当前宏有未保存修改，确定切换宏？')) return;
-          onSwitch(next);
-        }}
-        onNew={() => {
-          if (dirty && !window.confirm('当前宏有未保存修改，确定新建宏？')) return;
-          onNew();
-        }}
-        toast={toast}
       />
       <CropDialog
         open={coverOpen}
@@ -391,6 +456,140 @@ function MacroEditorSession({
         }}
       />
     </>
+  );
+}
+
+function TriggerMacroSession({
+  init,
+  assetId,
+  catalog,
+  notify,
+  toast,
+  onBack,
+  onSwitch,
+  onNew,
+  onSaved,
+}: {
+  init: TriggerMacroInit;
+  seed: SessionSeed;
+  assetId: string | null;
+  catalog: ReturnType<typeof useMacroCatalog>['mine'];
+  notify: (message: string, kind?: ToastState['kind']) => void;
+  toast: ToastState | null;
+  onBack: () => void;
+  onSwitch: (assetId: string) => void;
+  onNew: () => void;
+  onSaved: (detail: AssetDetail) => void;
+}) {
+  const api = useTriggerMacroDraft(init);
+  const [assetName, setAssetName] = useState(init.draft.label || '触发器组合');
+  const [description, setDescription] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [savedDetail, setSavedDetail] = useState<AssetDetail | null>(null);
+  const baseline = useRef<string | null>(null);
+
+  const fingerprint = JSON.stringify({
+    draft: api.draft,
+    doc: api.editor.doc,
+    assetName,
+    description,
+    tags,
+  });
+  if (baseline.current === null) baseline.current = fingerprint;
+  const dirty = baseline.current !== fingerprint;
+
+  const save = async (publish: boolean): Promise<void> => {
+    if (busy) return;
+    const errors = api.issues.filter((issue) => issue.severity === 'error');
+    if (errors.length > 0) {
+      notify(errors.map((issue) => issue.message).join('；'), 'error');
+      return;
+    }
+    const nextVersion = assetId ? (savedDetail?.version ?? init.draft.version) + 1 : 1;
+    let macro;
+    try {
+      macro = api.build(nextVersion);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error');
+      return;
+    }
+    const defIssues = validateMacroDef(macro).filter((issue) => issue.severity === 'error');
+    if (defIssues.length > 0) {
+      notify(defIssues.map((issue) => issue.message).join('；'), 'error');
+      return;
+    }
+    const payload: TriggerComboAssetInput = {
+      kind: 'trigger_combo',
+      name: assetName.trim() || '触发器组合',
+      tags,
+      logic: {
+        schema_version: 2,
+        macro,
+        ...(description.trim() ? { description: description.trim() } : {}),
+      },
+    };
+    setBusy(true);
+    try {
+      const detail = assetId ? await createComboVersion(assetId, payload) : await createComboAsset(payload);
+      const finalDetail = publish ? await publishAsset(detail.id) : detail;
+      setSavedDetail(finalDetail);
+      setAssetName(finalDetail.name);
+      setTags(finalDetail.tags ?? tags);
+      baseline.current = null;
+      notify(publish ? `已保存并发布 v${finalDetail.version}` : `已保存 v${finalDetail.version}`, 'ok');
+      onSaved(finalDetail);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <TriggerComboEditor
+      api={api}
+      onLabelChange={(label) => api.setDraft((draft) => ({ ...draft, label }))}
+      chrome={{
+        assetId,
+        assetName,
+        setAssetName,
+        description,
+        setDescription,
+        tags,
+        setTags,
+        cover: null,
+        onPickCover: () => undefined,
+        onRemoveCover: () => undefined,
+        dirty,
+        busy,
+        onBack: () => {
+          if (dirty && !window.confirm('当前组合有未保存修改，确定离开？')) return;
+          onBack();
+        },
+        onSave: () => void save(false),
+        onPublish: () => void save(true),
+        catalog: catalog.map((entry) => ({
+          assetId: entry.assetId,
+          label: entry.label,
+          version: entry.version,
+          kindLabel: catalogKindLabel(entry),
+        })),
+        ...(catalog.length > 0
+          ? {
+              onSwitch: (next: string) => {
+                if (dirty && !window.confirm('当前组合有未保存修改，确定切换宏？')) return;
+                onSwitch(next);
+              },
+            }
+          : {}),
+        onNew: () => {
+          if (dirty && !window.confirm('当前组合有未保存修改，确定新建宏？')) return;
+          onNew();
+        },
+        toast,
+      }}
+    />
   );
 }
 

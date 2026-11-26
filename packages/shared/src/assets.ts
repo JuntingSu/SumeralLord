@@ -11,7 +11,7 @@
 // - 失活字段为单值：基础地形名 / any / null（无）。
 // - like 为单值：基础地形名 / null；出发格与到达格都参与失活判定。
 import type { TerrainRuntimeDef } from './terrain-catalog.js';
-import type { ComponentFamily, MacroDef, TriggerDefV4, ValidationIssue } from './trigger/model.js';
+import type { ComponentFamily, MacroDef, MacroKind, TriggerDefV4, ValidationIssue } from './trigger/model.js';
 import { validateMacroDef } from './trigger/macro/validate.js';
 import { normalizeTriggerDef, parseTriggerDef } from './trigger/serialize.js';
 import { makeContext } from './trigger/validate/context.js';
@@ -271,6 +271,8 @@ export interface AssetMeta {
   previewUrl: string | null;
   updatedAt: number;
   /** trigger_combo 宏元数据：仅当前展示版本是合法 v2 宏时填充 */
+  macroKind?: MacroKind;
+  /** 组件宏的 family；触发器宏为空 */
   macroFamily?: ComponentFamily;
   macroId?: string;
   macroLabel?: string;

@@ -1,9 +1,11 @@
 // 剧本模式左栏：触发器文件夹树、新建、拖拽排序。
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isTriggerMacroInstance } from '@dl/shared';
 import { useEditorStore } from '../store/editorStore';
 import { useMapTriggerSession } from '../trigger/editor/state/map-session';
 import { Icon } from '../trigger/macro-editor/Icon';
 import { useOutside, EmptyState } from './ui';
+import { ComboImportDialog } from './ComboImportDialog';
 import type { ConfirmRequest } from './Inspector';
 
 interface FolderModel {
@@ -55,6 +57,9 @@ export function TriggerListPanel({
   const [renaming, setRenaming] = useState<{ kind: 'folder' | 'trigger'; id: string; value: string } | null>(null);
   const [dragOver, setDragOver] = useState<{ type: 'folder' | 'trigger'; id: string; before?: boolean } | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  /** `+` 菜单：新建触发器 / 新建文件夹 / 导入组合宏 三选一 */
+  const [newMode, setNewMode] = useState<'menu' | 'trigger'>('menu');
+  const [importOpen, setImportOpen] = useState(false);
   const dragRef = useRef<string | null>(null);
   const renameRef = useRef<HTMLInputElement>(null);
   const newRef = useOutside<HTMLDivElement>(() => setNewOpen(false), newOpen);
@@ -141,7 +146,9 @@ export function TriggerListPanel({
     const isDraft = editing?.isNew && editing.id === id;
     if (!trigger && !isDraft) return null;
     if (query && !visibleIds.has(id) && !isDraft) return null;
-    const priority = isDraft ? editing?.priority ?? 0 : trigger?.priority ?? 0;
+    const combo = trigger && isTriggerMacroInstance(trigger) ? trigger : null;
+    const priority =
+      isDraft ? editing?.priority ?? 0 : trigger && !isTriggerMacroInstance(trigger) ? trigger.priority ?? 0 : 0;
     const selected = editing?.id === id;
     const isRenaming = renaming?.kind === 'trigger' && renaming.id === id;
     return (
@@ -204,17 +211,28 @@ export function TriggerListPanel({
           </span>
         )}
         {isDraft ? <span className="nle-badge">编辑中</span> : null}
+        {combo ? (
+          <span className="nle-badge nle-badge-combo" title={`组合宏 ${combo.macroId}@${combo.version}`}>
+            组合
+          </span>
+        ) : null}
         <span className="spacer" />
-        <label className="nle-trigger-priority" onClick={(event) => event.stopPropagation()}>
-          优先级
-          <input
-            className="inp mono"
-            type="number"
-            step={1}
-            value={Number.isInteger(priority) ? priority : 0}
-            onChange={(event) => setPriority(id, Math.round(Number(event.target.value) || 0))}
-          />
-        </label>
+        {combo ? (
+          <span className="nle-trigger-priority mono" title="优先级由组合内部触发器各自声明">
+            {combo.macroId}@{combo.version}
+          </span>
+        ) : (
+          <label className="nle-trigger-priority" onClick={(event) => event.stopPropagation()}>
+            优先级
+            <input
+              className="inp mono"
+              type="number"
+              step={1}
+              value={Number.isInteger(priority) ? priority : 0}
+              onChange={(event) => setPriority(id, Math.round(Number(event.target.value) || 0))}
+            />
+          </label>
+        )}
         <span className="nle-trigger-actions">
           <button
             type="button"
@@ -379,7 +397,16 @@ export function TriggerListPanel({
         </span>
         <span className="panel-count">{triggers.length}</span>
         <span className="spacer" />
-        <button type="button" className="icon-btn" title="新建触发器" aria-label="新建触发器" onClick={() => setNewOpen((open) => !open)}>
+        <button
+          type="button"
+          className="icon-btn"
+          title="新建 / 导入"
+          aria-label="新建或导入触发器"
+          onClick={() => {
+            setNewMode('menu');
+            setNewOpen((open) => !open);
+          }}
+        >
           <Icon name="plus" size={15} />
         </button>
       </div>
@@ -403,24 +430,60 @@ export function TriggerListPanel({
 
       {newOpen ? (
         <div className="nle-new-trigger" ref={newRef}>
-          <input
-            id="trg-new-id"
-            className="inp mono"
-            value={newId}
-            maxLength={64}
-            placeholder={defaultId}
-            onChange={(event) => setNewId(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') create(null);
-              if (event.key === 'Escape') setNewOpen(false);
-            }}
-          />
-          <button type="button" id="btn-trg-create" className="btn sm primary" onClick={() => create(null)}>
-            新建
-          </button>
-          <button type="button" id="btn-trg-folder" className="btn sm" onClick={() => addFolder(roots[0]?.id ?? null)}>
-            文件夹
-          </button>
+          {newMode === 'menu' ? (
+            <>
+              <button
+                type="button"
+                className="btn sm primary"
+                onClick={() => {
+                  setNewMode('trigger');
+                }}
+              >
+                <Icon name="plus" size={12} />新建触发器
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  addFolder(roots[0]?.id ?? null);
+                  setNewOpen(false);
+                }}
+              >
+                <Icon name="folder" size={12} />新建文件夹
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  setNewOpen(false);
+                  setImportOpen(true);
+                }}
+              >
+                <Icon name="effect" size={12} />导入组合宏…
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                id="trg-new-id"
+                className="inp mono"
+                value={newId}
+                maxLength={64}
+                placeholder={defaultId}
+                onChange={(event) => setNewId(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') create(null);
+                  if (event.key === 'Escape') setNewOpen(false);
+                }}
+              />
+              <button type="button" id="btn-trg-create" className="btn sm primary" onClick={() => create(null)}>
+                新建
+              </button>
+              <button type="button" className="btn sm" onClick={() => setNewMode('menu')}>
+                返回
+              </button>
+            </>
+          )}
         </div>
       ) : null}
 
@@ -449,6 +512,10 @@ export function TriggerListPanel({
           </button>
         ) : null}
       </div>
+
+      {importOpen ? (
+        <ComboImportDialog folderId={null} onClose={() => setImportOpen(false)} />
+      ) : null}
     </div>
   );
 }

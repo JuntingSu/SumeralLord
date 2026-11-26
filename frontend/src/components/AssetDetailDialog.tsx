@@ -24,8 +24,10 @@ function TriggerComboDetail({ logic }: { logic: TriggerAssetLogic }) {
       <div className="space-y-2 text-xs">
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-slate-400">
           <span>宏：{macro.id}</span>
-          <span>{macro.kind === 'component' ? '单根宏' : '片段宏'}</span>
-          <span>{macro.family}</span>
+          <span>
+            {macro.kind === 'trigger' ? '触发器组合' : macro.kind === 'component' ? '单根宏' : '片段宏'}
+          </span>
+          {macro.kind !== 'trigger' && <span>{macro.family}</span>}
           <span>hole：{holes.length} 个</span>
         </div>
         {holes.length > 0 && (

@@ -1,6 +1,7 @@
 // 地图宿主：剧本模式右栏的五区编辑器；左侧触发器树由 studio/TriggerListPanel 负责。
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { MapView, TriggerDefV4 } from '@dl/shared';
+import { expandTriggerEntries } from '@dl/shared';
 import { useEditorStore } from '../../../store/editorStore';
 import { createMapPickerHost } from '../pickers/map-picker-host';
 import { collectTriggerTextIds } from '../model/first-use';
@@ -69,18 +70,23 @@ function MapSessionEditor({
   /**
    * 命名空间 = 整张地图：排在本触发器之前的触发器已声明的文本 id。
    * 当前触发器由草稿代表，所以遇到它的旧副本就停止（后面的触发器排在它之后，不算"先出现"）。
+   * 组合实例先展平，这样内部触发器声明的文本 id 也进入命名空间。
    */
+  const expandedTriggers = useMemo(
+    () => expandTriggerEntries(map?.triggers ?? [], map?.macros ?? []).triggers,
+    [map, mapVersion],
+  );
   const textIdsBefore = useMemo(() => {
     const ids = new Set<string>();
-    for (const trigger of map?.triggers ?? []) {
+    for (const trigger of expandedTriggers) {
       if (trigger.id === metaState.id) break;
       collectTriggerTextIds(trigger, ids);
     }
     return ids;
-  }, [map, mapVersion, metaState.id]);
+  }, [expandedTriggers, metaState.id]);
   const triggerIds = useMemo(
-    () => [...new Set([...(map?.triggers ?? []).map((trigger) => trigger.id), metaState.id])],
-    [map, metaState.id],
+    () => [...new Set([...expandedTriggers.map((trigger) => trigger.id), metaState.id])],
+    [expandedTriggers, metaState.id],
   );
   const profile = useMemo(() => {
     if (!mapView) {

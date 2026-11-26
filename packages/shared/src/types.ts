@@ -1,6 +1,6 @@
 // 共享类型：REST 响应包裹与用户公开信息
 import type { ErrorCode } from './constants.js';
-import type { MacroDef, TriggerDefV4, ValueLibraryEntry } from './trigger/model.js';
+import type { MacroDef, TriggerEntryV4, ValueLibraryEntry } from './trigger/model.js';
 
 export interface ApiEnvelope<T = unknown> {
   success: boolean;
@@ -163,10 +163,10 @@ export interface MapFullData {
    * 归属取值见 TILE_OWNER，其余为 seat；兵力为该地块驻军数。
    */
   battlefield: BattlefieldTile[];
-  /** 战役触发器模型版本；缺省视为 0/无触发器 */
-  trigger_schema_version?: 4;
-  /** 战役触发器定义；缺省/空数组 = 普通地图 */
-  triggers?: TriggerDefV4[];
+  /** 战役触发器文档版本；4 = 普通触发器，5 = 含触发器宏实例；缺省视为 0/无触发器 */
+  trigger_schema_version?: 4 | 5;
+  /** 战役触发器条目（普通触发器 / 触发器宏实例）；缺省/空数组 = 普通地图 */
+  triggers?: TriggerEntryV4[];
   /** 地图级可复用值组件仓库（不参与 ref_value 解析） */
   value_library?: ValueLibraryEntry[];
   /** 内嵌的 pinned 宏定义 */
@@ -205,8 +205,8 @@ export interface EditorMeta {
  * 顶层沿用 snake_case，节点内部使用 ComponentNode。
  */
 export type MapDataV4 = Omit<MapFullData, 'triggers' | 'trigger_schema_version'> & {
-  trigger_schema_version?: 4;
-  triggers?: TriggerDefV4[];
+  trigger_schema_version?: 4 | 5;
+  triggers?: TriggerEntryV4[];
   /** 地图级可复用值组件仓库；不参与 ref_value 解析 */
   value_library?: ValueLibraryEntry[];
   /** 内嵌的 pinned 宏定义 */

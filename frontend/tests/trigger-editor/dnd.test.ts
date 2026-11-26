@@ -167,3 +167,45 @@ describe('reducer drop / attach / undo', () => {
 });
 
 export type { DropTarget };
+
+describe('插槽占位拖入当/则区域', () => {
+  it('条件插槽可以占位整段条件，效果插槽不行', () => {
+    const ctx: DropContext = { doc: makeDoc(), macros: [], allowMacros: true };
+    expect(canDrop({ kind: 'slotRef', name: 's1', slotKind: 'condition' }, { kind: 'conditionRoot' }, ctx)).toBe(true);
+    expect(canDrop({ kind: 'slotRef', name: 's1', slotKind: 'effect' }, { kind: 'conditionRoot' }, ctx)).toBe(false);
+  });
+
+  it('效果插槽可以占位一条效果', () => {
+    const ctx: DropContext = { doc: makeDoc(), macros: [], allowMacros: true };
+    expect(canDrop({ kind: 'slotRef', name: 's2', slotKind: 'effect' }, { kind: 'effectGap', index: 1 }, ctx)).toBe(true);
+    expect(canDrop({ kind: 'slotRef', name: 's2', slotKind: 'condition' }, { kind: 'effectGap', index: 1 }, ctx)).toBe(false);
+  });
+
+  it('drop 后写入 conditionSlot / slotEntry，并可撤销', () => {
+    const ids = createAllocator();
+    let state = createEditorState(makeDoc(), ids);
+    state = editorReducer(state, {
+      type: 'drop',
+      payload: { kind: 'slotRef', name: 's1', slotKind: 'condition' },
+      target: { kind: 'conditionRoot' },
+    });
+    expect(state.doc.condition).toBeNull();
+    expect(state.doc.conditionSlot).toBe('s1');
+
+    state = editorReducer(state, {
+      type: 'drop',
+      payload: { kind: 'slotRef', name: 's2', slotKind: 'effect' },
+      target: { kind: 'effectGap', index: 1 },
+    });
+    const entry = state.doc.effects[1];
+    expect('kind' in entry && entry.kind === 'slotEntry' ? entry.name : null).toBe('s2');
+    expect(state.doc.effects).toHaveLength(3);
+
+    const slotUid = 'kind' in entry && entry.kind === 'slotEntry' ? entry.uid : '';
+    state = editorReducer(state, { type: 'removeSlotEntry', uid: slotUid });
+    expect(state.doc.effects).toHaveLength(2);
+
+    state = editorReducer(state, { type: 'clearConditionSlot' });
+    expect(state.doc.conditionSlot).toBeNull();
+  });
+});

@@ -13,6 +13,8 @@ import type {
   ResolvedParams,
   SlotDef,
   TriggerDefV4,
+  TriggerEntryV4,
+  TriggerMacroInstance,
   TypeEnv,
   TypeId,
   ValidationIssue,
@@ -28,10 +30,12 @@ import {
 } from '../params.js';
 import { getComponent } from '../spec/registry.js';
 import { isMacroInstance } from '../serialize.js';
+import { isComponentMacroDef, isTriggerMacroDef, isTriggerMacroInstance } from '../model.js';
 import { gamestateListType, gamestateParamType, gamestateQuantifier } from '../gamestate.js';
 import { parseStatePath, stateCompareValues, statePathSupported } from '../state-paths.js';
 import { getTypeDef, listOf, parseGenericTypeId } from '../types/catalog.js';
-import { validateMacroDef } from '../macro/validate.js';
+import { deriveMacroHoles, validateMacroDef } from '../macro/validate.js';
+import { expandTriggerEntries } from '../macro/expand-triggers.js';
 import { elementTypeOrSelf, evalTypeExpr } from '../types/expr.js';
 import { acceptsType, isAssignable } from '../types/order.js';
 import { paramSelectedType } from '../types/param-type.js';
@@ -51,8 +55,9 @@ import { issue, joinPath, withPathPrefix } from './issues.js';
 
 /** P2 的 v4 地图触发器切片；P4 再并入 MapFullData。 */
 export interface TriggerDocumentV4 {
+  /** 4 = 纯普通触发器；5 = 含触发器宏实例（写入端在含组合时写 5） */
   trigger_schema_version?: number;
-  triggers?: TriggerDefV4[];
+  triggers?: TriggerEntryV4[];
   value_library?: ValueLibraryEntry[];
   macros?: MacroDef[];
 }
@@ -585,6 +590,9 @@ function validateMacroInstance(
   if (!macro) {
     return [issue('trigger.instance.macro_missing', `${path}: 缺少宏 ${node.macroId}@${node.version}`, path)];
   }
+  if (!isComponentMacroDef(macro)) {
+    return [issue('trigger.instance.macro_kind', `${path}: 触发器宏 ${macro.id}@${macro.version} 只能作为触发器条目使用`, path)];
+  }
   const issues: ValidationIssue[] = [];
   if (macro.family !== family) {
     issues.push(issue('trigger.instance.macro_family', `${path}: 宏 ${macro.id} 属于 ${macro.family}`, path));
@@ -906,7 +914,7 @@ export function validateTrigger(trigger: TriggerDefV4, ctx: TriggerValidationCon
     let family: 'condition' | 'value' | undefined;
     if (isMacroInstance(entry.node)) {
       const macro = ctx.macros.get(macroKey(entry.node.macroId, entry.node.version));
-      if (macro && macro.family !== 'effect') family = macro.family;
+      if (macro && isComponentMacroDef(macro) && macro.family !== 'effect') family = macro.family;
     } else if (getComponent('condition', entry.node.op)) {
       family = 'condition';
     } else if (getComponent('value', entry.node.op)) {
@@ -930,20 +938,153 @@ export function validateTrigger(trigger: TriggerDefV4, ctx: TriggerValidationCon
   return issues;
 }
 
+// ---------- 触发器宏实例 ----------
+
+function collectRefValueInParam(value: ParamValue, out: string[]): void {
+  if (value.kind === 'value') {
+    collectRefValueInNode(value.node, out);
+  } else if (value.kind === 'patch' || value.kind === 'args') {
+    for (const inner of Object.values(value.fields)) collectRefValueInParam(inner, out);
+  }
+}
+
+function collectRefValueInNode(node: ComponentNode, out: string[]): void {
+  if (isMacroInstance(node)) {
+    for (const value of Object.values(node.params)) collectRefValueInParam(value, out);
+    for (const slot of Object.values(node.slots ?? {})) {
+      if (Array.isArray(slot)) slot.forEach((child) => collectRefValueInNode(child, out));
+      else if (slot) collectRefValueInNode(slot, out);
+    }
+    return;
+  }
+  if (node.op === 'ref_value') out.push(node.cid ?? 'ref_value');
+  for (const value of Object.values(node.params)) collectRefValueInParam(value, out);
+  for (const slot of Object.values(node.slots ?? {})) {
+    if (Array.isArray(slot)) slot.forEach((child) => collectRefValueInNode(child, out));
+    else if (slot) collectRefValueInNode(slot, out);
+  }
+}
+
+export function validateTriggerMacroInstance(
+  instance: TriggerMacroInstance,
+  ctx: TriggerValidationContext,
+): ValidationIssue[] {
+  if (ctx.context === 'terrain') {
+    return [issue('trigger.instance.macro_terrain', `${instance.id}: 地形规则禁用触发器宏`, instance.id)];
+  }
+  const issues: ValidationIssue[] = [];
+  if (typeof instance.id !== 'string' || instance.id.length === 0 || instance.id.length > 64) {
+    issues.push(issue('trigger.instance.macro_id', `${instance.id}: 组合实例 id 必填且 ≤64`, instance.id));
+  }
+  if (instance.id.includes('/')) {
+    issues.push(issue('trigger.instance.macro_id', `${instance.id}: 组合实例 id 不能包含 '/'`, instance.id));
+  }
+  const macro = ctx.macros.get(macroKey(instance.macroId, instance.version));
+  if (!macro) {
+    issues.push(
+      issue('trigger.instance.macro_missing', `${instance.id}: 缺少组合宏 ${instance.macroId}@${instance.version}`, instance.id),
+    );
+    return issues;
+  }
+  if (!isTriggerMacroDef(macro)) {
+    issues.push(issue('trigger.instance.macro_kind', `${instance.id}: ${macro.id}@${macro.version} 不是触发器宏`, instance.id));
+    return issues;
+  }
+  const holes = deriveMacroHoles(macro, macro.dependencies ?? []);
+  const holeNames = new Set(holes.holes.map((hole) => hole.name));
+  for (const key of Object.keys(instance.params)) {
+    if (!holeNames.has(key)) {
+      issues.push(
+        issue('trigger.instance.macro_param_unknown', `${instance.id}: 组合宏没有参数洞 ${key}`, joinPath(instance.id, `params.${key}`)),
+      );
+    }
+  }
+  for (const hole of holes.holes) {
+    if (instance.params[hole.name] === undefined) {
+      issues.push(
+        issue('trigger.instance.macro_param_missing', `${instance.id}: 参数洞 ${hole.name} 未填`, joinPath(instance.id, `params.${hole.name}`)),
+      );
+    }
+  }
+  // cid 是 trigger 作用域，实例参数注入到多个内部触发器时无法判定作用域
+  const refs: string[] = [];
+  for (const value of Object.values(instance.params)) collectRefValueInParam(value, refs);
+  for (const slot of Object.values(instance.slots ?? {})) {
+    if (Array.isArray(slot)) slot.forEach((child) => collectRefValueInNode(child, refs));
+    else if (slot) collectRefValueInNode(slot, refs);
+  }
+  if (refs.length > 0) {
+    issues.push(
+      issue(
+        'trigger.instance.macro_ref_value',
+        `${instance.id}: 组合参数 / 插槽内不允许使用 ref_value（cid 是触发器作用域，请改用值组件或组合参数）`,
+        instance.id,
+      ),
+    );
+  }
+  for (const key of Object.keys(instance.slots ?? {})) {
+    if (!macro.slots.some((slot) => slot.name === key)) {
+      issues.push(
+        issue('trigger.instance.macro_slot_unknown', `${instance.id}: 组合宏没有 slot ${key}`, joinPath(instance.id, `slots.${key}`)),
+      );
+    }
+  }
+  for (const slot of macro.slots) {
+    const value = instance.slots?.[slot.name];
+    if (value === undefined) {
+      if (!slot.optional) {
+        issues.push(
+          issue('trigger.instance.macro_slot_missing', `${instance.id}: 组合宏 slot ${slot.name} 未填`, joinPath(instance.id, `slots.${slot.name}`)),
+        );
+      }
+      continue;
+    }
+    const slotPath = joinPath(instance.id, `slots.${slot.name}`);
+    const children = Array.isArray(value) ? value : [value];
+    const position = slot.cardinality === 'list' ? 'list' : 'single';
+    children.forEach((child, index) => {
+      issues.push(
+        ...validateComponentNode(child, slot.slotKind, ctx, joinPath(slotPath, index), {
+          cidTypes: {},
+          position,
+          enforceCids: false,
+        }),
+      );
+    });
+  }
+  return issues;
+}
+
 export function validateTriggerList(
-  triggers: readonly TriggerDefV4[],
+  entries: readonly TriggerEntryV4[],
   ctx: TriggerValidationContext,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const seen = new Set<string>();
-  for (const trigger of triggers) {
-    if (seen.has(trigger.id)) {
-      issues.push(issue('trigger.instance.id_duplicate', `触发器 id ${trigger.id} 重复`, trigger.id));
+  for (const entry of entries) {
+    if (seen.has(entry.id)) {
+      issues.push(issue('trigger.instance.id_duplicate', `触发器 id ${entry.id} 重复`, entry.id));
     }
-    seen.add(trigger.id);
+    seen.add(entry.id);
   }
-  const withIds = withTriggerIds(ctx, seen);
-  for (const trigger of triggers) {
+  for (const entry of entries) {
+    if (isTriggerMacroInstance(entry)) issues.push(...validateTriggerMacroInstance(entry, ctx));
+  }
+
+  const expansion = expandTriggerEntries(entries, ctx.macros);
+  issues.push(...expansion.issues);
+
+  // 展开后的完整 id 集合参与域校验与自身重复检测
+  const expandedSeen = new Set<string>();
+  for (const entry of entries) expandedSeen.add(entry.id);
+  for (const trigger of expansion.triggers) {
+    if (expandedSeen.has(trigger.id) && !seen.has(trigger.id) && !trigger.id.includes('/')) {
+      issues.push(issue('trigger.instance.id_duplicate', `触发器 id ${trigger.id} 与组合展开结果冲突`, trigger.id));
+    }
+    expandedSeen.add(trigger.id);
+  }
+  const withIds = withTriggerIds(ctx, expandedSeen);
+  for (const trigger of expansion.triggers) {
     issues.push(...validateTrigger(trigger, withIds));
   }
   return issues;
@@ -994,11 +1135,13 @@ export function validateDocumentV4(
   const issues: ValidationIssue[] = [];
   const triggers = doc.triggers ?? [];
 
-  if (triggers.length > 0 && doc.trigger_schema_version !== 4) {
+  const hasMacroInstances = triggers.some((entry) => isTriggerMacroInstance(entry));
+  const version = doc.trigger_schema_version;
+  if (triggers.length > 0 && version !== 4 && version !== 5) {
     issues.push(
       issue(
         'trigger.instance.schema_version',
-        `触发器地图必须使用 trigger_schema_version = 4（当前 ${String(doc.trigger_schema_version)}）`,
+        `触发器地图必须使用 trigger_schema_version = 4 或 5（当前 ${String(version)}）`,
         'trigger_schema_version',
         'instance',
       ),
@@ -1006,8 +1149,18 @@ export function validateDocumentV4(
     // 旧版形状无法按 v4 结构继续校验
     return issues;
   }
+  if (hasMacroInstances && version !== 5) {
+    issues.push(
+      issue(
+        'trigger.instance.schema_version',
+        `含触发器宏实例的地图必须使用 trigger_schema_version = 5（当前 ${String(version)}）`,
+        'trigger_schema_version',
+        'instance',
+      ),
+    );
+  }
 
-  const base = withTriggerIds(makeContext(input), triggers.map((trigger) => trigger.id));
+  const base = withTriggerIds(makeContext(input), triggers.map((entry) => entry.id));
   issues.push(...validateMacros(doc.macros ?? []));
   const ctx = { ...base, macros: makeContext({ ...input, macros: doc.macros }).macros };
 

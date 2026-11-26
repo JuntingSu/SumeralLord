@@ -750,16 +750,6 @@
 }
 .mxe-app .dock.collapsed{flex-basis:40px;min-height:40px}
 .mxe-app .dock.collapsed .dock-body{display:none}
-.mxe-app .dock-grip{
-  position:absolute;left:0;right:0;top:-4px;height:8px;
-  cursor:row-resize;z-index:5;
-}
-.mxe-app .dock-grip::after{
-  content:"";position:absolute;left:50%;top:3px;width:34px;height:2px;
-  transform:translateX(-50%);border-radius:2px;background:var(--line-strong);
-  opacity:0;transition:opacity var(--dur-fast) var(--ease);
-}
-.mxe-app .dock:hover .dock-grip::after{opacity:1}
 .mxe-app .dock-head{
   flex:0 0 40px;height:40px;display:flex;align-items:center;gap:6px;
   padding:0 8px 0 12px;border-bottom:1px solid var(--line);
@@ -1029,10 +1019,6 @@
   border:1px dashed var(--line-strong);border-radius:10px;
   padding:18px 14px;text-align:center;color:var(--dim);font-size:11.5px;line-height:1.7;
 }
-.mxe-app .preview-note{
-  font-size:10.5px;color:var(--dim);line-height:1.6;
-  padding:8px 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);
-}
 
 /* ============================================================
    Popover, dialog, toast, scrim
@@ -1126,7 +1112,7 @@
 {font-size:11px;letter-spacing:.06em}
 .mxe-app .dock-title strong,.mxe-app .sym-name,.mxe-app .list-chip{font-size:12px}
 .mxe-app .seg button,.mxe-app .pop-item,.mxe-app .macro-item{font-size:12px}
-.mxe-app .field-hint,.mxe-app .lock-note,.mxe-app .info-foot,.mxe-app .issue,.mxe-app .issue .id,.mxe-app .iface-empty,.mxe-app .pal-empty,.mxe-app .pal-foot,.mxe-app .dock-empty,.mxe-app .preview-note,.mxe-app .insp-note{font-size:12px}
+.mxe-app .field-hint,.mxe-app .lock-note,.mxe-app .info-foot,.mxe-app .issue,.mxe-app .issue .id,.mxe-app .iface-empty,.mxe-app .pal-empty,.mxe-app .pal-foot,.mxe-app .dock-empty,.mxe-app .insp-note{font-size:12px}
 .mxe-app .branch-head .br-meta,.mxe-app .branch-head .br-label,.mxe-app .slot-ref .sr-meta,.mxe-app .deriv-row .dr-acc,.mxe-app .preview-card-head .pc-owner,.mxe-app .preview-card-head .pc-ver,.mxe-app .preset button,.mxe-app .pal-group-head .cn,.mxe-app .dock-group-head .cn,.mxe-app .sec-head .cn,.mxe-app .insp-sec-head,.mxe-app .insp-sec-head .cn,.mxe-app .deriv-head,.mxe-app .drop{font-size:11px;letter-spacing:.06em}
 .mxe-app .armed-bar{font-size:12px}
 
@@ -1605,4 +1591,148 @@ dialog.mxe-dialog .mxe-dialog-inner {
   .mxe-app .tge-param-inline .tge-select {
     max-width: 128px;
   }
+}
+
+/* ---------------- 触发器组合宏编辑器 ---------------- */
+.tmx-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.tmx-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--mxe-line, #2b3038);
+}
+.tmx-name {
+  width: 200px;
+}
+.tmx-issues {
+  font-size: 12px;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-issues.is-error {
+  color: #ff7b72;
+}
+.tmx-body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 320px;
+  min-height: 0;
+  flex: 1;
+}
+.tmx-left,
+.tmx-right {
+  overflow: auto;
+  border-right: 1px solid var(--mxe-line, #2b3038);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tmx-right {
+  border-right: none;
+  border-left: 1px solid var(--mxe-line, #2b3038);
+}
+.tmx-center {
+  min-width: 0;
+  overflow: auto;
+}
+.tmx-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--mxe-muted, #9aa3b2);
+  margin-top: 4px;
+}
+.tmx-panel-head .spacer {
+  flex: 1;
+}
+.tmx-trigger-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tmx-trigger-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 12px;
+}
+.tmx-trigger-row.is-active {
+  border-color: var(--mxe-accent, #5b8cff);
+  background: color-mix(in srgb, var(--mxe-accent, #5b8cff) 12%, transparent);
+}
+.tmx-trigger-row .spacer {
+  flex: 1;
+}
+.tmx-danger:hover {
+  color: #ff7b72;
+}
+.tmx-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.tmx-row > span {
+  flex: none;
+  width: 48px;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-row .tge-input {
+  flex: 1;
+  min-width: 0;
+}
+.tmx-note {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-template,
+.tmx-holes,
+.tmx-validation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tmx-seg,
+.tmx-slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tmx-seg .tge-input,
+.tmx-slot .tge-input {
+  min-width: 0;
+}
+.tmx-seg-add {
+  display: flex;
+  gap: 6px;
+}
+.tmx-hole {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.tmx-hole-types {
+  flex: 1;
+  color: var(--mxe-muted, #9aa3b2);
+  font-size: 11px;
+}
+.tmx-validation {
+  font-size: 11px;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-validation .is-error {
+  color: #ff7b72;
 }

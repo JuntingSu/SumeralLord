@@ -55,6 +55,10 @@ export type EditorAction =
       value?: EditorParam;
     }
   | { type: 'setSlotRef'; nodeUid: string; slot: string; name: string | null }
+  /** 去掉整段条件的插槽占位 */
+  | { type: 'clearConditionSlot' }
+  /** 去掉效果区某条插槽占位 */
+  | { type: 'removeSlotEntry'; uid: string }
   | { type: 'renameHole'; from: string; to: string }
   | { type: 'selectValue'; uid: string; trail?: string[] }
   | { type: 'setMacros'; macros: EditorDoc['macros'] }
@@ -331,6 +335,23 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return withDoc(state, doc);
     }
 
+    case 'clearConditionSlot': {
+      if (!state.doc.conditionSlot) return state;
+      const doc = cloneDoc(state.doc);
+      doc.conditionSlot = null;
+      return withDoc(state, doc, { kind: 'conditionArea' });
+    }
+
+    case 'removeSlotEntry': {
+      const doc = cloneDoc(state.doc);
+      const index = doc.effects.findIndex(
+        (entry) => 'kind' in entry && entry.kind === 'slotEntry' && entry.uid === action.uid,
+      );
+      if (index < 0) return state;
+      doc.effects.splice(index, 1);
+      return withDoc(state, doc, fixFocus(state.focus, doc));
+    }
+
     case 'renameHole': {
       if (!action.to.trim() || action.from === action.to) return state;
       const doc = cloneDoc(state.doc);
@@ -364,6 +385,21 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         return withDoc(state, doc);
       }
       if (payload.kind === 'slotRef') {
+        if (target.kind === 'conditionRoot') {
+          if (payload.slotKind !== 'condition') return hint(state, '只有条件插槽能占位整段条件');
+          doc.condition = null;
+          doc.conditionSlot = payload.name;
+          return withDoc(state, doc, { kind: 'conditionArea' });
+        }
+        if (target.kind === 'effectGap') {
+          if (payload.slotKind !== 'effect') return hint(state, '只有效果插槽能占位一条效果');
+          doc.effects.splice(target.index, 0, {
+            kind: 'slotEntry',
+            uid: state.ids.nextUid(),
+            name: payload.name,
+          });
+          return withDoc(state, doc, { kind: 'effectArea', index: target.index });
+        }
         if (target.kind === 'conditionSlot' || target.kind === 'effectSlot') {
           const owner = ownerOf(doc, target.nodeUid);
           if (!owner) return hint(state, '找不到插槽宿主');

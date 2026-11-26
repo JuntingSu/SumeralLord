@@ -1,12 +1,25 @@
-// 左栏基础信息：封面、名称/宏 id/展示名、说明、标签。
+// 基础信息栏：封面、素材名、宏 id、展示名、说明、标签。组件宏与触发器组合共用。
 import { useState } from 'react';
-import type { MacroMeta } from '../editor/model/types';
+import type { ComponentFamily } from '@dl/shared';
 import { Icon } from './Icon';
-import { famName, kindLabel } from './model/labels';
+
+export type InfoFamily = ComponentFamily | 'trigger';
+
+const FAMILY_ICON = {
+  condition: 'condition',
+  effect: 'effect',
+  value: 'value',
+  trigger: 'spark',
+} as const;
 
 export function InfoPanel({
-  meta,
-  setMeta,
+  family,
+  kindText,
+  version,
+  macroId,
+  setMacroId,
+  label,
+  setLabel,
   assetName,
   setAssetName,
   description,
@@ -18,8 +31,14 @@ export function InfoPanel({
   onRemoveCover,
   onClose,
 }: {
-  meta: MacroMeta;
-  setMeta: (updater: (meta: MacroMeta) => MacroMeta) => void;
+  family: InfoFamily;
+  /** 形态文字，如「效果宏」「触发器组合」 */
+  kindText: string;
+  version: number;
+  macroId: string;
+  setMacroId: (id: string) => void;
+  label: string;
+  setLabel: (label: string) => void;
   assetName: string;
   setAssetName: (name: string) => void;
   description: string;
@@ -46,9 +65,9 @@ export function InfoPanel({
     <aside className="info panel" aria-label="基础信息" data-component="InfoPanel">
       <div className="panel-head">
         <span className="panel-title"><span className="cn">基础信息</span></span>
-        <span className="panel-count">v{meta.version}</span>
+        <span className="panel-count">v{version}</span>
         <span className="spacer" />
-        <button type="button" className="icon-btn" aria-label="收起基础信息" title="收起" onClick={onClose}>
+        <button type="button" className="icon-btn" aria-label="收起基础信息" title="收起基础信息" onClick={onClose}>
           <Icon name="close" size={14} />
         </button>
       </div>
@@ -60,16 +79,16 @@ export function InfoPanel({
             <span className="panel-count">4:3</span>
           </div>
           <div className="sec-body">
-            <div className="cover" data-family={meta.family}>
+            <div className="cover" data-family={family === 'trigger' ? undefined : family}>
               {cover ? (
                 <img src={cover} alt="宏预览图" />
               ) : (
                 <div className="cover-art" aria-hidden="true">
-                  <span className="cover-glyph"><Icon name={meta.family} size={22} /></span>
-                  <span className="cover-name">{assetName || '未命名宏'}</span>
-                  <span className="cover-sub">
-                    {famName(meta.family)}宏 · {kindLabel(meta.kind)}
+                  <span className="cover-glyph">
+                    <Icon name={FAMILY_ICON[family]} size={22} />
                   </span>
+                  <span className="cover-name">{assetName || '未命名宏'}</span>
+                  <span className="cover-sub">{kindText} · v{version}</span>
                 </div>
               )}
               <button
@@ -93,7 +112,6 @@ export function InfoPanel({
                 </button>
               )}
             </div>
-            <span className="field-hint">素材库与宏选择器使用 4:3 封面；保存时随版本上传。</span>
           </div>
         </section>
 
@@ -104,9 +122,9 @@ export function InfoPanel({
           </div>
           <div className="sec-body">
             <div className="field">
-              <label htmlFor="fName">名称</label>
+              <label htmlFor="fAssetName">素材名</label>
               <input
-                id="fName"
+                id="fAssetName"
                 className="inp"
                 value={assetName}
                 maxLength={32}
@@ -120,11 +138,11 @@ export function InfoPanel({
               <input
                 id="fMacroId"
                 className="inp mono"
-                value={meta.id}
+                value={macroId}
                 maxLength={48}
                 autoComplete="off"
                 spellCheck={false}
-                onChange={(event) => setMeta((current) => ({ ...current, id: event.target.value }))}
+                onChange={(event) => setMacroId(event.target.value)}
               />
               <span className="field-hint">资产与版本引用的稳定键；发布后不要修改。</span>
             </div>
@@ -133,16 +151,12 @@ export function InfoPanel({
               <input
                 id="fLabel"
                 className="inp"
-                value={meta.display.label}
+                value={label}
                 maxLength={32}
                 autoComplete="off"
-                onChange={(event) =>
-                  setMeta((current) => ({
-                    ...current,
-                    display: { ...current.display, label: event.target.value },
-                  }))
-                }
+                onChange={(event) => setLabel(event.target.value)}
               />
+              <span className="field-hint">展示名出现在句子卡片和宏选择器里。</span>
             </div>
             <div className="field">
               <label htmlFor="fDesc">说明</label>

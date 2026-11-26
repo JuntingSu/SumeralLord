@@ -40,6 +40,8 @@ import {
   executeEffectList,
   evaluateConditionNode,
   evaluateValueNode,
+  expandTriggerEntries,
+  isTriggerMacroInstance,
 } from '../trigger/index.js';
 import { runTriggerTransaction, type TriggerExecutorV4 } from '../trigger/runtime/engine.js';
 import { assertTriggerRuntimeVersion } from '../trigger/version.js';
@@ -1219,10 +1221,23 @@ export function initState(input: InitStateInput): InitStateResult {
     return { terrain: terrainValue, soldier };
   });
   const hasTriggers = (map.triggers?.length ?? 0) > 0;
-  if (hasTriggers && map.trigger_schema_version !== 4) {
+  const hasMacroInstances = (map.triggers ?? []).some((entry) => isTriggerMacroInstance(entry));
+  if (hasTriggers && map.trigger_schema_version !== 4 && map.trigger_schema_version !== 5) {
     throw new Error(
       `该地图使用旧版触发器（trigger_schema_version=${String(map.trigger_schema_version)}），需要作者用新编辑器重新保存`,
     );
+  }
+  if (hasMacroInstances && map.trigger_schema_version !== 5) {
+    throw new Error(
+      `该地图包含触发器组合，但 trigger_schema_version=${String(map.trigger_schema_version)}（需要 5），请用新编辑器重新保存`,
+    );
+  }
+  // 触发器宏在初始化时展平：state.triggers 始终是普通触发器，引擎/存档不需要认识组合。
+  const macros = map.macros ? [...map.macros] : [];
+  const expansion = expandTriggerEntries(map.triggers ?? [], macros);
+  if (expansion.issues.length > 0) {
+    const first = expansion.issues[0];
+    throw new Error(`触发器组合展开失败：${first.message}`);
   }
   const terrainRuleMode = terrainDefs.some((def) => def.logic.rules.length > 0);
   const triggerMode = input.triggerMode === true && (hasTriggers || terrainRuleMode);
@@ -1261,7 +1276,7 @@ export function initState(input: InitStateInput): InitStateResult {
     turnOrder: [],
     fogOverrides: null,
     fogMode: input.fogMode ?? false,
-    triggers: map.triggers ? [...map.triggers] : [],
+    triggers: expansion.triggers,
     macros: map.macros ? [...map.macros] : [],
     terrainDefs,
     demo: input.demo,

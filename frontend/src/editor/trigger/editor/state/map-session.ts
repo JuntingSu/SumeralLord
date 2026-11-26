@@ -1,12 +1,19 @@
 // 地图触发器会话：列表/文件夹/编辑身份/提交；编辑器文档由宿主 reducer 持有。
 import { create } from 'zustand';
-import type { MacroDef, MapFileData, TriggerDefV4 } from '@dl/shared';
-import { walkComponent } from '@dl/shared';
+import type {
+  MacroDef,
+  MapFileData,
+  TriggerDefV4,
+  TriggerEntryV4,
+  TriggerMacroDef,
+} from '@dl/shared';
+import { isTriggerMacroInstance, walkComponent } from '@dl/shared';
 import { useEditorStore } from '../../../store/editorStore';
 import { createTriggerFolders } from '../../model/folders';
 import { buildEditorMapView } from '../model/map-view';
 import { fromTriggerDef } from '../model/from-shared';
-import { walkNode } from '../model/nodes';
+import { fromComboInstance } from '../model/combo-instance';
+import { effectNodes, walkNode } from '../model/nodes';
 import {
   createAllocator,
   emptyDoc,
@@ -19,6 +26,8 @@ import {
 export interface EditingTrigger {
   id: string;
   isNew?: boolean;
+  /** 组合宏实例：编辑区换成组合参数 / slot 表单 */
+  kind?: 'trigger' | 'combo';
   priority: number;
   folderId?: string | null;
 }
@@ -45,6 +54,8 @@ export interface MapSessionState {
   doc: EditorDoc | null;
   meta: TriggerMeta | null;
   ids: UidAllocator | null;
+  /** 组合实例编辑时的宏定义（缺失为 null，宿主显示错误） */
+  comboMacro: TriggerMacroDef | null;
   hint: string;
   hintError: boolean;
   ctxMenu: ContextMenuState | null;
@@ -53,8 +64,15 @@ export interface MapSessionState {
   initForMap: () => void;
   startNewTrigger: (folderId?: string | null, idOverride?: string) => void;
   startEditTrigger: (id: string) => void;
+  /** 导入组合宏：写入触发器条目 + 嵌入宏定义 + 挂到文件夹 */
+  importCombo: (input: {
+    id: string;
+    macro: TriggerMacroDef;
+    folderId?: string | null;
+    dependencies?: MacroDef[];
+  }) => boolean;
   cancelEdit: () => void;
-  commitTrigger: (def: TriggerDefV4, meta: TriggerMeta, macros: MacroDef[]) => void;
+  commitTrigger: (def: TriggerEntryV4, meta: TriggerMeta, macros: MacroDef[]) => void;
   deleteTrigger: (id: string) => void;
   renameTrigger: (oldId: string, newId: string) => boolean;
   setPriority: (id: string, priority: number) => void;
@@ -128,7 +146,7 @@ function renameRefsInNode(node: EditorNode, oldId: string, newId: string): void 
 
 function renameRefsInDoc(doc: EditorDoc, oldId: string, newId: string): void {
   if (doc.condition) renameRefsInNode(doc.condition, oldId, newId);
-  doc.effects.forEach((node) => renameRefsInNode(node, oldId, newId));
+  effectNodes(doc).forEach((node) => renameRefsInNode(node, oldId, newId));
   doc.free.forEach((node) => renameRefsInNode(node, oldId, newId));
   doc.values.forEach((node) => renameRefsInNode(node, oldId, newId));
 }
@@ -138,12 +156,23 @@ function renameRefsInTrigger(trigger: TriggerDefV4, oldId: string, newId: string
     walkComponent(node, '', (component) => {
       if (component.op === 'trigger_fired') {
         const ref = component.params.trigger_id;
-        if (ref?.kind === 'literal' && ref.value === oldId) ref.value = newId;
+        if (ref?.kind === 'literal' && typeof ref.value === 'string') {
+          if (ref.value === oldId) ref.value = newId;
+          else if (ref.value.startsWith(`${oldId}/`)) ref.value = `${newId}/${ref.value.slice(oldId.length + 1)}`;
+        }
       }
-      if (component.op === 'state_assert') {
+      if (component.op === 'state_assert' || component.op === 'state_value') {
         const param = component.params.path;
         if (param?.kind === 'literal' && typeof param.value === 'string') {
           param.value = param.value.replaceAll(`firedCounts.${oldId}`, `firedCounts.${newId}`);
+        }
+        const args = component.params.args;
+        if (args?.kind === 'args') {
+          const ref = args.fields.trigger;
+          if (ref?.kind === 'literal' && typeof ref.value === 'string') {
+            if (ref.value === oldId) ref.value = newId;
+            else if (ref.value.startsWith(`${oldId}/`)) ref.value = `${newId}/${ref.value.slice(oldId.length + 1)}`;
+          }
         }
       }
     });
@@ -151,6 +180,11 @@ function renameRefsInTrigger(trigger: TriggerDefV4, oldId: string, newId: string
   rename(trigger.when);
   trigger.effects.forEach(rename);
   trigger.components?.forEach((entry) => rename(entry.node));
+}
+
+function renameRefsInEntry(entry: TriggerEntryV4, oldId: string, newId: string): void {
+  if (isTriggerMacroInstance(entry)) return;
+  renameRefsInTrigger(entry, oldId, newId);
 }
 
 function deleteFolderModel(folderId: string): void {
@@ -196,6 +230,7 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
   doc: null,
   meta: null,
   ids: null,
+  comboMacro: null,
   hint: '',
   hintError: false,
   ctxMenu: null,
@@ -216,6 +251,7 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
       doc: null,
       meta: null,
       ids: null,
+      comboMacro: null,
       hint: '',
     });
     folders.loadFolderMeta(map, valid);
@@ -261,6 +297,7 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
       doc,
       meta,
       ids,
+      comboMacro: null,
       hint: `正在编辑「${id}」`,
       hintError: false,
       ctxMenu: null,
@@ -274,6 +311,29 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
     if (!map) return;
     const source = (map.triggers ?? []).find((trigger) => trigger.id === id);
     if (!source) return;
+    const folder = folders.folderOfTrigger(id);
+    if (isTriggerMacroInstance(source)) {
+      const macro = (map.macros ?? []).find(
+        (entry) => entry.id === source.macroId && entry.version === source.version,
+      );
+      const ids = createAllocator();
+      const macroDef = macro && macro.kind === 'trigger' ? macro : null;
+      const doc = macroDef
+        ? fromComboInstance(source, macroDef, ids, map.macros ?? [])
+        : emptyDoc();
+      set({
+        editing: { id, isNew: false, kind: 'combo', priority: 0, folderId: folder?.id ?? null },
+        doc,
+        meta: { id, priority: 0, once: false, repeatable: false, isNew: false },
+        ids,
+        comboMacro: macroDef,
+        hint: macroDef ? `正在编辑组合「${id}」` : `缺少组合宏 ${source.macroId}@${source.version}`,
+        hintError: !macroDef,
+        ctxMenu: null,
+      });
+      useEditorStore.getState().setTool('script');
+      return;
+    }
     const ids = createAllocator(seedCidsFromTrigger(source));
     const doc = fromTriggerDef(source, ids, map.macros ?? []);
     const meta: TriggerMeta = {
@@ -284,12 +344,12 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
       ...(source.delay ? { delay: { ...source.delay } } : {}),
       isNew: false,
     };
-    const folder = folders.folderOfTrigger(id);
     set({
-      editing: { id, isNew: false, priority: meta.priority, folderId: folder?.id ?? null },
+      editing: { id, isNew: false, kind: 'trigger', priority: meta.priority, folderId: folder?.id ?? null },
       doc,
       meta,
       ids,
+      comboMacro: null,
       hint: `正在编辑「${id}」`,
       hintError: false,
       ctxMenu: null,
@@ -297,8 +357,61 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
     useEditorStore.getState().setTool('script');
   },
 
+  importCombo: ({ id, macro, folderId, dependencies = [] }) => {
+    const map = currentMap();
+    if (!map) {
+      get().setHint('没有地图，无法导入组合宏', true);
+      return false;
+    }
+    const trimmed = id.trim();
+    if (!trimmed || trimmed.length > 64 || trimmed === 'any' || trimmed.includes('/')) {
+      get().setHint("组合 id 不能为空、不能超过 64 字符、不能为 any 或包含 '/'", true);
+      return false;
+    }
+    if ((map.triggers ?? []).some((entry) => entry.id === trimmed)) {
+      get().setHint(`触发器「${trimmed}」已存在`, true);
+      return false;
+    }
+    useEditorStore.getState().commit((current) => {
+      current.triggers = Array.isArray(current.triggers) ? current.triggers.slice() : [];
+      current.triggers.push({
+        kind: 'triggerMacro',
+        id: trimmed,
+        macroId: macro.id,
+        version: macro.version,
+        params: {},
+      });
+      current.trigger_schema_version = 5;
+      const merged = [...(current.macros ?? [])];
+      for (const entry of [...dependencies, macro]) {
+        const key = `${entry.id}@${entry.version}`;
+        const at = merged.findIndex((item) => `${item.id}@${item.version}` === key);
+        if (at >= 0) merged[at] = entry;
+        else merged.push(entry);
+      }
+      current.macros = merged;
+      folders.orderMapTriggers(current);
+    });
+    const target = folderId || folders.defaultTargetFolder() || get().folders[0]?.id || null;
+    if (target) folders.assignTriggerToFolder(trimmed, target);
+    folders.syncEditorMetaToMap();
+    bump();
+    get().startEditTrigger(trimmed);
+    useEditorStore.getState().setStatus(`已导入组合「${macro.display.label}」`);
+    return true;
+  },
+
   cancelEdit: () => {
-    set({ editing: null, doc: null, meta: null, ids: null, hint: '', hintError: false, ctxMenu: null });
+    set({
+      editing: null,
+      doc: null,
+      meta: null,
+      ids: null,
+      comboMacro: null,
+      hint: '',
+      hintError: false,
+      ctxMenu: null,
+    });
     useEditorStore.getState().setTool('paint');
   },
 
@@ -313,7 +426,11 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
         const index = current.triggers.findIndex((trigger) => trigger.id === editing.id);
         if (index >= 0) current.triggers[index] = def;
         else current.triggers.push(def);
-        current.trigger_schema_version = 4;
+        current.trigger_schema_version = current.triggers.some(
+          (entry) => isTriggerMacroInstance(entry),
+        )
+          ? 5
+          : 4;
         const merged = [...(current.macros ?? [])];
         for (const macro of macros) {
           const key = `${macro.id}@${macro.version}`;
@@ -329,7 +446,15 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
         if (folderId) folders.assignTriggerToFolder(editing.id, folderId);
       }
       folders.syncEditorMetaToMap();
-      set({ editing: null, doc: null, meta: null, ids: null, hint: `已提交触发器「${editing.id}」`, hintError: false });
+      set({
+        editing: null,
+        doc: null,
+        meta: null,
+        ids: null,
+        comboMacro: null,
+        hint: `已提交触发器「${editing.id}」`,
+        hintError: false,
+      });
       bump();
       useEditorStore.getState().setStatus(`已提交触发器「${editing.id}」`);
       useEditorStore.getState().setTool('paint');
@@ -349,7 +474,7 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
     const state = get();
     set({
       ...(state.editing?.id === id
-        ? { editing: null, doc: null, meta: null, ids: null, hint: '' }
+        ? { editing: null, doc: null, meta: null, ids: null, comboMacro: null, hint: '' }
         : { hint: `已删除触发器「${id}」` }),
       hintError: false,
     });
@@ -368,7 +493,7 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
       return false;
     }
     useEditorStore.getState().commit((current) => {
-      for (const trigger of current.triggers ?? []) renameRefsInTrigger(trigger, oldId, id);
+      for (const trigger of current.triggers ?? []) renameRefsInEntry(trigger, oldId, id);
       const target = (current.triggers ?? []).find((trigger) => trigger.id === oldId);
       if (target) target.id = id;
     });
@@ -397,7 +522,7 @@ export const useMapTriggerSession = create<MapSessionState>((set, get) => ({
     }
     useEditorStore.getState().commit((map) => {
       const target = (map.triggers ?? []).find((trigger) => trigger.id === id);
-      if (target) target.priority = priority;
+      if (target && !isTriggerMacroInstance(target)) target.priority = priority;
     });
   },
 

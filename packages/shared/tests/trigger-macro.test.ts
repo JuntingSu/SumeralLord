@@ -192,7 +192,8 @@ describe('宏运行时', () => {
     expect(chain).toContainEqual({
       level: 5,
       kind: 'TRIGGER_TEXT_SHOW',
-      textId: 'hint',
+      // 组件宏里的字面量 text_id 会被实例命名空间前缀（<触发器 id>/<宏实例序号>/）
+      textId: 'opening/m1/hint',
       text: 'hello',
       placement: { kind: 'screen', position: 'top-right' },
     });
@@ -415,5 +416,37 @@ describe('宏 patch / args', () => {
     };
     const issues = validateMacroDef(broken as MacroDef);
     expect(issues.some((entry) => entry.code === 'macro.hole_target')).toBe(true);
+  });
+});
+
+describe('hole 默认类型只做提醒，不阻断', () => {
+  // tile_owner_changed 的 to 位接受 owner 与 any<owner> 两种，交集长度 = 2
+  const multi: MacroDef = {
+    id: 'multi',
+    schemaVersion: 1,
+    version: 1,
+    kind: 'component',
+    family: 'condition',
+    slots: [],
+    body: {
+      op: 'tile_owner_changed',
+      params: {
+        tile: { kind: 'literal', type: 'tile', value: 0 },
+        from: { kind: 'literal', type: 'owner', value: 0 },
+        to: { kind: 'hole', name: '参数1' },
+      },
+    },
+    display: { label: '多类型参数', template: [{ kind: 'param', key: '参数1' }] },
+  };
+
+  it('未指定 holeDefaults 时给 warning，而不是 error', () => {
+    const hit = validateMacroDef(multi).find((issue) => issue.code === 'macro.hole_default');
+    expect(hit).toBeDefined();
+    expect(hit?.severity).toBe('warning');
+  });
+
+  it('指定了交集内的类型就不再报', () => {
+    const issues = validateMacroDef({ ...multi, holeDefaults: { 参数1: 'owner' } });
+    expect(issues.some((issue) => issue.code === 'macro.hole_default')).toBe(false);
   });
 });

@@ -1,12 +1,12 @@
-// 调用预览：用样例句渲染 display，参数可直接输入；插槽显示调用方占位。
-import { useEffect, useMemo, useState } from 'react';
-import type { DisplaySegment, TypeId } from '@dl/shared';
+// 调用预览：用样例句渲染一段或多段展示模板，参数可直接输入；插槽显示调用方占位。
+// 组件宏传入单段，触发器组合传入 when + then 两段（同时显示）。
+import { useEffect, useState } from 'react';
+import type { ComponentFamily, DisplaySegment, TypeId } from '@dl/shared';
 import { getTypeDef } from '@dl/shared';
 import { Icon } from './Icon';
 import { famName } from './model/labels';
 import type { SymbolSelect } from './SentenceCard';
-import type { HoleInfo } from './model/holes';
-import type { MacroEditorApi } from './use-macro-editor';
+import type { HoleInfo, SlotInfo } from './model/holes';
 
 type Mode = 'typical' | 'empty' | 'extreme';
 
@@ -45,16 +45,26 @@ function sampleFor(hole: HoleInfo, mode: Mode): string {
   return '示例';
 }
 
+export interface PreviewSource {
+  label: string;
+  version: number;
+  family: ComponentFamily | 'trigger';
+  /** 依次显示的展示段落（触发器组合的 when + then） */
+  blocks: Array<{ key: string; segments: DisplaySegment[] }>;
+  holes: HoleInfo[];
+  slots: SlotInfo[];
+}
+
 export function Preview({
-  api,
+  source,
   onSelectSymbol,
 }: {
-  api: MacroEditorApi;
+  source: PreviewSource;
   onSelectSymbol: (symbol: SymbolSelect) => void;
 }) {
   const [mode, setMode] = useState<Mode>('typical');
   const [samples, setSamples] = useState<Record<string, string>>({});
-  const holes = api.holes;
+  const holes = source.holes;
 
   useEffect(() => {
     setSamples((current) => {
@@ -73,16 +83,14 @@ export function Preview({
     setSamples(map);
   };
 
-  const display = api.meta.display.template;
-  const empty = display.every((segment) => segment.kind === 'text' && !segment.text.trim());
-  const preset = useMemo(
-    () => [
-      { key: 'typical' as const, label: '典型' },
-      { key: 'empty' as const, label: '空值' },
-      { key: 'extreme' as const, label: '极值' },
-    ],
-    [],
+  const blocks = source.blocks.filter(
+    (block) => block.segments.some((segment) => segment.kind !== 'text' || segment.text.trim()),
   );
+  const preset = [
+    { key: 'typical' as const, label: '典型' },
+    { key: 'empty' as const, label: '空值' },
+    { key: 'extreme' as const, label: '极值' },
+  ];
 
   const renderSegment = (segment: DisplaySegment, key: string): React.ReactNode => {
     switch (segment.kind) {
@@ -112,7 +120,7 @@ export function Preview({
         );
       }
       case 'slot': {
-        const info = api.slots.find((entry) => entry.slot.name === segment.name);
+        const info = source.slots.find((entry) => entry.slot.name === segment.name);
         const cond = info?.slot.slotKind === 'condition';
         return (
           <button
@@ -134,7 +142,11 @@ export function Preview({
           </span>
         );
       case 'list':
-        return <span className="pv-missing" key={key}>{segment.key} 列表</span>;
+        return (
+          <span className="pv-missing" key={key}>
+            {segment.key} 列表
+          </span>
+        );
     }
   };
 
@@ -159,34 +171,35 @@ export function Preview({
         </div>
       </div>
       <div className="preview-body">
-        <div className="preview-card" data-family={api.meta.family}>
+        <div className="preview-card" data-family={source.family}>
           <div className="preview-card-head">
             <span className="pc-glyph">
-              <Icon name={api.meta.family} size={14} />
+              <Icon name={source.family === 'trigger' ? 'spark' : source.family} size={14} />
             </span>
-            <span className="pc-title">{api.meta.display.label || '未命名宏'}</span>
-            <span className="pc-ver">v{api.meta.version}</span>
+            <span className="pc-title">{source.label || '未命名宏'}</span>
+            <span className="pc-ver">v{source.version}</span>
             <span className="spacer" />
-            <span className="pc-owner">{famName(api.meta.family)}宏 · 调用方</span>
+            <span className="pc-owner">
+              {source.family === 'trigger' ? '触发器组合' : `${famName(source.family)}宏`} · 调用方
+            </span>
           </div>
-          {empty ? (
+          {blocks.length === 0 ? (
             <div className="preview-empty">
               展示文本为空。
               <br />
               先写一句给玩家看的话，再把参数和插槽插进去。
             </div>
           ) : (
-            <div className="preview-sentence">
-              {display.map((segment, index) => renderSegment(segment, `p.${index}`))}
-            </div>
+            blocks.map((block) => (
+              <div className="preview-sentence" key={block.key}>
+                {block.segments.map((segment, index) => renderSegment(segment, `${block.key}.${index}`))}
+              </div>
+            ))
           )}
           <div className="preview-foot">
             <span className="spacer" />
             <span>示例值只用于预览，不会写入宏</span>
           </div>
-        </div>
-        <div className="preview-note">
-          预览里的参数控件就是调用方看到的形态。正式触发器里，参数洞由调用方填入，插槽由调用方提供组件。
         </div>
       </div>
     </section>
