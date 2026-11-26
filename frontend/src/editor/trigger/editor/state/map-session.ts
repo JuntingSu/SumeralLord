@@ -13,7 +13,7 @@ import { createTriggerFolders } from '../../model/folders';
 import { buildEditorMapView } from '../model/map-view';
 import { fromTriggerDef } from '../model/from-shared';
 import { fromComboInstance } from '../model/combo-instance';
-import { walkNode } from '../model/nodes';
+import { effectNodes, walkNode } from '../model/nodes';
 import {
   createAllocator,
   emptyDoc,
@@ -146,7 +146,7 @@ function renameRefsInNode(node: EditorNode, oldId: string, newId: string): void 
 
 function renameRefsInDoc(doc: EditorDoc, oldId: string, newId: string): void {
   if (doc.condition) renameRefsInNode(doc.condition, oldId, newId);
-  doc.effects.forEach((node) => renameRefsInNode(node, oldId, newId));
+  effectNodes(doc).forEach((node) => renameRefsInNode(node, oldId, newId));
   doc.free.forEach((node) => renameRefsInNode(node, oldId, newId));
   doc.values.forEach((node) => renameRefsInNode(node, oldId, newId));
 }

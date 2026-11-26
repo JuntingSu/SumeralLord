@@ -232,7 +232,10 @@ function finalizeHoles(collector: HoleCollector, macro: MacroDef): MacroHoleInfo
     if (types.length > 1) {
       const fallback = macro.holeDefaults?.[name];
       if (!fallback) {
-        collector.issues.push(issue('macro.hole_default', `宏 ${macro.id}: hole ${name} 有多种类型，需要 holeDefaults`, name));
+        // 缺省不阻断：实例化时按交集首项兜底；这里只提醒作者确认对外类型。
+        collector.issues.push(
+          issue('macro.hole_default', `宏 ${macro.id}: hole ${name} 有多种类型，建议在 holeDefaults 里指定对外类型`, name, 'warning'),
+        );
       } else if (!types.includes(fallback)) {
         collector.issues.push(issue('macro.hole_default', `宏 ${macro.id}: hole ${name} 的默认类型不在交集内`, name));
       }

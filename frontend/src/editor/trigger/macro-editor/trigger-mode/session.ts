@@ -8,6 +8,7 @@ import type {
   TriggerDelayV4,
   TriggerMacroBody,
   TriggerMacroDef,
+  TriggerMacroEntry,
   TypeId,
 } from '@dl/shared';
 import { deriveMacroHoles, validateMacroDef, type ValidationIssue } from '@dl/shared';
@@ -39,8 +40,11 @@ import {
 import {
   createSeededAllocator,
   emptyDoc,
+  isSlotEntry,
   type EditorDoc,
+  type EditorEffectEntry,
   type EditorIssue,
+  type EditorNode,
   type UidAllocator,
 } from '../../editor/model/types';
 import {
@@ -102,12 +106,17 @@ function isSlotRefEntry(value: TriggerMacroBody['when']): value is { kind: 'slot
 
 function fromBody(body: TriggerMacroBody, ids: UidAllocator, macros: ComponentMacroDef[]): TriggerBodyDraft {
   const ctx: ImportContext = { ids, values: [], macros: [] };
-  const condition = isSlotRefEntry(body.when) ? null : convertIncomingMacroNode(body.when, 'condition', ctx);
-  const effects = body.effects
-    .filter((entry) => !isSlotRefEntry(entry))
-    .map((entry) => convertIncomingMacroNode(entry as MacroBodyNode, 'effect', ctx));
+  const conditionSlot = isSlotRefEntry(body.when) ? body.when.name : null;
+  const condition = conditionSlot ? null : convertIncomingMacroNode(body.when as MacroBodyNode, 'condition', ctx);
+  // 插槽占位在编辑器里也有位置：整段条件 → conditionSlot，单条效果 → slotEntry
+  const effects: EditorEffectEntry[] = body.effects.map((entry) =>
+    isSlotRefEntry(entry)
+      ? { kind: 'slotEntry', uid: ids.nextUid(), name: entry.name }
+      : convertIncomingMacroNode(entry as MacroBodyNode, 'effect', ctx),
+  );
   const doc: EditorDoc = {
     condition,
+    ...(conditionSlot ? { conditionSlot } : {}),
     effects,
     free: [],
     values: [],
@@ -204,16 +213,24 @@ function collectDependencies(
   );
 }
 
-function buildBody(draft: TriggerBodyDraft, doc: EditorDoc): TriggerMacroBody {
+function requireCondition(draft: TriggerBodyDraft, doc: EditorDoc): EditorNode {
   if (!doc.condition) throw new Error(`内部触发器 ${draft.localId} 缺少条件根`);
+  return doc.condition;
+}
+
+function buildBody(draft: TriggerBodyDraft, doc: EditorDoc): TriggerMacroBody {
   const opts = {
     componentCids: collectReferencedCids(doc),
     allowHole: true,
     allowSlotRef: true,
     stack: new Set<string>(),
   };
-  const when = convertMacroNode(doc, doc.condition, opts);
-  const effects = doc.effects.map((node) => convertMacroNode(doc, node, opts));
+  const when: TriggerMacroEntry = doc.conditionSlot
+    ? { kind: 'slotRef', name: doc.conditionSlot }
+    : convertMacroNode(doc, requireCondition(draft, doc), opts);
+  const effects: TriggerMacroEntry[] = doc.effects.map((entry) =>
+    isSlotEntry(entry) ? { kind: 'slotRef', name: entry.name } : convertMacroNode(doc, entry, opts),
+  );
   const body: TriggerMacroBody = {
     id: draft.localId.trim(),
     when,
@@ -466,7 +483,7 @@ export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
   const bodyRoots = useMemo(() => {
     const roots = [] as EditorDoc['values'];
     if (editor.doc.condition) roots.push(editor.doc.condition);
-    roots.push(...editor.doc.effects);
+    for (const entry of editor.doc.effects) if (!isSlotEntry(entry)) roots.push(entry);
     return roots;
   }, [editor.doc]);
 

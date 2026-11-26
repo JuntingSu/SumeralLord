@@ -4,6 +4,7 @@ import { getComponent, intersectTypes, stateArgTypeId } from '@dl/shared';
 import { outputType } from '../../registry/cascade';
 import { isMacroNode, isSlotRef, nodeDef, resolveValueNode } from '../../editor/model/nodes';
 import type { EditorDoc, EditorNode, EditorParam, MacroMeta } from '../../editor/model/types';
+import { isSlotEntry } from '../../editor/model/types';
 
 const ARG_KEYS = new Set(['seat', 'tile', 'trigger', 'text', 'var']);
 
@@ -20,6 +21,8 @@ export interface HoleInfo {
   types: TypeId[];
   /** 展示/校验使用的代表类型 */
   type?: TypeId;
+  /** type 是否来自显式 holeDefaults；false 表示当前只是按交集首项兜底 */
+  defaulted?: boolean;
   occurrences: HoleOccurrence[];
   formal: boolean;
 }
@@ -43,7 +46,7 @@ export interface ValueInfo {
 
 export function bodyRoots(doc: EditorDoc, meta: MacroMeta): EditorNode[] {
   if (meta.family === 'condition') return doc.condition ? [doc.condition] : [];
-  if (meta.family === 'effect') return doc.effects;
+  if (meta.family === 'effect') return doc.effects.filter((entry): entry is EditorNode => !isSlotEntry(entry));
   const root = doc.values[0];
   return root ? [root] : [];
 }
@@ -175,8 +178,8 @@ export function deriveHolesForRoots(
     const list = occurrences.get(name) ?? [];
     const types = intersectAll(list.map((entry) => entry.accepted));
     const fallback = ctx.holeDefaults?.[name];
-    const type = fallback && types.includes(fallback) ? fallback : types[0];
-    out.push({ name, types, type, occurrences: list, formal: list.length > 0 });
+    const defaulted = Boolean(fallback && types.includes(fallback));
+    out.push({ name, types, type: defaulted ? fallback : types[0], defaulted, occurrences: list, formal: list.length > 0 });
   }
   return out.sort((left, right) => {
     if (left.formal !== right.formal) return left.formal ? -1 : 1;

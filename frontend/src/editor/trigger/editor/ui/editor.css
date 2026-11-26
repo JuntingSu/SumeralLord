@@ -1415,3 +1415,47 @@
 .tge-combo-missing {
   gap: 8px;
 }
+
+/* ---------- 插槽占位条目（整段条件 / 整条效果） ---------- */
+.tge-slot-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px dashed #3f6b56;
+  border-radius: 7px;
+  background: rgba(87, 199, 138, 0.08);
+  color: #bfe9d2;
+  font-size: 12px;
+}
+.tge-slot-entry.cond {
+  border-color: #3c5a80;
+  background: rgba(93, 156, 236, 0.08);
+  color: #c6dcf9;
+}
+.tge-slot-entry .tge-slot-entry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.tge-slot-entry .tge-slot-entry-label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tge-slot-entry .tge-slot-entry-meta {
+  font-size: 11px;
+  opacity: 0.75;
+  font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
+}
+.tge-slot-entry .tge-mini {
+  flex: 0 0 auto;
+  color: inherit;
+  opacity: 0.7;
+}
+.tge-slot-entry .tge-mini:hover {
+  opacity: 1;
+}

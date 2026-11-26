@@ -31,6 +31,7 @@ import {
   collectReferencedCids,
   findValueMaster,
   isComponentNode,
+  effectNodes,
   isMacroNode,
   isSlotRef,
   walkDoc,
@@ -140,6 +141,9 @@ export function convertNode(doc: EditorDoc, node: EditorNode, opts: ConvertOptio
 
 /** 序列化触发器；条件为空或含非法宏参数时抛 EditorBuildError。 */
 export function buildTriggerDef(doc: EditorDoc, meta: TriggerMeta): TriggerDefV4 {
+  if (doc.conditionSlot) {
+    throw new EditorBuildError('editor.slot_unsupported', '地图/地形触发器不支持插槽占位');
+  }
   if (!doc.condition) throw new EditorBuildError('editor.missing_condition', '条件区为空，请先创建根条件');
   const componentCids = collectReferencedCids(doc);
   const base: ConvertOptions = {
@@ -149,7 +153,7 @@ export function buildTriggerDef(doc: EditorDoc, meta: TriggerMeta): TriggerDefV4
     stack: new Set(),
   };
   const when = convertNode(doc, doc.condition, base);
-  const effects = doc.effects.map((effect) => convertNode(doc, effect, base));
+  const effects = effectNodes(doc).map((effect) => convertNode(doc, effect, base));
 
   const components: Array<{ cid: string; node: ComponentNode }> = [];
   for (const cid of componentCids) {
@@ -253,7 +257,7 @@ function macroBodyRoot(doc: EditorDoc, meta: MacroMeta): EditorNode {
     return doc.condition;
   }
   if (meta.family === 'effect') {
-    const root = doc.effects[0];
+    const root = effectNodes(doc)[0];
     if (!root) throw new EditorBuildError('editor.macro_empty', '宏主体为空');
     return root;
   }
@@ -277,8 +281,9 @@ export function buildMacroDef(doc: EditorDoc, meta: MacroMeta): MacroDef {
   if (meta.kind === 'component') {
     body = convertMacroNode(doc, macroBodyRoot(doc, meta), opts);
   } else {
-    if (doc.effects.length === 0) throw new EditorBuildError('editor.macro_empty', '宏主体为空');
-    body = doc.effects.map((node) => convertMacroNode(doc, node, opts));
+    const nodes = effectNodes(doc);
+    if (nodes.length === 0) throw new EditorBuildError('editor.macro_empty', '宏主体为空');
+    body = nodes.map((node) => convertMacroNode(doc, node, opts));
   }
   const def: ComponentMacroDef = {
     id: meta.id.trim() || 'macro',
@@ -351,7 +356,7 @@ function buildPathIndex(doc: EditorDoc): PathEntry[] {
   };
 
   if (doc.condition) visit(doc.condition, 'when');
-  doc.effects.forEach((node, index) => visit(node, `effects.${index}`));
+  effectNodes(doc).forEach((node, index) => visit(node, `effects.${index}`));
 
   const cids = collectReferencedCids(doc);
   for (const cid of cids) {

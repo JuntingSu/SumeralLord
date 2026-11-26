@@ -130,11 +130,11 @@ export function MacroBody({
               <LockedZone label="则" en="THEN" reason={effectLockedReason} />
             )}
 
+            <FreeArea />
+
             <section className="u-zone u-zone-values" aria-label="值、参数洞与插槽">
               {values}
             </section>
-
-            <FreeArea />
           </div>
           <PickerModals />
         </main>

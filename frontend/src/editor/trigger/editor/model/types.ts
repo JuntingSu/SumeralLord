@@ -59,9 +59,27 @@ export interface EditorSelection {
   valueTrail: string[];
 }
 
+/**
+ * 效果区里的插槽占位：整条效果由调用方提供的 slot 填充（仅宏态可产生）。
+ * 不进地图/地形触发器，序列化时转成 MacroSlotRef。
+ */
+export interface EditorSlotEntry {
+  kind: 'slotEntry';
+  uid: string;
+  name: string;
+}
+
+export type EditorEffectEntry = EditorNode | EditorSlotEntry;
+
+export function isSlotEntry(entry: EditorEffectEntry): entry is EditorSlotEntry {
+  return 'kind' in entry && entry.kind === 'slotEntry';
+}
+
 export interface EditorDoc {
   condition: EditorNode | null;
-  effects: EditorNode[];
+  /** 整段条件由条件插槽占位（此时 condition 为 null） */
+  conditionSlot?: string | null;
+  effects: EditorEffectEntry[];
   /** 条件/效果新建后的游离区；永远不序列化 */
   free: EditorNode[];
   /** 值库：所有值组件（含嵌套值）都在这里，参数通过 uid 引用 master */

@@ -165,7 +165,15 @@ export function SymbolDock({
                     if (event.key === 'Enter') onSelect({ kind: 'slot', id: info.slot.name });
                   }}
                   onDragStart={(event) =>
-                    start({ kind: 'slotRef', name: info.slot.name }, `插槽 ${info.annotation}`, event)
+                    start(
+                      {
+                        kind: 'slotRef',
+                        name: info.slot.name,
+                        slotKind: info.slot.slotKind,
+                      },
+                      `插槽 ${info.annotation}`,
+                      event,
+                    )
                   }
                   onDragEnd={end}
                 >
@@ -360,14 +368,19 @@ function HoleInspector({
           <>
             <select
               className="tge-input tge-select"
-              value={hole.type ?? ''}
+              value={hole.defaulted ? hole.type ?? '' : ''}
               onChange={(event) => api.setHoleTypeDefault(hole.name, event.target.value || undefined)}
             >
+              <option value="">
+                未指定（实例按「{typeLabel(hole.types[0])}」兜底）
+              </option>
               {hole.types.map((type) => (
                 <option key={type} value={type}>{typeLabel(type)}</option>
               ))}
             </select>
-            <div className="insp-note">多个位置给出不同类型，请选择对外默认类型。</div>
+            <div className="insp-note">
+              多个位置给出不同类型；选一个对外默认类型，实例里会预选它。
+            </div>
           </>
         )}
       </div>
