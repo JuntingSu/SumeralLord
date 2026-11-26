@@ -2,7 +2,6 @@ import type {
   MapFullData,
   MapListResult,
   MapMeta,
-  MapPreview,
   PveRandomMapResult,
   PveSaveBody,
   PveSaveMetaResponse,
@@ -22,10 +21,6 @@ export async function listPveMaps(search?: string): Promise<MapMeta[]> {
 
 export function getPveMap(id: string): Promise<MapFullData> {
   return api<MapFullData>(`/api/pve/maps/${encodeURIComponent(id)}`);
-}
-
-export function getPveMapPreview(id: string): Promise<MapPreview> {
-  return api<MapPreview>(`/api/pve/maps/${encodeURIComponent(id)}/preview`);
 }
 
 /** 点击随机地图时调用：服务端直接从可玩库随机并返回完整地图，不依赖前端列表 */

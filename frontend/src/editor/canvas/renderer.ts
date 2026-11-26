@@ -16,7 +16,6 @@ import { centerOf, computeLayout, hexPath, type HexLayout } from './geometry';
 const FLAG_IMG_HEX_R = 100;
 const FLAG_COVER = 1.02;
 const TILE_SCALE = 0.96;
-const PREVIEW_SOLDIER_SCALE = 0.86;
 const BROKEN_FLAG_SCALE = 0.84;
 
 export interface ViewState {
@@ -37,8 +36,6 @@ export function onSpriteReady(fn: () => void): () => void {
   spriteWatchers.add(fn);
   return () => spriteWatchers.delete(fn);
 }
-
-export const setSpriteWatcher = onSpriteReady;
 
 function fireSpriteWatchers(): void {
   spriteWatchers.forEach((fn) => fn());
@@ -203,58 +200,4 @@ export function draw(
   }
 
   return layout;
-}
-
-/** 单格预览（移动端涂刷底栏） */
-export function drawPreview(
-  ctx: CanvasRenderingContext2D,
-  cssW: number,
-  cssH: number,
-  opts: {
-    map: MapFileData | null;
-    mode?: 'all' | 'terrain' | 'strength';
-    terrain: number;
-    owner: number;
-    strength?: number;
-  },
-): void {
-  const { map, mode = 'all', terrain, owner, strength = 0 } = opts;
-  ctx.clearRect(0, 0, cssW, cssH);
-  const size = Math.min(cssW / Math.sqrt(3), cssH / 2) * 0.94;
-  const cx = cssW / 2;
-  const cy = cssH / 2;
-  const showTerrain = mode !== 'strength';
-  const showSoldier = mode !== 'terrain' && strength > 0;
-
-  if (showTerrain && terrain !== TERRAIN.VOID) {
-    const img = terrainSprites[terrain];
-    if (img && img.complete && img.naturalWidth > 0) {
-      const sc = size / FLAG_IMG_HEX_R;
-      const w = img.naturalWidth * sc;
-      const h = img.naturalHeight * sc;
-      ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
-    } else {
-      hexPath(ctx, cx, cy, size);
-      ctx.fillStyle = terrainColor(terrain, {});
-      ctx.fill();
-    }
-    hexPath(ctx, cx, cy, size);
-    ctx.strokeStyle = 'rgba(10,15,24,0.85)';
-    ctx.lineWidth = Math.max(1, size * 0.035);
-    ctx.stroke();
-  }
-  if (showSoldier) {
-    const flagNum = map && Array.isArray(map.player_list) ? flagNumOf(map, owner) : 8;
-    const soldierSize = size * PREVIEW_SOLDIER_SCALE;
-    const broken = showTerrain && terrain === TERRAIN.OCEAN;
-    drawSoldier(ctx, cx, cy, soldierSize, flagNum, broken, owner);
-    drawStrength(ctx, cx, cy, soldierSize, strength);
-  }
-  if (terrain === TERRAIN.CITY) {
-    const cw = Math.max(3, size * 0.09);
-    hexPath(ctx, cx, cy, size - cw / 2);
-    ctx.strokeStyle = CITY_RING;
-    ctx.lineWidth = cw;
-    ctx.stroke();
-  }
 }

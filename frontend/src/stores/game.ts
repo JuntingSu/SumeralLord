@@ -324,7 +324,6 @@ export function collectSystemNotices(
   return { notices, killCounts };
 }
 
-/** 严格按 eventId 序应用一条对局流消息（纯逻辑，供 store 与补发共用） */
 /** 严格按 eventId 序应用一条对局流消息（经 set 提交，保证订阅者收到通知） */
 function applyStreamMessage(
   get: () => GameStore,
@@ -751,7 +750,6 @@ export const useGame = create<GameStore>((set, get) => {
               from?: string;
               consensusId?: string;
               confirmed?: ConsensusPayload;
-              type_: 'GAME_OVER' | string;
             };
             if (m.type === 'INTENT_BROADCAST' && typeof m.eventId === 'number' && m.intent) {
               const source = m.from === 'AI' ? 'AI' : m.from === 'SERVER' ? 'SERVER' : 'PLAYER';

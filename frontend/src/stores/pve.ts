@@ -47,13 +47,11 @@ interface PveStore {
   loadSave: PveSavePayload | null;
 
   setMap: (map: MapFullData, mapId: string | null, mapSource?: MapSource) => void;
-  clearMap: () => void;
   setPlayerSeat: (seat: number) => void;
   setAiLevel: (seat: number, level: number) => void;
   setFogMode: (on: boolean) => void;
   setUsePersonalSkin: (on: boolean) => void;
   restoreRoomFromConfig: (config: RoomConfigSource) => void;
-  resetRoom: () => void;
 
   setLastGame: (config: PveGameConfig | null) => void;
   setLoadSave: (save: PveSavePayload | null) => void;
@@ -78,18 +76,6 @@ export const usePve = create<PveStore>((set, get) => ({
       },
     });
   },
-
-  clearMap: () =>
-    set({
-      room: {
-        ...get().room,
-        map: null,
-        mapSource: 'local',
-        mapId: null,
-        playerSeat: null,
-        aiLevels: {},
-      },
-    }),
 
   setPlayerSeat: (seat) => {
     const room = get().room;
@@ -122,8 +108,6 @@ export const usePve = create<PveStore>((set, get) => ({
         usePersonalSkin: config.usePersonalSkin,
       },
     }),
-
-  resetRoom: () => set({ room: emptyRoom() }),
 
   setLastGame: (config) => set({ lastGame: config }),
   setLoadSave: (save) => set({ loadSave: save }),

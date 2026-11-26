@@ -142,25 +142,6 @@ export class MockWsServer implements GameTransport {
     this.emit(broadcast);
   }
 
-  /** AI 席位意图中继（保留：本地 dev 可经脚本对手模拟 AI 回合；真实对局由服务端 ai-bot 驱动） */
-  submitAiIntent(clientTempId: string, aiSeat: number, intent: PlayerIntent): void {
-    if (this.closed) return;
-    const eventId = ++this.eventId;
-    const ack: RoomServerMsg = { type: 'INTENT_ACK', clientTempId, eventId };
-    this.log.push({ eventId, msg: ack });
-    this.emit(ack);
-    const broadcast: RoomServerMsg = {
-      type: 'INTENT_BROADCAST',
-      from: 'AI',
-      fromSeat: aiSeat,
-      intent,
-      eventId,
-    };
-    if (this.opts.dropBroadcastEventId === eventId) return;
-    this.log.push({ eventId, msg: broadcast });
-    this.emit(broadcast);
-  }
-
   /** 共识上报（P2）：延迟回 CONSENSUS_CONFIRMED（refId = "{触发意图eventId}*"，不占意图序） */
   submitConsensus(consensusId: string, result: unknown): void {
     if (this.closed) return;
@@ -226,7 +207,6 @@ export class MockWsServer implements GameTransport {
     };
   }
 
-  /** 供测试/演示直接驱动 reducer 的辅助：对当前 board 应用一条意图并返回结果 */
   private emit(msg: RoomServerMsg): void {
     for (const h of this.messageHandlers) h(msg);
   }
