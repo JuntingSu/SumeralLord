@@ -10,7 +10,10 @@ import type {
   ParamDef,
   ParamValue,
   TriggerDefV4,
+  TriggerEntryV4,
+  TriggerMacroInstance,
 } from './model.js';
+import { isTriggerMacroInstance } from './model.js';
 import { findParam, flattenParamValues, groupParamValues, isParamActive } from './params.js';
 import { componentsOf, getComponent } from './spec/registry.js';
 import { gamestateParamType } from './gamestate.js';
@@ -301,6 +304,73 @@ export function normalizeTriggerDef(trigger: TriggerDefV4): TriggerDefV4 {
   }
   if (trigger.terrain !== undefined) normalized.terrain = { ...trigger.terrain };
   return normalized;
+}
+
+function cloneTriggerMacroInstance(instance: TriggerMacroInstance): TriggerMacroInstance {
+  const params: Record<string, ParamValue> = {};
+  for (const [key, value] of Object.entries(instance.params)) params[key] = cloneParamValue(value);
+  const clone: TriggerMacroInstance = {
+    kind: 'triggerMacro',
+    id: instance.id,
+    macroId: instance.macroId,
+    version: instance.version,
+    params,
+  };
+  if (instance.slots) {
+    clone.slots = {};
+    for (const [key, value] of Object.entries(instance.slots)) {
+      clone.slots[key] = Array.isArray(value)
+        ? value.map((child) => cloneComponentNode(child))
+        : value
+          ? cloneComponentNode(value)
+          : undefined;
+    }
+  }
+  return clone;
+}
+
+/** 触发器条目规范化：普通触发器走 v4 规范化，组合实例深拷贝。 */
+export function normalizeTriggerEntry(entry: TriggerEntryV4): TriggerEntryV4 {
+  return isTriggerMacroInstance(entry) ? cloneTriggerMacroInstance(entry) : normalizeTriggerDef(entry);
+}
+
+/** 地图触发器列表整体规范化。 */
+export function normalizeTriggerEntries(entries: readonly TriggerEntryV4[]): TriggerEntryV4[] {
+  return entries.map((entry) => normalizeTriggerEntry(entry));
+}
+
+/** 触发器条目结构解析：只做形状检查，组合实例原样深拷贝。 */
+export function parseTriggerEntry(raw: unknown): TriggerEntryV4 {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const record = raw as Record<string, unknown>;
+    if (record.kind === 'triggerMacro') {
+      if (typeof record.id !== 'string' || record.id.length === 0) throw new Error('组合实例缺少 id');
+      if (typeof record.macroId !== 'string' || typeof record.version !== 'number') {
+        throw new Error(`组合实例 ${record.id} 缺少 macroId/version`);
+      }
+      const params: Record<string, ParamValue> = {};
+      for (const [key, value] of Object.entries((record.params ?? {}) as Record<string, unknown>)) {
+        params[key] = assertParamValue(value);
+      }
+      const instance: TriggerMacroInstance = {
+        kind: 'triggerMacro',
+        id: record.id,
+        macroId: record.macroId,
+        version: record.version,
+        params,
+      };
+      if (record.slots && typeof record.slots === 'object') {
+        const slots: Record<string, ComponentNode | ComponentNode[]> = {};
+        for (const [key, value] of Object.entries(record.slots as Record<string, unknown>)) {
+          if (Array.isArray(value)) slots[key] = value.map((child) => assertComponentNode(child));
+          else if (value !== undefined) slots[key] = assertComponentNode(value);
+        }
+        instance.slots = slots;
+      }
+      return instance;
+    }
+  }
+  return parseTriggerDef(raw);
 }
 
 function canonicalize(value: unknown): unknown {

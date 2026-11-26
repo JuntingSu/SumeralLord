@@ -2627,3 +2627,75 @@
     display: none;
   }
 }
+
+/* ---------------- 组合宏导入 ---------------- */
+.nle-badge-combo {
+  border: 1px solid var(--nle-line-2, #3a3f4b);
+  color: var(--nle-muted, #9aa3b2);
+}
+.nle-combo-import {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nle-combo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 340px;
+  overflow: auto;
+}
+.nle-combo-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--nle-line-2, #3a3f4b);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.nle-combo-item.is-selected {
+  border-color: var(--nle-accent, #5b8cff);
+  background: color-mix(in srgb, var(--nle-accent, #5b8cff) 12%, transparent);
+}
+.nle-combo-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.nle-combo-ver {
+  color: var(--nle-muted, #9aa3b2);
+  font-size: 11px;
+}
+.nle-combo-desc {
+  color: var(--nle-muted, #9aa3b2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.nle-combo-empty {
+  padding: 18px 4px;
+  color: var(--nle-muted, #9aa3b2);
+  font-size: 12px;
+}
+.nle-combo-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--nle-line-2, #3a3f4b);
+  padding-top: 10px;
+}
+.nle-combo-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.nle-combo-hint {
+  color: var(--nle-muted, #9aa3b2);
+  font-size: 11px;
+  line-height: 1.6;
+}

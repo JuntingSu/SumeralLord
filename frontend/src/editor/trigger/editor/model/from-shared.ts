@@ -12,6 +12,8 @@ import type {
   TriggerDefV4,
 } from '@dl/shared';
 import { getComponent, isMacroInstance } from '@dl/shared';
+import { isComponentMacroDef } from '@dl/shared';
+import { isMacroBodyMacroNode } from '@dl/shared';
 import {
   emptySelection,
   type EditorDoc,
@@ -231,11 +233,28 @@ function convertMacroSlotValue(
   return convertMacroNode(value, slotKind, ctx);
 }
 
-function convertMacroNode(
+export function convertMacroNode(
   node: MacroBodyNode,
   hint: ComponentFamily,
   ctx: ImportContext,
 ): EditorNode {
+  if (isMacroBodyMacroNode(node)) {
+    const params: Record<string, EditorParam> = {};
+    for (const [key, value] of Object.entries(node.params)) params[key] = convertMacroParam(value, ctx);
+    const slots: Record<string, EditorSlotValue | undefined> = {};
+    for (const [key, value] of Object.entries(node.slots ?? {})) {
+      if (value === undefined) continue;
+      slots[key] = convertMacroSlotValue(value, 'condition', ctx);
+    }
+    return {
+      kind: 'macro',
+      uid: ctx.ids.nextUid(),
+      macroId: node.macroId,
+      version: node.version,
+      params,
+      slots,
+    };
+  }
   const family = resolveFamily(node.op, hint);
   const params: Record<string, EditorParam> = {};
   for (const [key, value] of Object.entries(node.params)) params[key] = convertMacroParam(value, ctx);
@@ -252,23 +271,30 @@ function convertMacroNode(
 }
 
 export function macroMetaOf(macro: MacroDef): MacroMeta {
+  const component = isComponentMacroDef(macro) ? macro : null;
   return {
     id: macro.id,
     version: macro.version,
     schemaVersion: macro.schemaVersion,
     kind: macro.kind,
-    family: macro.family,
+    // 触发器宏没有组件 family；占位 effect，只有组件宏 profile 会读取。
+    family: component ? component.family : 'effect',
     slots: macro.slots.map((slot) => ({ ...slot })),
-    display: { label: macro.display.label, template: [...macro.display.template] },
+    display: component
+      ? { label: component.display.label, template: [...component.display.template] }
+      : { label: macro.display.label, template: [] },
     ...(macro.holeDefaults ? { holeDefaults: { ...macro.holeDefaults } } : {}),
   };
 }
 
-/** MacroDef → EditorDoc + meta。 */
+/** MacroDef → EditorDoc + meta（仅组件宏；触发器宏走 fromTriggerMacroDef）。 */
 export function fromMacroDef(
   macro: MacroDef,
   ids: UidAllocator,
 ): { doc: EditorDoc; meta: MacroMeta } {
+  if (!isComponentMacroDef(macro)) {
+    throw new EditorBuildError('editor.macro_kind', '触发器组合宏请使用组合宏编辑器');
+  }
   const ctx: ImportContext = { ids, values: [], macros: [] };
   const bodies = Array.isArray(macro.body) ? macro.body : [macro.body];
   const doc: EditorDoc = {

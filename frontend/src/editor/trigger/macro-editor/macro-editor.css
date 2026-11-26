@@ -1606,3 +1606,147 @@ dialog.mxe-dialog .mxe-dialog-inner {
     max-width: 128px;
   }
 }
+
+/* ---------------- 触发器组合宏编辑器 ---------------- */
+.tmx-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.tmx-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--mxe-line, #2b3038);
+}
+.tmx-name {
+  width: 200px;
+}
+.tmx-issues {
+  font-size: 12px;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-issues.is-error {
+  color: #ff7b72;
+}
+.tmx-body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 320px;
+  min-height: 0;
+  flex: 1;
+}
+.tmx-left,
+.tmx-right {
+  overflow: auto;
+  border-right: 1px solid var(--mxe-line, #2b3038);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tmx-right {
+  border-right: none;
+  border-left: 1px solid var(--mxe-line, #2b3038);
+}
+.tmx-center {
+  min-width: 0;
+  overflow: auto;
+}
+.tmx-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--mxe-muted, #9aa3b2);
+  margin-top: 4px;
+}
+.tmx-panel-head .spacer {
+  flex: 1;
+}
+.tmx-trigger-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tmx-trigger-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 12px;
+}
+.tmx-trigger-row.is-active {
+  border-color: var(--mxe-accent, #5b8cff);
+  background: color-mix(in srgb, var(--mxe-accent, #5b8cff) 12%, transparent);
+}
+.tmx-trigger-row .spacer {
+  flex: 1;
+}
+.tmx-danger:hover {
+  color: #ff7b72;
+}
+.tmx-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.tmx-row > span {
+  flex: none;
+  width: 48px;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-row .tge-input {
+  flex: 1;
+  min-width: 0;
+}
+.tmx-note {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-template,
+.tmx-holes,
+.tmx-validation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tmx-seg,
+.tmx-slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tmx-seg .tge-input,
+.tmx-slot .tge-input {
+  min-width: 0;
+}
+.tmx-seg-add {
+  display: flex;
+  gap: 6px;
+}
+.tmx-hole {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.tmx-hole-types {
+  flex: 1;
+  color: var(--mxe-muted, #9aa3b2);
+  font-size: 11px;
+}
+.tmx-validation {
+  font-size: 11px;
+  color: var(--mxe-muted, #9aa3b2);
+}
+.tmx-validation .is-error {
+  color: #ff7b72;
+}

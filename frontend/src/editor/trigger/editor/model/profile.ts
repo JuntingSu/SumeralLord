@@ -1,5 +1,5 @@
 // EditorProfile：三宿主共享编辑器核心，差异集中在 profile 配置。
-import type { ComponentFamily, LiteralValue, TypeId } from '@dl/shared';
+import type { ComponentFamily, LiteralValue, TriggerMacroDef, TypeId } from '@dl/shared';
 import { getComponent } from '@dl/shared';
 import {
   buildMacroDef,
@@ -9,6 +9,7 @@ import {
   validateTerrainDoc,
   type MapValidationContext,
 } from './to-shared';
+import { buildComboInstance, validateComboInstanceDoc, type ComboValidationContext } from './combo-instance';
 import type { EditorContext, EditorDoc, EditorIssue, HostMeta, MacroMeta, TriggerMeta } from './types';
 
 export interface RelativeTile {
@@ -123,14 +124,38 @@ export function createMacroProfile(meta: MacroMeta, pickers: PickerHost): Editor
     showConditionArea: meta.family === 'condition',
     showEffectArea: meta.family === 'effect',
     showValueBody: meta.family === 'value',
-    allowMacros: false,
+    allowMacros: true,
     allowHole: true,
     allowSlotRef: true,
-    allowNestedMacros: false,
+    allowNestedMacros: true,
     ...(meta.kind === 'component' ? { maxEffects: 1 } : {}),
     isOpAllowed: (family, op) => getComponent(family, op)?.allowedIn.includes('map') ?? false,
     pickers,
     validate: (doc, macroMeta) => validateMacroDoc(doc, macroMeta as MacroMeta),
     serialize: (doc, macroMeta) => buildMacroDef(doc, macroMeta as MacroMeta),
+  };
+}
+
+export interface ComboInstanceProfileOptions extends ComboValidationContext {
+  pickers: PickerHost;
+  macro: TriggerMacroDef;
+}
+
+/** 组合宏实例：条件区 / 效果区由 display 驱动，根结构不可增删。 */
+export function createComboInstanceProfile(options: ComboInstanceProfileOptions): EditorProfile {
+  return {
+    context: 'map',
+    families: ALL_FAMILIES,
+    showConditionArea: false,
+    showEffectArea: false,
+    showValueBody: false,
+    allowMacros: true,
+    allowHole: false,
+    allowSlotRef: false,
+    allowNestedMacros: true,
+    isOpAllowed: (family, op) => getComponent(family, op)?.allowedIn.includes('map') ?? false,
+    pickers: options.pickers,
+    validate: (doc, meta) => validateComboInstanceDoc(doc, (meta as TriggerMeta).id, options.macro, options),
+    serialize: (doc, meta) => buildComboInstance(doc, (meta as TriggerMeta).id, options.macro),
   };
 }

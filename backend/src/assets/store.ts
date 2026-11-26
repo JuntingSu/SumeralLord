@@ -1131,14 +1131,19 @@ export class AssetStore {
   }
 
   /** 仅 trigger_combo 且当前展示版本是合法 v2 宏时填充；v1/非法返回空。 */
-  private macroMetaOf(raw: string | null | undefined): Pick<AssetMeta, 'macroFamily' | 'macroId' | 'macroLabel'> {
+  private macroMetaOf(
+    raw: string | null | undefined,
+  ): Pick<AssetMeta, 'macroKind' | 'macroFamily' | 'macroId' | 'macroLabel'> {
     if (!raw) return {};
     try {
       const parsed: unknown = JSON.parse(raw);
       if (!isTriggerMacroLogic(parsed)) return {};
       const macro = parsed.macro;
       return {
-        macroFamily: macro.family,
+        macroKind: macro.kind,
+        ...(macro.kind === 'component' || macro.kind === 'fragment'
+          ? { macroFamily: macro.family }
+          : {}),
         macroId: macro.id,
         macroLabel: macro.display?.label,
       };

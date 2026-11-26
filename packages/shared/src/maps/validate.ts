@@ -91,11 +91,12 @@ export function validateMapTriggerIssues(raw: unknown): ValidationIssue[] {
       },
     ];
   }
-  if ((map.triggers?.length ?? 0) > 0 && map.trigger_schema_version !== 4) {
+  const version = map.trigger_schema_version;
+  if ((map.triggers?.length ?? 0) > 0 && version !== 4 && version !== 5) {
     return [
       {
         code: 'trigger.instance.schema_version',
-        message: `触发器地图必须使用 trigger_schema_version = 4（当前 ${String(map.trigger_schema_version)}），旧图需作者用新编辑器重新保存`,
+        message: `触发器地图必须使用 trigger_schema_version = 4 或 5（当前 ${String(version)}），旧图需作者用新编辑器重新保存`,
         path: 'trigger_schema_version',
         severity: 'error',
         source: 'instance',

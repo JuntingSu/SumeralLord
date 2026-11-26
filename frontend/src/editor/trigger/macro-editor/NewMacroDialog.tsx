@@ -28,6 +28,7 @@ export function NewMacroDialog({
   const ref = useRef<HTMLDialogElement | null>(null);
   const [family, setFamily] = useState<ComponentFamily>('effect');
   const [kind, setKind] = useState<MacroKind>('component');
+  const [combo, setCombo] = useState(false);
   const [name, setName] = useState('新触发器宏');
 
   useEffect(() => {
@@ -42,6 +43,10 @@ export function NewMacroDialog({
   }, [family]);
 
   const submit = (): void => {
+    if (combo) {
+      onCreate({ family: 'effect', kind: 'trigger', name: name.trim() || '触发器组合' });
+      return;
+    }
     onCreate({ family, kind: family === 'effect' ? kind : 'component', name: name.trim() || '新触发器宏' });
   };
 
@@ -68,16 +73,23 @@ export function NewMacroDialog({
               <button
                 key={entry.family}
                 type="button"
-                className={entry.family === family ? 'on' : ''}
-                onClick={() => setFamily(entry.family)}
+                className={!combo && entry.family === family ? 'on' : ''}
+                onClick={() => {
+                  setCombo(false);
+                  setFamily(entry.family);
+                }}
               >
                 <span className="ch-t">{famName(entry.family)}宏</span>
                 <span className="ch-s">{entry.sub}</span>
               </button>
             ))}
+            <button type="button" className={combo ? 'on' : ''} onClick={() => setCombo(true)}>
+              <span className="ch-t">触发器组合</span>
+              <span className="ch-s">把多个完整触发器打包，暴露参数洞与条件/效果插槽</span>
+            </button>
           </div>
         </div>
-        {family === 'effect' && (
+        {!combo && family === 'effect' && (
           <div className="dlg-field">
             <span>形态</span>
             <div className="dlg-choice" style={{ gridTemplateColumns: '1fr 1fr' }}>

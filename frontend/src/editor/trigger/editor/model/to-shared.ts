@@ -1,9 +1,11 @@
 // EditorDoc → shared v4：序列化、校验与 issue 路径映射。
 import type {
   ComponentFamily,
+  ComponentMacroDef,
   ComponentNode,
   ComponentNodeObject,
   MacroBodyNode,
+  MacroBodyNodeObject,
   MacroDef,
   MacroInstance,
   MacroParamValue,
@@ -217,15 +219,26 @@ function convertMacroSlots(
 }
 
 export function convertMacroNode(doc: EditorDoc, node: EditorNode, opts: ConvertOptions): MacroBodyNode {
-  if (isMacroNode(node)) throw new EditorBuildError('editor.nested_macro', 'MVP 不支持宏内嵌宏');
   const key = node.uid;
   if (opts.stack.has(key)) throw new EditorBuildError('editor.cycle', '值引用存在循环');
   opts.stack.add(key);
   try {
+    if (isMacroNode(node)) {
+      const params: Record<string, MacroParamValue> = {};
+      for (const [k, param] of Object.entries(node.params)) params[k] = convertMacroParam(doc, param, opts);
+      const slots = convertMacroSlots(doc, node.slots, opts);
+      return {
+        kind: 'macro',
+        macroId: node.macroId,
+        version: node.version,
+        params,
+        ...(Object.keys(slots).length > 0 ? { slots } : {}),
+      };
+    }
     const params: Record<string, MacroParamValue> = {};
     for (const [k, param] of Object.entries(node.params)) params[k] = convertMacroParam(doc, param, opts);
     const slots = convertMacroSlots(doc, node.slots, opts);
-    const out: MacroBodyNode = { op: node.op, params };
+    const out: MacroBodyNodeObject = { op: node.op, params };
     if (node.cid) out.cid = node.cid;
     if (Object.keys(slots).length > 0) out.slots = slots;
     return out;
@@ -249,8 +262,11 @@ function macroBodyRoot(doc: EditorDoc, meta: MacroMeta): EditorNode {
   return root;
 }
 
-/** 序列化宏；body 为空或含嵌套宏时抛 EditorBuildError。 */
+/** 序列化组件的宏（component / fragment）；触发器宏走 buildTriggerMacroDef。 */
 export function buildMacroDef(doc: EditorDoc, meta: MacroMeta): MacroDef {
+  if (meta.kind === 'trigger') {
+    throw new EditorBuildError('editor.macro_kind', '触发器组合宏请使用组合宏编辑器');
+  }
   const opts: ConvertOptions = {
     componentCids: new Set(),
     allowHole: true,
@@ -264,7 +280,7 @@ export function buildMacroDef(doc: EditorDoc, meta: MacroMeta): MacroDef {
     if (doc.effects.length === 0) throw new EditorBuildError('editor.macro_empty', '宏主体为空');
     body = doc.effects.map((node) => convertMacroNode(doc, node, opts));
   }
-  const def: MacroDef = {
+  const def: ComponentMacroDef = {
     id: meta.id.trim() || 'macro',
     schemaVersion: meta.schemaVersion || 1,
     version: meta.version || 1,
@@ -467,7 +483,8 @@ function buildErrorIssue(error: unknown): EditorIssue {
 /** 供 UI 判断组件族（宏节点需要宏表）。 */
 export function effectiveFamily(node: EditorNode, macros: readonly MacroDef[]): ComponentFamily {
   if (isComponentNode(node)) return node.family;
-  return macros.find((macro) => macro.id === node.macroId && macro.version === node.version)?.family ?? 'effect';
+  const def = macros.find((macro) => macro.id === node.macroId && macro.version === node.version);
+  return def && def.kind !== 'trigger' ? def.family : 'effect';
 }
 
 /** 值库 master 的 cid → 节点。 */

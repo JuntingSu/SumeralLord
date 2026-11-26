@@ -37,7 +37,11 @@ export function ComponentCard({
       : `宏 ${node.macroId}@${node.version}`
     : def?.display.label ?? node.op;
 
-  const display = isMacroNode(node) ? macro?.display : def?.display;
+  const display = isMacroNode(node)
+    ? macro && macro.kind !== 'trigger'
+      ? macro.display
+      : undefined
+    : def?.display;
 
   const params: ParamDef[] = isMacroNode(node)
     ? macro

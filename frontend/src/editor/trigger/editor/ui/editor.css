@@ -1376,3 +1376,42 @@
   padding: 10px 8px;
   color: var(--tge-muted);
 }
+
+/* ---------------- 组合宏实例 ---------------- */
+.tge-combo {
+  gap: 10px;
+}
+.tge-combo-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--tge-line-2);
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-combo-zone {
+  border: 1px solid var(--tge-line-2);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--tge-panel, rgba(255, 255, 255, 0.02));
+}
+.tge-combo-zone-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.tge-combo-zone-head .cn {
+  font-weight: 600;
+}
+.tge-combo-zone-note {
+  color: var(--tge-muted);
+  font-size: 11px;
+}
+.tge-combo-hint {
+  color: var(--tge-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.tge-combo-missing {
+  gap: 8px;
+}

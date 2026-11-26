@@ -30,6 +30,12 @@ export interface TriggerEditorProps {
   /** 地图宿主：排在本触发器之前的其它触发器已声明的文本 id（firstUse 判定用）。 */
   textIdsBefore?: ReadonlySet<string>;
   bodyOnly?: boolean;
+  /** 宏 profile：参数洞候选 / 类型 / 槽注释 / 新建洞（触发器组合内部触发器用） */
+  holeOptions?: string[];
+  holeTypes?: Record<string, string[]>;
+  slotLabels?: Record<string, string>;
+  createHole?: () => string;
+  renameHole?: (from: string, to: string) => void;
 }
 
 export function TriggerEditor({
@@ -46,6 +52,11 @@ export function TriggerEditor({
   slotRefs = [],
   textIdsBefore,
   bodyOnly = false,
+  holeOptions,
+  holeTypes,
+  slotLabels,
+  createHole,
+  renameHole,
 }: TriggerEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const errors = issues.filter((issue) => issue.severity === 'error').length;
@@ -149,7 +160,21 @@ export function TriggerEditor({
     </div>
   );
 
-  const value = { state, dispatch, profile, issues, mapView, readOnly, slotRefs, textIdsBefore };
+  const value = {
+    state,
+    dispatch,
+    profile,
+    issues,
+    mapView,
+    readOnly,
+    slotRefs,
+    textIdsBefore,
+    ...(holeOptions ? { holeOptions } : {}),
+    ...(holeTypes ? { holeTypes } : {}),
+    ...(slotLabels ? { slotLabels } : {}),
+    ...(createHole ? { createHole } : {}),
+    ...(renameHole ? { renameHole } : {}),
+  };
   return (
     <EditorProvider value={value}>
       <DragProvider>{body}</DragProvider>

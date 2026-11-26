@@ -38,7 +38,8 @@ export function nodeCid(node: EditorNode): string | undefined {
 export function familyOf(node: EditorNode, macros: readonly MacroDef[]): ComponentFamily {
   if (isComponentNode(node)) return node.family;
   const def = macros.find((macro) => macro.id === node.macroId && macro.version === node.version);
-  return def?.family ?? 'effect';
+  if (!def || def.kind === 'trigger') return 'effect';
+  return def.family;
 }
 
 // ---------- 遍历 ----------

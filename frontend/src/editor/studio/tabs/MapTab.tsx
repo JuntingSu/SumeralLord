@@ -15,6 +15,7 @@ export function MapTab({ map }: { map: MapFileData | null }) {
   const triggers = map.triggers ?? [];
   const hasStory = triggers.some(
     (trigger) =>
+      'effects' in trigger &&
       Array.isArray(trigger.effects) &&
       trigger.effects.some((effect) => {
         const record = effect as unknown as Record<string, unknown>;

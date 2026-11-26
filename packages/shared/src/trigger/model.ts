@@ -506,13 +506,14 @@ export interface TriggerDefV4 {
 
 // ---------- 宏（§8） ----------
 
-export type MacroKind = 'component' | 'fragment';
+export type MacroKind = 'component' | 'fragment' | 'trigger';
 
-export interface MacroDef {
+/** 组件宏：body 是组件树（component 单根 / fragment 列表）。 */
+export interface ComponentMacroDef {
   id: string;
   schemaVersion: number;
   version: number;
-  kind: MacroKind;
+  kind: 'component' | 'fragment';
   family: ComponentFamily;
   slots: SlotDef[];
   /** hole 类型交集 >1 时的默认类型 */
@@ -522,12 +523,82 @@ export interface MacroDef {
   display: ComponentDisplay;
 }
 
-export interface MacroBodyNode {
+/** 触发器宏的展示模板：实例编辑区条件区 / 效果区各渲染一段。 */
+export interface TriggerMacroDisplay {
+  label: string;
+  /** 条件区：hole = 参数、condition slot = 拖放位 */
+  when: DisplaySegment[];
+  /** 效果区：hole = 参数、effect slot = 拖放位 */
+  then: DisplaySegment[];
+}
+
+/** 触发器宏内部的一个完整触发器（局部 id + 完整触发器属性 + 宏体节点）。 */
+export interface TriggerMacroBody {
+  /** 组合内局部 id；不得包含实例前缀分隔符 '/' */
+  id: string;
+  priority?: number;
+  once?: boolean;
+  repeatable?: boolean;
+  delay?: TriggerDelayV4;
+  /** 整段条件可被条件 slot 占位 */
+  when: TriggerMacroEntry;
+  /** 条目可被效果 slot 占位 */
+  effects: TriggerMacroEntry[];
+  /** trigger 作用域值组件（cid 只在本内部触发器内解析） */
+  components?: Array<{ cid: string; node: MacroBodyNode }>;
+}
+
+/** 组合宏：body 是触发器列表；对内提供 hole / 条件 slot / 效果 slot。 */
+export interface TriggerMacroDef {
+  id: string;
+  schemaVersion: number;
+  version: number;
+  kind: 'trigger';
+  slots: SlotDef[];
+  /** hole 类型交集 >1 时的默认类型 */
+  holeDefaults?: Record<string, TypeId>;
+  triggers: TriggerMacroBody[];
+  display: TriggerMacroDisplay;
+  /** 内嵌 pinned 组件宏依赖；导入地图时一并写入 map.macros */
+  dependencies?: ComponentMacroDef[];
+}
+
+export type MacroDef = ComponentMacroDef | TriggerMacroDef;
+
+export function isTriggerMacroDef(macro: MacroDef): macro is TriggerMacroDef {
+  return macro.kind === 'trigger';
+}
+
+export function isComponentMacroDef(macro: MacroDef): macro is ComponentMacroDef {
+  return macro.kind === 'component' || macro.kind === 'fragment';
+}
+
+/** 宏体里的条件/效果条目：组件、嵌套组件宏实例，或整段槽引用。 */
+export type TriggerMacroEntry = MacroBodyNode | MacroSlotRef;
+
+export interface MacroSlotRef {
+  kind: 'slotRef';
+  name: string;
+}
+
+export interface MacroBodyNodeObject {
   op: string;
   cid?: string;
   params: Record<string, MacroParamValue>;
   slots?: Record<string, MacroSlotValue>;
 }
+
+/** 宏体里嵌套的组件宏实例：参数位允许 hole / slotRef，交给触发器级展开器替换。 */
+export interface MacroBodyMacroNode {
+  kind: 'macro';
+  macroId: string;
+  version: number;
+  cid?: string;
+  params: Record<string, MacroParamValue>;
+  slots?: Record<string, MacroSlotValue>;
+}
+
+export type MacroBodyNode = MacroBodyNodeObject | MacroBodyMacroNode;
 
 export type MacroParamValue =
   | { kind: 'literal'; type?: TypeId; value: LiteralValue }
@@ -551,4 +622,25 @@ export interface MacroInstance {
   version: number;
   params: Record<string, ParamValue>;
   slots?: Record<string, ComponentNode | ComponentNode[] | undefined>;
+}
+
+/**
+ * 触发器级宏实例：map.triggers 的一个条目。
+ * 对外就是一个触发器（一行列表、一个 id、一个顺序位），对内展平成 N 个普通触发器。
+ */
+export interface TriggerMacroInstance {
+  kind: 'triggerMacro';
+  /** 对外 id；同时作为内部 id / 文本 / 变量的命名空间前缀 */
+  id: string;
+  macroId: string;
+  version: number;
+  params: Record<string, ParamValue>;
+  slots?: Record<string, ComponentNode | ComponentNode[] | undefined>;
+}
+
+/** 地图触发器列表条目：普通触发器 或 触发器宏实例。 */
+export type TriggerEntryV4 = TriggerDefV4 | TriggerMacroInstance;
+
+export function isTriggerMacroInstance(entry: TriggerEntryV4): entry is TriggerMacroInstance {
+  return 'kind' in entry && entry.kind === 'triggerMacro';
 }

@@ -2,6 +2,7 @@
 import type { MapFullData } from '../types.js';
 import type { DomainOption, MapView } from './domains.js';
 import type { ComponentNode, TriggerDefV4 } from './model.js';
+import { expandTriggerEntries } from './macro/expand-triggers.js';
 import { isMacroInstance } from './serialize.js';
 import { statePathOptions } from './state-paths.js';
 import { walkComponent } from './validate/context.js';
@@ -60,7 +61,8 @@ function collectDeclarations(triggers: readonly TriggerDefV4[]): {
 }
 
 export function buildTriggerMapView(map: MapFullData): TriggerMapContext {
-  const triggers = map.triggers ?? [];
+  // 组合实例先展平：id / 文本 / 变量域都使用展开后的完整 id。
+  const triggers = expandTriggerEntries(map.triggers ?? [], map.macros ?? []).triggers;
   const declared = collectDeclarations(triggers);
   const libraryCids = (map.value_library ?? []).map((entry) => entry.cid);
   const cids = [...new Set([...declared.cids, ...libraryCids])].sort((a, b) =>

@@ -4,7 +4,7 @@ import {
   registerComponent,
   validateDocumentV4,
 } from '../src/trigger/index.js';
-import type { TriggerDocumentV4 } from '../src/trigger/index.js';
+import type { TriggerDefV4, TriggerDocumentV4 } from '../src/trigger/index.js';
 import { DEMO_MAP_VIEW, DEMO_TRIGGERS, DEMO_VALUE_LIBRARY } from './fixtures/trigger-v4/demo.js';
 
 const DOC_CTX = {
@@ -52,19 +52,19 @@ describe('版本门禁', () => {
 describe('结构与参数', () => {
   it('未知 op', () => {
     const doc = cloneDoc();
-    doc.triggers![0].when = { op: 'nope', params: {} };
+    (doc.triggers![0] as TriggerDefV4).when = { op: 'nope', params: {} };
     expect(codes(doc)).toContain('trigger.instance.op_unknown');
   });
 
   it('缺少参数', () => {
     const doc = cloneDoc();
-    doc.triggers![0].when = { op: 'turn_start', params: {} };
+    (doc.triggers![0] as TriggerDefV4).when = { op: 'turn_start', params: {} };
     expect(codes(doc)).toContain('trigger.instance.param_missing');
   });
 
   it('字面量类型不符', () => {
     const doc = cloneDoc();
-    doc.triggers![0].when = {
+    (doc.triggers![0] as TriggerDefV4).when = {
       op: 'turn_start',
       params: { turn: { kind: 'literal', type: 'int', value: 'x' } },
     };
@@ -73,7 +73,7 @@ describe('结构与参数', () => {
 
   it('listable:false 的参数不接受列表', () => {
     const doc = cloneDoc();
-    doc.triggers![0].effects.push({
+    (doc.triggers![0] as TriggerDefV4).effects.push({
       op: 'show_text',
       params: {
         text_id: { kind: 'literal', value: 't' },
@@ -86,7 +86,7 @@ describe('结构与参数', () => {
 
   it('relativeTile 是偏移类型，不能直接填地块参数', () => {
     const doc = cloneDoc();
-    doc.triggers![0].effects[1] = {
+    (doc.triggers![0] as TriggerDefV4).effects[1] = {
       op: 'spawn_soldier',
       params: {
         tile: { kind: 'literal', type: 'relativeTile', value: { q: 1, r: 0 } },
@@ -100,7 +100,7 @@ describe('结构与参数', () => {
 
   it('relative_tile 把偏移转成地块后可填地块参数', () => {
     const doc = cloneDoc();
-    doc.triggers![0].effects[1] = {
+    (doc.triggers![0] as TriggerDefV4).effects[1] = {
       op: 'spawn_soldier',
       params: {
         tile: {
@@ -139,7 +139,7 @@ describe('结构与参数', () => {
       evaluate: () => true,
     });
     const doc = cloneDoc();
-    doc.triggers![0].when = {
+    (doc.triggers![0] as TriggerDefV4).when = {
       op: 'test_gated',
       params: { a: { kind: 'literal', value: false }, b: { kind: 'literal', value: 5 } },
     };
@@ -148,13 +148,13 @@ describe('结构与参数', () => {
 
   it('触发器 id 重复', () => {
     const doc = cloneDoc();
-    doc.triggers!.push(JSON.parse(JSON.stringify(doc.triggers![0])));
+    (doc.triggers as TriggerDefV4[]).push(JSON.parse(JSON.stringify(doc.triggers![0])));
     expect(codes(doc)).toContain('trigger.instance.id_duplicate');
   });
 
   it('地图 JSON 不允许 terrain 字段', () => {
     const doc = cloneDoc();
-    doc.triggers![0].terrain = { slot: 0, tile: 1, rule_id: 'x' };
+    (doc.triggers![0] as TriggerDefV4).terrain = { slot: 0, tile: 1, rule_id: 'x' };
     expect(codes(doc)).toContain('trigger.instance.terrain_field');
   });
 });
@@ -162,7 +162,7 @@ describe('结构与参数', () => {
 describe('cid 与 ref_value', () => {
   it('cid 重复', () => {
     const doc = cloneDoc();
-    doc.triggers![0].components = [
+    (doc.triggers![0] as TriggerDefV4).components = [
       { cid: 'v1', node: { op: 'current_player', params: {} } },
       { cid: 'v1', node: { op: 'current_player', params: {} } },
     ];
@@ -171,7 +171,7 @@ describe('cid 与 ref_value', () => {
 
   it('ref_value 指向不存在的 cid', () => {
     const doc = cloneDoc();
-    doc.triggers![0].effects[1] = {
+    (doc.triggers![0] as TriggerDefV4).effects[1] = {
       op: 'spawn_soldier',
       params: {
         tile: { kind: 'literal', value: 12 },
@@ -185,11 +185,11 @@ describe('cid 与 ref_value', () => {
 
   it('ref_value 环', () => {
     const doc = cloneDoc();
-    doc.triggers![0].components = [
+    (doc.triggers![0] as TriggerDefV4).components = [
       { cid: 'v1', node: { op: 'ref_value', params: { cid: { kind: 'literal', value: 'v2' } } } },
       { cid: 'v2', node: { op: 'ref_value', params: { cid: { kind: 'literal', value: 'v1' } } } },
     ];
-    doc.triggers![0].effects = [];
+    (doc.triggers![0] as TriggerDefV4).effects = [];
     expect(codes(doc)).toContain('trigger.instance.cid_cycle');
   });
 
@@ -215,7 +215,7 @@ describe('cid 与 ref_value', () => {
 describe('语义校验', () => {
   it('行动顺序重复', () => {
     const doc = cloneDoc();
-    doc.triggers![0].effects.push({
+    (doc.triggers![0] as TriggerDefV4).effects.push({
       op: 'set_turn_order',
       params: { order: { kind: 'literal', type: 'List<seat>', value: [1, 1] } },
     });
@@ -224,7 +224,7 @@ describe('语义校验', () => {
 
   it('选项为空', () => {
     const doc = cloneDoc();
-    doc.triggers![0].effects.push({
+    (doc.triggers![0] as TriggerDefV4).effects.push({
       op: 'show_choice_text',
       params: {
         text_id: { kind: 'literal', value: 'choice' },
@@ -358,7 +358,7 @@ describe('relative_tile 上下文', () => {
     expect(withMap.some((item) => item.code === 'trigger.instance.value_domain')).toBe(false);
 
     const outOfMap: TriggerDocumentV4 = JSON.parse(JSON.stringify(relativeDoc()));
-    const effect = outOfMap.triggers![0].effects[0] as unknown as {
+    const effect = (outOfMap.triggers![0] as TriggerDefV4).effects[0] as unknown as {
       params: { tile: { node: { params: { anchor: { value: number } } } } };
     };
     effect.params.tile.node.params.anchor.value = 9999;

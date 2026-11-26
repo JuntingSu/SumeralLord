@@ -79,7 +79,8 @@ describe('profile', () => {
     expect(macroProfile.showValueBody).toBe(false);
     expect(macroProfile.allowHole).toBe(true);
     expect(macroProfile.allowSlotRef).toBe(true);
-    expect(macroProfile.allowMacros).toBe(false);
+    // 组合宏允许在 body 内调用组件宏（触发器组合特性）
+    expect(macroProfile.allowMacros).toBe(true);
   });
 
   it('空条件在地图校验里产生 global error', () => {

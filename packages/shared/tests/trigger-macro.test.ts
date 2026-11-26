@@ -192,7 +192,8 @@ describe('宏运行时', () => {
     expect(chain).toContainEqual({
       level: 5,
       kind: 'TRIGGER_TEXT_SHOW',
-      textId: 'hint',
+      // 组件宏里的字面量 text_id 会被实例命名空间前缀（<触发器 id>/<宏实例序号>/）
+      textId: 'opening/m1/hint',
       text: 'hello',
       placement: { kind: 'screen', position: 'top-right' },
     });
