@@ -45,7 +45,15 @@ export type EditorAction =
   | { type: 'setParam'; uid: string; path: string; value: EditorParam | undefined }
   | { type: 'attachValue'; nodeUid: string; path: string; valueUid: string }
   | { type: 'detachParam'; nodeUid: string; path: string; fallback?: EditorParam }
-  | { type: 'setListFromArg'; uid: string; arg: string | null }
+  | {
+      type: 'setStatePath';
+      uid: string;
+      path: string;
+      /** 新路径的参数默认值；换路径后旧 args 一律丢弃 */
+      args?: Record<string, EditorParam>;
+      /** state_assert 的预期值默认（按新路径类型） */
+      value?: EditorParam;
+    }
   | { type: 'setSlotRef'; nodeUid: string; slot: string; name: string | null }
   | { type: 'renameHole'; from: string; to: string }
   | { type: 'selectValue'; uid: string; trail?: string[] }
@@ -302,13 +310,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return withDoc(state, doc);
     }
 
-    case 'setListFromArg': {
+    case 'setStatePath': {
       const doc = cloneDoc(state.doc);
       const owner = ownerOf(doc, action.uid);
       if (!owner) return hint(state, '找不到组件');
-      if (!isComponentNode(owner)) return hint(state, '宏节点不支持列表投影');
-      if (action.arg) owner.listFromArg = action.arg;
-      else delete owner.listFromArg;
+      if (!isComponentNode(owner)) return hint(state, '宏节点不支持状态路径');
+      setParamAt(owner, 'path', { kind: 'literal', type: 'statePath', value: action.path });
+      if (action.args) setParamAt(owner, 'args', { kind: 'args', fields: action.args });
+      else setParamAt(owner, 'args', undefined);
+      setParamAt(owner, 'value', action.value);
       return withDoc(state, doc);
     }
 

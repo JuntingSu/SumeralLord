@@ -270,8 +270,9 @@ describe('state_assert', () => {
     ).toBe(true);
   });
 
-  it('路径参数与 listFromArg producer', () => {
+  it('路径参数与隐式投影（列表由 gamestate 字段维度决定）', () => {
     const ctx = makeContext();
+    // 具体座次：bool 判定 + 单元素列表。
     expect(
       evaluateConditionNode(
         node('state_assert', {
@@ -284,24 +285,33 @@ describe('state_assert', () => {
           value: literal(2),
         }),
         ctx,
-      ).bool,
-    ).toBe(true);
+      ),
+    ).toEqual({ bool: true, list: { type: 'seat', values: [2] } });
 
-    const filtered = evaluateConditionNode(
-      {
-        op: 'state_assert',
-        params: {
+    // 任意座次：自动展开域，产出满足条件的座次列表。
+    expect(
+      evaluateConditionNode(
+        node('state_assert', {
           path: literal('gamestate.forces.{seat}.points'),
           args: { kind: 'args', fields: { seat: literal(null, 'Any<seat>') } },
           cmp: literal('='),
           value: literal(2),
-        },
-        listFromArg: 'seat',
-      },
-      ctx,
-      'producer',
-    );
-    expect(filtered).toEqual({ bool: true, list: { type: 'seat', values: [2] } });
+        }),
+        ctx,
+      ),
+    ).toEqual({ bool: true, list: { type: 'seat', values: [2] } });
+
+    // 无可量化维度的路径只产 bool。
+    expect(
+      evaluateConditionNode(
+        node('state_assert', {
+          path: literal('gamestate.turn'),
+          cmp: literal('='),
+          value: literal(3),
+        }),
+        ctx,
+      ),
+    ).toEqual({ bool: true });
   });
 });
 

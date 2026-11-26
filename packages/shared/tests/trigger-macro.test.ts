@@ -297,7 +297,7 @@ function spawnAtMacro(version: number, strength: number): MacroDef {
   };
 }
 
-describe('宏 patch / args / listFromArg', () => {
+describe('宏 patch / args', () => {
   const patchMacro: MacroDef = {
     id: 'weaken',
     schemaVersion: 1,
@@ -367,7 +367,6 @@ describe('宏 patch / args / listFromArg', () => {
         cmp: { kind: 'literal', value: 'gte' },
         value: { kind: 'literal', type: 'int', value: 3 },
       },
-      listFromArg: 'seat',
     },
     display: {
       label: '点数断言',
@@ -379,7 +378,7 @@ describe('宏 patch / args / listFromArg', () => {
     },
   };
 
-  it('args 字段 hole 用 stateArgTypeId 推导，listFromArg 保留', () => {
+  it('args 字段 hole 用 stateArgTypeId 推导', () => {
     expect(validateMacroDef(argsMacro)).toEqual([]);
     expect(deriveMacroHoles(argsMacro).holes).toEqual([{ name: 'who', types: ['seat'] }]);
 
@@ -393,7 +392,6 @@ describe('宏 patch / args / listFromArg', () => {
       macros: macroIndex([argsMacro]),
       nextCid: () => 'v1',
     });
-    expect(expanded?.listFromArg).toBe('seat');
     expect(expanded?.params.args).toEqual({
       kind: 'args',
       fields: { seat: { kind: 'literal', type: 'seat', value: 2 } },

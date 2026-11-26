@@ -1,5 +1,6 @@
 // TypeExpr 求值与 provides 推导（§2.4）。
 import type { ConditionDef, TypeEnv, TypeExpr, TypeId, TypeTest, ValueDef } from '../model.js';
+import { allGamestateFields, gamestateSupported } from '../gamestate.js';
 import { listOf, parseGenericTypeId } from './catalog.js';
 import { isAssignable } from './order.js';
 
@@ -69,4 +70,19 @@ export function conditionListType(def: ConditionDef, env: TypeEnv): TypeId | und
 /** 值组件的输出类型。 */
 export function valueOutputType(def: ValueDef, env: TypeEnv): TypeId | undefined {
   return evalTypeExpr(def.provides.value, env);
+}
+
+/**
+ * 值组件**可能**输出的类型集合：只用于"能不能绑到这个槽"的判定。
+ * 目前只有 state_value 这种 `provides.pathType` 的组件需要——它的实际类型由所选路径决定，
+ * 绑定阶段还不知道路径，因此按路径表里可能出现的类型取并集。
+ */
+export function valuePossibleOutputTypes(def: ValueDef): TypeId[] {
+  if (def.provides.value.kind !== 'pathType') return [];
+  const types = new Set<TypeId>();
+  for (const field of allGamestateFields()) {
+    if (!gamestateSupported(field)) continue;
+    types.add(field.type);
+  }
+  return [...types];
 }

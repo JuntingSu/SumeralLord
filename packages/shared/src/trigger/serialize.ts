@@ -13,12 +13,8 @@ import type {
 } from './model.js';
 import { findParam, flattenParamValues, groupParamValues, isParamActive } from './params.js';
 import { componentsOf, getComponent } from './spec/registry.js';
-import {
-  parseStatePath,
-  stateArgTypeId,
-  stateKindTypeId,
-  statePathSupported,
-} from './state-paths.js';
+import { gamestateParamType } from './gamestate.js';
+import { parseStatePath, statePathSupported } from './state-paths.js';
 import type { DefaultContext } from './types/defaults.js';
 import { defaultParamValues, typeDefault } from './types/defaults.js';
 import { paramSelectedType } from './types/param-type.js';
@@ -48,6 +44,23 @@ function defaultSlots(def: ComponentDef, ctx: DefaultContext): Record<string, Co
   return slots;
 }
 
+/** 路径模板的参数默认值（按模板参数顺序）；无参数或不支持返回 undefined。 */
+export function statePathArgDefaults(
+  template: string,
+  ctx: DefaultContext,
+): Record<string, ParamValue> | undefined {
+  const parsed = parseStatePath(template);
+  if (!parsed || !statePathSupported(parsed.def) || parsed.def.params.length === 0) return undefined;
+  const fields: Record<string, ParamValue> = {};
+  for (const arg of parsed.def.params) {
+    const argType = gamestateParamType(parsed.def, arg.name);
+    if (!argType) continue;
+    const value = typeDefault(argType, ctx);
+    if (value !== undefined) fields[arg.name] = { kind: 'literal', value };
+  }
+  return Object.keys(fields).length > 0 ? fields : undefined;
+}
+
 /**
  * state_assert / state_value 的 path 依赖参数：
  * path 默认值已知时补出 args 与预期值默认。
@@ -59,18 +72,14 @@ function fillPathDefaults(node: ComponentNodeObject, def: ComponentDef, ctx: Def
   if (!parsed || !statePathSupported(parsed.def)) return;
 
   const argsDef = findParam(def, 'args');
-  if (argsDef?.dynamicGroup === 'pathArgs' && parsed.def.params.length > 0) {
-    const fields: Record<string, ParamValue> = {};
-    for (const arg of parsed.def.params) {
-      const value = typeDefault(stateArgTypeId(arg), ctx);
-      if (value !== undefined) fields[arg] = { kind: 'literal', value };
-    }
-    if (Object.keys(fields).length > 0) node.params.args = { kind: 'args', fields };
+  if (argsDef?.dynamicGroup === 'pathArgs') {
+    const fields = statePathArgDefaults(pathValue.value, ctx);
+    if (fields) node.params.args = { kind: 'args', fields };
   }
 
   const valueDef = findParam(def, 'value');
   if (valueDef && valueDef.type.kind === 'dynamic') {
-    const typeId = stateKindTypeId(parsed.def.kind, parsed.def.kind === 'owner');
+    const typeId = parsed.def.type;
     const value = typeDefault(typeId, ctx);
     if (value !== undefined) node.params.value = { kind: 'literal', value };
   }
@@ -168,7 +177,6 @@ export function normalizeComponentNode(node: ComponentNodeObject, def: Component
     params: groupParamValues(def, active),
   };
   if (node.cid) normalized.cid = node.cid;
-  if (node.listFromArg) normalized.listFromArg = node.listFromArg;
   if (node.slots && def.slots?.length) {
     normalized.slots = normalizeSlots(node.slots, def);
   }
@@ -216,7 +224,6 @@ export function cloneComponentNode(node: ComponentNode): ComponentNode {
   for (const [key, value] of Object.entries(node.params)) params[key] = cloneParamValue(value);
   const clone: ComponentNodeObject = { op: node.op, params };
   if (node.cid) clone.cid = node.cid;
-  if (node.listFromArg) clone.listFromArg = node.listFromArg;
   if (node.slots) {
     clone.slots = {};
     for (const [key, value] of Object.entries(node.slots)) {
@@ -369,7 +376,6 @@ function assertComponentNode(raw: unknown): ComponentNode {
   }
   const node: ComponentNodeObject = { op: record.op, params };
   if (typeof record.cid === 'string') node.cid = record.cid;
-  if (typeof record.listFromArg === 'string') node.listFromArg = record.listFromArg;
   if (record.slots && typeof record.slots === 'object') {
     const slots: Record<string, ComponentNode | ComponentNode[] | undefined> = {};
     for (const [key, value] of Object.entries(record.slots as Record<string, unknown>)) {

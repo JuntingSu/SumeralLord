@@ -1,26 +1,38 @@
 // 统一的参数槽：主输入框 + 拖放绑定 + "…"入口 + 悬浮类型信息。
 // 所有区域（卡片/句子内联/宏面板/路径参数/列表元素）共用这一个组件。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { LiteralValue, TypeId } from '@dl/shared';
-import { getTypeDef, parseGenericTypeId } from '@dl/shared';
+import type { LiteralValue, ParamDef, TypeId } from '@dl/shared';
+import {
+  findGamestateField,
+  gamestateQuantifier,
+  getTypeDef,
+  parseGenericTypeId,
+  statePathArgDefaults,
+  statePathArgTypes,
+  statePathValueType,
+} from '@dl/shared';
 import { useFitWidth } from '../use-fit-width';
 import { DropZone } from '../DragLayer';
 import { useEditorUi, useParamIssues } from '../context';
-import { isComponentNode, isMacroNode, resolveValueNode } from '../../model/nodes';
+import { isComponentNode, resolveValueNode } from '../../model/nodes';
 import { nodeSummary } from '../../model/summary';
-import type { EditorNode, EditorParam } from '../../model/types';
+import { defaultContextOf } from '../../model/param-types';
+import type { EditorParam } from '../../model/types';
 import type { ParamControlProps } from '../types';
 import {
   buildSlotModel,
+  concreteTypes,
   formatSlotValue,
+  isWildcardType,
   parseSlotText,
   SELECT_LIMIT,
   slotDefaultValue,
   slotOptions,
+  slotTypeLabel,
   type SlotModel,
   type SlotOption,
 } from './model';
-import { SlotMenu } from './SlotMenu';
+import { SlotMenu, hasSlotMenuContent } from './SlotMenu';
 
 const PATH_GROUP_LABEL: Record<string, string> = {
   global: '全局',
@@ -30,15 +42,6 @@ const PATH_GROUP_LABEL: Record<string, string> = {
   trigger: '触发器',
   text: '文本',
   var: '变量',
-};
-
-/** 路径参数类型表（与 shared 的 state path 模板参数对应）。 */
-const ARG_TYPE: Record<string, TypeId> = {
-  seat: 'seat',
-  tile: 'tile',
-  trigger: 'triggerId',
-  text: 'textId',
-  var: 'varId',
 };
 
 export function ParamSlot(props: ParamControlProps) {
@@ -258,6 +261,7 @@ function LiteralSlot({
   onChange(next: EditorParam): void;
   allowComponents?: boolean;
 }) {
+  const { state, profile, holeOptions, holeTypes, slotRefs } = useEditorUi();
   const literal = value?.kind === 'literal' ? value.value : undefined;
   const commit = (next: LiteralValue): void =>
     onChange({ kind: 'literal', type: slot.typeId, value: next });
@@ -266,31 +270,59 @@ function LiteralSlot({
     ? <StatePathControl slot={slot} value={literal} disabled={slot.disabled} onChange={commit} />
     : <PrimaryBox slot={slot} value={literal} onChange={commit} />;
 
+  // 通配（Any<E>）不进类型下拉："任意"由 "…" 菜单的"取值方式"切换。
+  const typeOptions = concreteTypes(slot.accepted);
+  // 菜单没有内容时不显示 "…"，避免出现"打开后空无一物"的入口（如状态路径）。
+  const menuContent = hasSlotMenuContent(slot, value, allowComponents, {
+    state,
+    profile,
+    holeOptions,
+    holeTypes,
+    slotRefs,
+  });
+
   return (
     <span className="tge-slot">
-      {slot.accepted.length > 1 && (
-        <TypeSelect slot={slot} onChange={(next) => onChange({ kind: 'literal', type: next, value: slotDefaultValue(next, slot.context, slot.mapView) })} />
+      {typeOptions.length > 1 && !isWildcardType(slot.typeId) && (
+        <TypeSelect
+          types={typeOptions}
+          value={slot.typeId}
+          disabled={slot.disabled}
+          onChange={(next) => onChange({ kind: 'literal', type: next, value: slotDefaultValue(next, slot.context, slot.mapView) })}
+        />
       )}
       {editor}
-      <SlotMenuButton slot={slot} value={value} onChange={onChange} allowComponents={allowComponents} />
+      {menuContent && (
+        <SlotMenuButton slot={slot} value={value} onChange={onChange} allowComponents={allowComponents} />
+      )}
     </span>
   );
 }
 
-/** 多类型参数的类型选择。 */
-function TypeSelect({ slot, onChange }: { slot: SlotModel; onChange(next: TypeId): void }) {
-  const label = slot.typeLabel;
+/** 多类型参数的类型选择（只列真实类型，通配由菜单切换）。 */
+function TypeSelect({
+  types,
+  value,
+  disabled,
+  onChange,
+}: {
+  types: TypeId[];
+  value: TypeId | undefined;
+  disabled: boolean;
+  onChange(next: TypeId): void;
+}) {
+  const label = slotTypeLabel(value);
   const width = useFitWidth(label, { minCh: 4, maxCh: 14, extra: 22 });
   return (
     <select
       className="tge-input tge-select"
       style={{ width }}
-      value={slot.typeId ?? ''}
+      value={value ?? ''}
       title="值类型"
-      disabled={slot.disabled}
+      disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
     >
-      {slot.accepted.map((type) => (
+      {types.map((type) => (
         <option key={type} value={type}>
           {getTypeDef(type)?.label ?? type}
         </option>
@@ -313,9 +345,10 @@ function PrimaryBox({
   const runtime = slot.typeId ? getTypeDef(slot.typeId)?.runtimeType : undefined;
 
   if (slot.control === 'none') {
+    const wildcard = isWildcardType(slot.typeId);
     return (
-      <span className="tge-sentinel">
-        {slot.typeId?.startsWith('Any<') ? '任意' : '—'}
+      <span className="tge-sentinel" title={wildcard ? '任意值：在“…”菜单里可指定具体值' : undefined}>
+        {wildcard ? '任意' : '—'}
       </span>
     );
   }
@@ -536,7 +569,7 @@ function ListBox({
   );
 }
 
-/** 状态路径：分组下拉 + 动态参数（参数自身也走参数槽）。 */
+/** 状态路径：路径下拉 + 路径参数（标准参数槽）。列表投影由字段声明自动决定。 */
 function StatePathControl({
   slot,
   value,
@@ -548,196 +581,89 @@ function StatePathControl({
   disabled: boolean;
   onChange(next: LiteralValue): void;
 }) {
-  const { dispatch } = useEditorUi();
+  const { dispatch, mapView, profile } = useEditorUi();
   const options = slotOptions(slot) ?? [];
   const path = typeof value === 'string' ? value : '';
   const option = options.find((entry) => entry.value === path);
   const params = Array.isArray(option?.meta?.params) ? (option.meta.params as string[]) : [];
-  const listFromAllowed =
-    isComponentNode(slot.node) && slot.node.op === 'state_assert' && params.length > 0;
+  const node = slot.node;
+  const component = isComponentNode(node) ? node : undefined;
+  // 可量化维度由 gamestate 字段声明决定；断言据此产出 List<维度类型>，用户不能改。
+  const field = findGamestateField(path);
+  const quantifier = field ? gamestateQuantifier(field) : undefined;
+  const quantifiable = component?.op === 'state_assert' ? quantifier?.name : undefined;
+  const argTypes = statePathArgTypes(path) ?? {};
+  const argValue = (key: string): EditorParam | undefined =>
+    component?.params.args?.kind === 'args' ? component.params.args.fields[key] : undefined;
 
-  return (
-    <>
-      <SelectBox slot={slot} value={value} options={options} onChange={onChange} />
-      {params.map((key) => (
-        <PathArgSlot
-          key={key}
-          node={slot.node}
-          argKey={key}
-          argType={ARG_TYPE[key] ?? 'int'}
-          disabled={disabled}
-          context={slot.context}
-          listAllowed={
-            !isMacroNode(slot.node) &&
-            (slot.node.op === 'state_assert' || (isComponentNode(slot.node) && slot.node.listFromArg === key))
+  /** 换路径：路径参数与预期值按新路径重建，投影清空（旧 arg 未必还存在）。 */
+  const changePath = (nextPath: string): void => {
+    if (!component) {
+      onChange(nextPath);
+      return;
+    }
+    const ctx = defaultContextOf(slot.context, mapView);
+    const valueType = component.op === 'state_assert' ? statePathValueType(nextPath) : undefined;
+    dispatch({
+      type: 'setStatePath',
+      uid: component.uid,
+      path: nextPath,
+      args: statePathArgDefaults(nextPath, ctx) as Record<string, EditorParam> | undefined,
+      value: valueType
+        ? {
+            kind: 'literal',
+            type: valueType,
+            value: slotDefaultValue(valueType, slot.context, mapView),
           }
-          onChange={(next) =>
-            dispatch({ type: 'setParam', uid: slot.node.uid, path: `args.${key}`, value: next })
-          }
-        />
-      ))}
-      {listFromAllowed && (
-        <select
-          className="tge-input tge-select"
-          title="列表投影参数"
-          value={isComponentNode(slot.node) ? slot.node.listFromArg ?? '' : ''}
-          disabled={disabled}
-          onChange={(event) =>
-            dispatch({ type: 'setListFromArg', uid: slot.node.uid, arg: event.target.value || null })
-          }
-        >
-          <option value="">不投影列表</option>
-          {params.map((key) => (
-            <option key={key} value={key}>
-              {key} 列表
-            </option>
-          ))}
-        </select>
-      )}
-    </>
-  );
-}
-
-function PathArgSlot({
-  node,
-  argKey,
-  argType,
-  listAllowed,
-  disabled,
-  context,
-  onChange,
-}: {
-  node: EditorNode;
-  argKey: string;
-  argType: TypeId;
-  listAllowed: boolean;
-  disabled: boolean;
-  context: SlotModel['context'];
-  onChange(next: EditorParam): void;
-}) {
-  const { state, mapView } = useEditorUi();
-  const args = node.params.args;
-  const field = args?.kind === 'args' ? args.fields[argKey] : undefined;
-  const path = `args.${argKey}`;
-  const mode =
-    field?.kind === 'value'
-      ? 'value'
-      : field?.kind === 'hole'
-        ? 'hole'
-        : field?.kind === 'slotRef'
-          ? 'slot'
-          : field?.kind === 'literal' && field.type?.startsWith('Any<')
-            ? 'any'
-            : field?.kind === 'literal' && Array.isArray(field.value)
-              ? 'list'
-              : 'literal';
-
-  const slotFor = (typeId: TypeId, value: EditorParam | undefined): SlotModel =>
-    buildSlotModel({
-      node,
-      param: { key: argKey, type: { kind: 'static', accepted: [typeId] } },
-      path,
-      value,
-      accepted: [typeId],
-      context,
-      doc: state.doc,
-      mapView,
-      disabled,
+        : undefined,
     });
+  };
 
-  return (
-    <span className="tge-path-arg">
-      <span className="tge-arg-key">{argKey}</span>
-      <select
-        className="tge-input tge-select"
-        value={mode}
-        title="参数模式"
-        disabled={disabled}
-        onChange={(event) => {
-          const next = event.target.value;
-          if (next === 'any') onChange({ kind: 'literal', type: `Any<${argType}>`, value: null });
-          else if (next === 'list') onChange({ kind: 'literal', type: `List<${argType}>`, value: [] });
-          else if (next === 'hole') onChange({ kind: 'hole', name: argKey });
-          else onChange({ kind: 'literal', type: argType, value: slotDefaultValue(argType, context, mapView) });
-        }}
-      >
-        <option value="literal">具体</option>
-        <option value="any">任意</option>
-        {listAllowed && <option value="list">列表</option>}
-        <option value="value">值组件</option>
-        <option value="hole">参数</option>
-      </select>
-      {mode === 'literal' && (
-        <LiteralSlot slot={slotFor(argType, field)} value={field} onChange={onChange} allowComponents={false} />
-      )}
-      {mode === 'list' && (
-        <PrimaryBox
-          slot={slotFor(`List<${argType}>`, field)}
-          value={field?.kind === 'literal' ? field.value : undefined}
-          onChange={(next) => onChange({ kind: 'literal', type: `List<${argType}>`, value: next })}
-        />
-      )}
-      {mode === 'hole' && field?.kind === 'hole' && (
-        <HoleInput
-          name={field.name}
-          accepted={[argType]}
-          disabled={disabled}
-          onChange={(name) => onChange({ kind: 'hole', name })}
-        />
-      )}
-      {mode === 'slot' && field?.kind === 'slotRef' && (
-        <span className="tge-sentinel">槽位 {field.name}</span>
-      )}
-      {mode === 'any' && <span className="tge-sentinel">任意值</span>}
-      {mode === 'value' && field?.kind === 'value' && (
-        <ValueChipOnly slot={slotFor(argType, field)} value={field} onChange={onChange} />
-      )}
-      {mode === 'value' && field?.kind !== 'value' && (
-        <SlotMenuButton slot={slotFor(argType, field)} value={field} onChange={onChange} />
-      )}
-    </span>
-  );
-}
-
-/** 路径参数的值组件展示（不带解除按钮时也保留 "…"）。 */
-function ValueChipOnly({
-  slot,
-  value,
-  onChange,
-}: {
-  slot: SlotModel;
-  value: EditorParam | undefined;
-  onChange(next: EditorParam): void;
-}) {
-  const { state, dispatch } = useEditorUi();
-  const node = value?.kind === 'value' ? resolveValueNode(state.doc, value.node) : null;
-  const text = node ? nodeSummary(state.doc, node) : '值组件';
   return (
     <>
-      <span className="tge-value-chip">
-        <button
-          type="button"
-          className="tge-value-chip-main"
-          onClick={() => node && dispatch({ type: 'selectValue', uid: node.uid })}
-        >
-          {text}
-        </button>
-        <button
-          type="button"
-          className="tge-value-chip-x"
-          title="解除绑定"
-          onClick={() =>
-            onChange({
-              kind: 'literal',
-              type: slot.typeId,
-              value: slotDefaultValue(slot.typeId, slot.context, slot.mapView),
-            })
-          }
-        >
-          ×
-        </button>
-      </span>
-      <SlotMenuButton slot={slot} value={value} onChange={onChange} />
+      <SelectBox
+        slot={slot}
+        value={value}
+        options={options}
+        onChange={(next) => changePath(String(next ?? ''))}
+      />
+      {params.map((key) => {
+        const argType = argTypes[key] ?? 'int';
+        // 只有字段声明的可量化维度接受 Any<T>（断言会自动量化它）。
+        const accepted: TypeId[] =
+          quantifiable === key ? [argType, `Any<${argType}>`] : [argType];
+        const argPath = `args.${key}`;
+        const paramDef: ParamDef = {
+          key,
+          label: getTypeDef(argType)?.label ?? key,
+          type: { kind: 'static', accepted },
+        };
+        return (
+          <span className="tge-path-arg" key={key}>
+            <span className="tge-arg-key">{paramDef.label}</span>
+            <ParamSlot
+              node={node}
+              param={paramDef}
+              value={argValue(key)}
+              path={argPath}
+              accepted={accepted}
+              profile={profile}
+              focus={false}
+              disabled={disabled}
+              variant="inline"
+              onChange={(next) =>
+                dispatch({ type: 'setParam', uid: node.uid, path: argPath, value: next })
+              }
+              onFocus={() =>
+                dispatch({
+                  type: 'setFocus',
+                  focus: { kind: 'valueParam', nodeUid: node.uid, paramPath: argPath, accepted },
+                })
+              }
+            />
+          </span>
+        );
+      })}
     </>
   );
 }

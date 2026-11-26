@@ -5,7 +5,9 @@ import {
   domainOptions,
   getTypeDef,
   parseGenericTypeId,
+  stateCompareValues,
   statePathOptions,
+  statePathValueType,
   typeDefault,
 } from '@dl/shared';
 import type { EditorContext, EditorDoc, EditorNode, EditorParam } from '../../model/types';
@@ -71,6 +73,33 @@ export function slotTypeId(param: ParamDef, value: EditorParam | undefined, acce
   return literalTypeFor(param, value) ?? accepted[0];
 }
 
+/** 去掉 Any<E> 通配项后的真实类型：多类型参数的类型下拉只列这些。 */
+export function concreteTypes(accepted: readonly TypeId[]): TypeId[] {
+  return accepted.filter((type) => parseGenericTypeId(type)?.kind !== 'Any');
+}
+
+/** 参数显式接受的通配元素类型（Any<E> → E），供"任意"入口使用。 */
+export function wildcardElements(accepted: readonly TypeId[]): TypeId[] {
+  const elements: TypeId[] = [];
+  for (const type of accepted) {
+    const parsed = parseGenericTypeId(type);
+    if (parsed?.kind === 'Any') elements.push(parsed.element);
+  }
+  return elements;
+}
+
+/** 当前类型是 Any<E> 时返回 E。 */
+export function wildcardElementOf(typeId: TypeId | undefined): TypeId | undefined {
+  if (!typeId) return undefined;
+  const parsed = parseGenericTypeId(typeId);
+  return parsed?.kind === 'Any' ? parsed.element : undefined;
+}
+
+/** 当前类型是否为 Any<E> 通配。 */
+export function isWildcardType(typeId: TypeId | undefined): boolean {
+  return wildcardElementOf(typeId) !== undefined;
+}
+
 /** 类型标签（多类型参数也显示当前类型）。 */
 export function slotTypeLabel(typeId: TypeId | undefined): string {
   if (!typeId) return '—';
@@ -113,6 +142,22 @@ export function slotOptions(slot: SlotModel): SlotOption[] | null {
   if (!typeId) return null;
   const type = getTypeDef(typeId);
   if (!type) return null;
+  // byPathType：比较算子按路径声明类型裁剪（ordered 类型才给大小比较）。
+  const pathDomain = slot.param.domain;
+  if (pathDomain?.kind === 'byPathType') {
+    const pathValue = slot.node.params[pathDomain.key];
+    const pathType =
+      pathValue?.kind === 'literal' && typeof pathValue.value === 'string'
+        ? statePathValueType(pathValue.value)
+        : undefined;
+    const compare = getTypeDef('compare');
+    if (pathType && compare?.values) {
+      const allowed = new Set(stateCompareValues(pathType));
+      return compare.values
+        .filter((entry) => allowed.has(String(entry.value)))
+        .map((entry) => ({ value: entry.value, label: entry.label, group: entry.group }));
+    }
+  }
   if (type.shape === 'enum' && type.values && type.values.length > 0) {
     return type.values.map((entry) => ({
       value: entry.value,

@@ -19,7 +19,7 @@ export const stateValue: ValueDef = {
     param('at', ['stateAt'], { label: '取值时点' }),
   ],
   provides: { value: { kind: 'pathType', key: 'path' } },
-  display: display('状态值', [text('状态 '), p('path')]),
+  display: display('状态值', [text('状态 '), p('path'), text('（'), p('at'), text('）')]),
   resolve: notImplementedResolve('state_value'),
 };
 

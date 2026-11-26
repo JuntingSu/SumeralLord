@@ -93,7 +93,7 @@ describe('display 与控件注册表', () => {
       patch: () => '',
       slot: () => '',
     });
-    expect(text).toBe('在 右上 显示文本 欢迎');
+    expect(text).toBe('在 右上 显示文本 欢迎：欢迎');
   });
 
   it('相对坐标：句子模板与相对偏移格式化', () => {
@@ -143,8 +143,10 @@ describe('级联裁剪', () => {
   it('state_value 依赖 pathTypes；list_value 可升格进标量槽', () => {
     const stateValue = getComponent('value', 'state_value');
     if (!stateValue) throw new Error('missing state_value');
-    expect(canFill(stateValue, ['int'], { types: {}, pathTypes: { path: 'int' } })).toBe(true);
-    expect(canFill(stateValue, ['string'], { types: {}, pathTypes: { path: 'int' } })).toBe(false);
+    // 输出类型由所选路径决定：绑定阶段按路径表可能出现的类型取并集。
+    expect(canFill(stateValue, ['int'])).toBe(true);
+    expect(canFill(stateValue, ['string'])).toBe(true);
+    expect(canFill(stateValue, ['relativeTile'])).toBe(false);
 
     const listValue = getComponent('value', 'list_value');
     if (!listValue) throw new Error('missing list_value');

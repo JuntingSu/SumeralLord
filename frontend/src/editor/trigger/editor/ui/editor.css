@@ -339,6 +339,86 @@
   pointer-events: none;
 }
 
+/* ---------- 句子呈现 ---------- */
+/* 卡片正文 = display.template：文字段 + 内联参数槽 + 就地展开的 slot。 */
+.tge-sentence-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tge-sentence-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tge-param-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tge-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 3px;
+  color: #c9d2e2;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.tge-sentence-text {
+  white-space: pre-wrap;
+}
+.tge-sentence-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 3px;
+}
+.tge-sentence-bad {
+  color: #ff9a9a;
+  font-size: 11px;
+}
+.tge-sentence .tge-param {
+  min-height: 22px;
+  padding: 1px 4px;
+}
+.tge-sentence .tge-param .tge-input,
+.tge-sentence .tge-param .tge-select {
+  height: 18px;
+}
+/* 窄槽里数字输入的 spinner 会盖住数值，句子式布局下必须让值可读。 */
+.tge-param input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.tge-param input[type='number']::-webkit-inner-spin-button,
+.tge-param input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.tge-patch-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tge-patch-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border: 1px solid #2a3446;
+  border-radius: 5px;
+  background: #1c2230;
+  font-size: 11px;
+  color: #7f8ca2;
+}
+.tge-patch-key {
+  color: #8fa3bf;
+  white-space: nowrap;
+}
+
 /* ---------- 参数 ---------- */
 .tge-params {
   display: flex;
@@ -372,6 +452,7 @@
   border-color: #2a3446;
 }
 .tge-param .tge-select {
+  min-width: 46px;
   padding-right: 16px;
 }
 .tge-path {
@@ -439,7 +520,8 @@
 }
 
 /* ---------- slot ---------- */
-.tge-slot {
+/* slot 编辑器（整行缩进块）；ParamSlot 内联外壳另用 .tge-slot。 */
+.tge-slot-editor {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -999,6 +1081,10 @@
 .tge-slot > .tge-input,
 .tge-slot > .tge-select {
   min-width: 0;
+}
+/* 参数槽里的短枚举（比较、类型）至少留出箭头 + 1 个字符，否则只看到箭头。 */
+.tge-param .tge-slot > .tge-select {
+  min-width: 46px;
 }
 .tge-input-invalid {
   border-color: #b45454;

@@ -4,34 +4,21 @@ import type { GameState } from '../game/types.js';
 import { isTileFogged } from '../game/fog.js';
 import type { DomainOption } from './domains.js';
 import type { TypeId } from './model.js';
-import { nullableOf } from './types/catalog.js';
+import { getTypeDef } from './types/catalog.js';
 
-export type StateValueKind =
-  | 'int'
-  | 'bool'
-  | 'text'
-  | 'phase'
-  | 'terrain'
-  | 'difficulty'
-  | 'seat'
-  | 'owner'
-  | 'intent'
-  | 'textVisible';
+import {
+  allGamestateFields,
+  gamestateArgTypes,
+  gamestateSupported,
+  registerGamestateField,
+  type GamestateFieldDef,
+  type GamestateKind,
+} from './gamestate.js';
 
-export type StatePathGroup = 'global' | 'force' | 'tile' | 'fog' | 'trigger' | 'text' | 'var';
-
-export interface StatePathDef {
-  /** 路径模板，如 gamestate.forces.{seat}.points */
-  template: string;
-  label: string;
-  group: StatePathGroup;
-  kind: StateValueKind;
-  /** 该路径的取值可能为 null */
-  nullable?: boolean;
-  /** 模板里的动态参数，按出现顺序 */
-  params: Array<'seat' | 'tile' | 'trigger' | 'text' | 'var'>;
-  get: (state: GameState, args: Record<string, string>) => unknown;
-}
+/** 兼容别名：字段的语义种类由 gamestate 模块定义。 */
+export type StateValueKind = GamestateKind;
+export type StatePathGroup = GamestateFieldDef['group'];
+export type StatePathDef = GamestateFieldDef;
 
 const PHASE_LABELS: Record<string, string> = {
   PREPARE: '准备阶段',
@@ -85,12 +72,13 @@ function soldierOf(state: GameState, tile: number | null) {
   return state.tiles[tile]?.soldier ?? null;
 }
 
-export const STATE_PATH_DEFS: StatePathDef[] = [
+const BUILTIN_FIELDS: GamestateFieldDef[] = [
   {
     template: 'gamestate.turn',
     label: '当前回合',
     group: 'global',
     kind: 'int',
+    type: 'int',
     params: [],
     get: (state) => state.turn,
   },
@@ -99,6 +87,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '当前阶段',
     group: 'global',
     kind: 'phase',
+    type: 'phase',
     params: [],
     get: (state) => state.phase,
   },
@@ -107,6 +96,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '当前行动势力',
     group: 'global',
     kind: 'seat',
+    type: 'seat',
     params: [],
     get: (state) => state.currentSeat,
   },
@@ -115,6 +105,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '玩家控制势力',
     group: 'global',
     kind: 'seat',
+    type: 'seat',
     nullable: true,
     params: [],
     get: (state) => state.controlledSeat,
@@ -124,6 +115,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '对局是否结束',
     group: 'global',
     kind: 'bool',
+    type: 'bool',
     params: [],
     get: (state) => state.finished,
   },
@@ -132,6 +124,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '获胜队伍',
     group: 'global',
     kind: 'int',
+    type: 'int',
     nullable: true,
     params: [],
     get: (state) => state.winningTeam,
@@ -141,6 +134,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '意图计数',
     group: 'global',
     kind: 'int',
+    type: 'int',
     params: [],
     get: (state) => state.triggerRuntime?.intentSeq ?? 0,
   },
@@ -149,6 +143,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '结束回合计数',
     group: 'global',
     kind: 'int',
+    type: 'int',
     params: [],
     get: (state) => state.triggerRuntime?.turnSeq ?? 0,
   },
@@ -157,6 +152,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '上一个意图',
     group: 'global',
     kind: 'intent',
+    type: 'intentType',
     nullable: true,
     params: [],
     get: (state) => state.triggerRuntime?.lastIntentType ?? null,
@@ -166,7 +162,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '势力存活',
     group: 'force',
     kind: 'bool',
-    params: ['seat'],
+    type: 'bool',
+    params: [{ name: 'seat', type: 'seat', enumerable: true }],
     get: (state, args) => {
       const seat = resolveSeatArg(state, args.seat);
       return seat === null ? undefined : (forceOf(state, seat)?.alive ?? false);
@@ -177,7 +174,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '势力存在',
     group: 'force',
     kind: 'bool',
-    params: ['seat'],
+    type: 'bool',
+    params: [{ name: 'seat', type: 'seat', enumerable: true }],
     get: (state, args) => {
       const seat = resolveSeatArg(state, args.seat);
       return seat === null ? undefined : (forceOf(state, seat)?.exists ?? false);
@@ -188,7 +186,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '势力点数',
     group: 'force',
     kind: 'int',
-    params: ['seat'],
+    type: 'int',
+    params: [{ name: 'seat', type: 'seat', enumerable: true }],
     get: (state, args) => {
       const seat = resolveSeatArg(state, args.seat);
       return seat === null ? undefined : (forceOf(state, seat)?.points ?? 0);
@@ -199,7 +198,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '势力队伍',
     group: 'force',
     kind: 'int',
-    params: ['seat'],
+    type: 'int',
+    params: [{ name: 'seat', type: 'seat', enumerable: true }],
     get: (state, args) => {
       const seat = resolveSeatArg(state, args.seat);
       return seat === null ? undefined : (forceOf(state, seat)?.team ?? 0);
@@ -210,7 +210,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '势力名称',
     group: 'force',
     kind: 'text',
-    params: ['seat'],
+    type: 'string',
+    params: [{ name: 'seat', type: 'seat', enumerable: true }],
     get: (state, args) => {
       const seat = resolveSeatArg(state, args.seat);
       return seat === null ? undefined : (forceOf(state, seat)?.name ?? '');
@@ -221,7 +222,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '势力旗帜',
     group: 'force',
     kind: 'int',
-    params: ['seat'],
+    type: 'int',
+    params: [{ name: 'seat', type: 'seat', enumerable: true }],
     get: (state, args) => {
       const seat = resolveSeatArg(state, args.seat);
       return seat === null ? undefined : (forceOf(state, seat)?.flag ?? 0);
@@ -232,7 +234,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '势力 AI 难度',
     group: 'force',
     kind: 'difficulty',
-    params: ['seat'],
+    type: 'difficulty',
+    params: [{ name: 'seat', type: 'seat', enumerable: true }],
     get: (state, args) => {
       const seat = resolveSeatArg(state, args.seat);
       return seat === null ? undefined : (forceOf(state, seat)?.computer ?? 255);
@@ -243,7 +246,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块地形',
     group: 'tile',
     kind: 'terrain',
-    params: ['tile'],
+    type: 'terrain',
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const tile = resolveTileArg(state, args.tile);
       return tile === null ? undefined : state.tiles[tile]?.terrain;
@@ -254,7 +258,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块迷雾模式',
     group: 'tile',
     kind: 'bool',
-    params: ['tile'],
+    type: 'bool',
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const tile = resolveTileArg(state, args.tile);
       return tile === null ? undefined : isTileFogged(state, tile);
@@ -265,7 +270,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块是否有兵',
     group: 'tile',
     kind: 'bool',
-    params: ['tile'],
+    type: 'bool',
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const tile = resolveTileArg(state, args.tile);
       return tile === null ? undefined : !!state.tiles[tile]?.soldier;
@@ -276,8 +282,9 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块守军归属',
     group: 'tile',
     kind: 'owner',
+    type: 'owner',
     nullable: true,
-    params: ['tile'],
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const soldier = soldierOf(state, resolveTileArg(state, args.tile));
       return soldier === undefined ? undefined : (soldier?.owner ?? null);
@@ -288,8 +295,9 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块守军兵力',
     group: 'tile',
     kind: 'int',
+    type: 'int',
     nullable: true,
-    params: ['tile'],
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const soldier = soldierOf(state, resolveTileArg(state, args.tile));
       return soldier === undefined ? undefined : (soldier?.strength ?? null);
@@ -300,8 +308,9 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块守军是否连兵',
     group: 'tile',
     kind: 'bool',
+    type: 'bool',
     nullable: true,
-    params: ['tile'],
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const soldier = soldierOf(state, resolveTileArg(state, args.tile));
       return soldier === undefined ? undefined : (soldier ? soldier.isLinked : null);
@@ -312,8 +321,9 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块守军是否有移动力',
     group: 'tile',
     kind: 'bool',
+    type: 'bool',
     nullable: true,
-    params: ['tile'],
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const soldier = soldierOf(state, resolveTileArg(state, args.tile));
       return soldier === undefined ? undefined : (soldier ? soldier.hasMovement : null);
@@ -324,8 +334,9 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '地块守军反击次数',
     group: 'tile',
     kind: 'int',
+    type: 'int',
     nullable: true,
-    params: ['tile'],
+    params: [{ name: 'tile', type: 'tile', enumerable: true }],
     get: (state, args) => {
       const soldier = soldierOf(state, resolveTileArg(state, args.tile));
       return soldier === undefined ? undefined : (soldier ? soldier.counter : null);
@@ -336,6 +347,7 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '迷雾覆盖是否开启',
     group: 'fog',
     kind: 'bool',
+    type: 'bool',
     nullable: true,
     params: [],
     get: (state) => state.fogOverrides?.enabled ?? null,
@@ -345,7 +357,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '触发器已触发次数',
     group: 'trigger',
     kind: 'int',
-    params: ['trigger'],
+    type: 'int',
+    params: [{ name: 'trigger', type: 'triggerId', enumerable: true }],
     get: (state, args) => state.triggerRuntime?.firedCounts[args.trigger ?? ''] ?? 0,
   },
   {
@@ -353,7 +366,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '文本状态',
     group: 'text',
     kind: 'textVisible',
-    params: ['text'],
+    type: 'bool',
+    params: [{ name: 'text', type: 'textId', enumerable: true }],
     get: (state, args) => !!state.triggerRuntime?.visibleTexts?.[args.text ?? ''],
   },
   {
@@ -361,7 +375,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '已选选项',
     group: 'text',
     kind: 'int',
-    params: ['text'],
+    type: 'int',
+    params: [{ name: 'text', type: 'textId', enumerable: true }],
     get: (state, args) => state.triggerRuntime?.choiceValues?.[args.text ?? ''],
   },
   {
@@ -369,7 +384,8 @@ export const STATE_PATH_DEFS: StatePathDef[] = [
     label: '数字变量',
     group: 'var',
     kind: 'int',
-    params: ['var'],
+    type: 'int',
+    params: [{ name: 'var', type: 'varId', enumerable: true }],
     get: (state, args) => state.triggerRuntime?.numberVars?.[args.var ?? ''],
   },
 ];
@@ -378,7 +394,12 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function compileTemplate(def: StatePathDef): RegExp {
+for (const field of BUILTIN_FIELDS) registerGamestateField(field);
+
+/** 已注册的内置 gamestate 字段（顺序即下拉顺序）。 */
+export const STATE_PATH_DEFS: readonly GamestateFieldDef[] = allGamestateFields();
+
+function compileTemplate(def: GamestateFieldDef): RegExp {
   const parts = def.template.split(/(\{seat\}|\{tile\}|\{trigger\}|\{text\}|\{var\})/);
   let pattern = '^';
   for (const part of parts) {
@@ -402,7 +423,7 @@ export function parseStatePath(path: string): ParsedStatePath | null {
     if (!match) continue;
     const args: Record<string, string> = {};
     def.params.forEach((param, index) => {
-      args[param] = match[index + 1];
+      args[param.name] = match[index + 1];
     });
     return { def, args };
   }
@@ -433,19 +454,19 @@ export function validateStatePath(path: string, ctx: StatePathContext): boolean 
   const parsed = parseStatePath(path);
   if (!parsed) return false;
   for (const param of parsed.def.params) {
-    const raw = parsed.args[param];
-    if (param === 'seat') {
+    const raw = parsed.args[param.name];
+    if (param.name === 'seat') {
       if (raw === 'player') continue;
       const seat = Number(raw);
       if (!Number.isInteger(seat) || !ctx.seats.has(seat)) return false;
-    } else if (param === 'tile') {
+    } else if (param.name === 'tile') {
       const tile = Number(raw);
       if (!Number.isInteger(tile) || tile < 0 || tile >= ctx.total) return false;
-    } else if (param === 'trigger') {
+    } else if (param.name === 'trigger') {
       if (!ctx.ids.has(raw)) return false;
-    } else if (param === 'text') {
+    } else if (param.name === 'text') {
       if (!(ctx.texts ?? new Set<string>()).has(raw)) return false;
-    } else if (param === 'var') {
+    } else if (param.name === 'var') {
       if (!(ctx.vars ?? new Set<string>()).has(raw)) return false;
     }
   }
@@ -571,40 +592,54 @@ export function formatStateText(state: GameState, template: string): string {
   });
 }
 
-// ---------- 类型映射（§6.5） ----------
+// ---------- 类型映射（§6.5）：全部来自 gamestate 字段声明 ----------
 
-/** StateValueKind → TypeId；nullable 只白名单 owner。 */
-export function stateKindTypeId(kind: StateValueKind, nullable: boolean): TypeId {
-  if (nullable && kind === 'owner') return nullableOf('seat');
-  switch (kind) {
-    case 'int':
-      return 'int';
-    case 'bool':
-    case 'textVisible':
-      return 'bool';
-    case 'text':
-      return 'string';
-    case 'phase':
-      return 'phase';
-    case 'terrain':
-      return 'terrain';
-    case 'difficulty':
-      return 'difficulty';
-    case 'seat':
-      return 'seat';
-    case 'owner':
-      return 'owner';
-    case 'intent':
-      return 'intentType';
-  }
+/** 路径模板 → 值 kind；未知或暂不支持（nullable 白名单外）返回 undefined。 */
+export function statePathValueKind(template: string): StateValueKind | undefined {
+  const parsed = parseStatePath(template);
+  if (!parsed || !statePathSupported(parsed.def)) return undefined;
+  return parsed.def.kind;
+}
+
+/** 路径模板 → 值类型（字段声明的 type）。 */
+export function statePathValueType(template: string): TypeId | undefined {
+  const parsed = parseStatePath(template);
+  if (!parsed || !statePathSupported(parsed.def)) return undefined;
+  return parsed.def.type;
+}
+
+/** 路径模板 → 参数类型表（字段声明的 params）。 */
+export function statePathArgTypes(template: string): Record<string, TypeId> | undefined {
+  const parsed = parseStatePath(template);
+  if (!parsed || !statePathSupported(parsed.def)) return undefined;
+  return gamestateArgTypes(parsed.def);
 }
 
 /**
- * nullable 路径白名单：目前只支持 owner（Nullable<seat>）。
- * 其余 nullable 路径从 statePath 域排除，校验期拒绝。
+ * 无字段上下文的参数类型兜底（宏洞）：从字段声明里取该参数名第一次出现的类型。
+ * 有字段时请用 gamestateParamType。
  */
-export function statePathSupported(def: StatePathDef): boolean {
-  return !def.nullable || def.kind === 'owner';
+export function stateArgTypeId(name: string): TypeId | undefined {
+  for (const field of STATE_PATH_DEFS) {
+    const param = field.params.find((entry) => entry.name === name);
+    if (param) return param.type;
+  }
+  return undefined;
+}
+
+/** 该值类型允许的比较；只有 ordered 类型支持大小比较。 */
+export function stateCompareValues(typeId: TypeId): string[] {
+  return getTypeDef(typeId)?.ordered
+    ? ['=', '!=', '>', '<', '>=', '<=', 'changed']
+    : ['=', '!=', 'changed'];
+}
+
+/**
+ * nullable 路径白名单：目前只支持 owner（可空 seat）。
+ * 其余 nullable 路径从 statePath 域排除、校验期拒绝。
+ */
+export function statePathSupported(def: GamestateFieldDef): boolean {
+  return gamestateSupported(def);
 }
 
 export function statePathOptions(): DomainOption[] {
@@ -612,22 +647,6 @@ export function statePathOptions(): DomainOption[] {
     value: def.template,
     label: def.label,
     group: def.group,
-    meta: { kind: def.kind, params: def.params },
+    meta: { kind: def.kind, params: def.params.map((param) => param.name) },
   }));
-}
-
-/** 路径模板参数 → TypeId（seat 参数只接受具体座次；player 由 current_player 组件表达）。 */
-export function stateArgTypeId(param: StatePathDef['params'][number]): TypeId {
-  switch (param) {
-    case 'seat':
-      return 'seat';
-    case 'tile':
-      return 'tile';
-    case 'trigger':
-      return 'triggerId';
-    case 'text':
-      return 'textId';
-    case 'var':
-      return 'varId';
-  }
 }

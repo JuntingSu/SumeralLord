@@ -130,13 +130,17 @@ export function validateComponent(def: ComponentDef): ValidationIssue[] {
 
   const slotByName = new Map<string, { name: string }>();
   const slotUsage = new Map<string, number>();
+  const displayedParams = new Set<string>();
   for (const segment of flattenDisplay(def.display.template)) {
     if (segment.kind === 'param' || segment.kind === 'list') {
+      displayedParams.add(segment.key);
       if (!paramByKey.has(segment.key)) {
         issues.push(issue('trigger.spec.display_key', `${base}: display 引用不存在参数 ${segment.key}`, `${base}.display`));
       }
     } else if (segment.kind === 'patch') {
-      for (const key of segment.keys ?? []) {
+      const keys = segment.keys ?? def.params.filter((param) => param.patch).map((param) => param.key);
+      for (const key of keys) {
+        displayedParams.add(key);
         const param = paramByKey.get(key);
         if (!param) {
           issues.push(issue('trigger.spec.display_key', `${base}: patch 引用不存在参数 ${key}`, `${base}.display`));
@@ -147,6 +151,14 @@ export function validateComponent(def: ComponentDef): ValidationIssue[] {
     } else if (segment.kind === 'slot') {
       slotUsage.set(segment.name, (slotUsage.get(segment.name) ?? 0) + 1);
     }
+  }
+
+  // 反向覆盖：非动态组参数必须出现在模板里，否则句子式卡片上既看不到也改不了。
+  for (const param of def.params) {
+    if (param.dynamicGroup || displayedParams.has(param.key)) continue;
+    issues.push(
+      issue('trigger.spec.display_coverage', `${base}: 参数 ${param.key} 未出现在 display 模板`, `${base}.display`),
+    );
   }
 
   for (const slot of def.slots ?? []) {

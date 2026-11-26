@@ -22,9 +22,20 @@ export function supertypeClosure(typeId: TypeId): ReadonlySet<TypeId> {
   return closure;
 }
 
+/**
+ * 历史写法兼容：owner 是命名类型，但旧代码/手写 JSON 会用 `Nullable<seat>` 表示同一值域。
+ * 只在赋值判定里等价，不改变类型目录本身。
+ */
+function sameValueType(a: TypeId, b: TypeId): boolean {
+  if (a === b) return true;
+  return (
+    (a === 'owner' && b === 'Nullable<seat>') || (a === 'Nullable<seat>' && b === 'owner')
+  );
+}
+
 /** 值类型 S 能否填入参数上界 T。Any 只能经 accepted 显式接受。 */
 export function isAssignable(from: TypeId, to: TypeId): boolean {
-  if (from === to) return true;
+  if (sameValueType(from, to)) return true;
 
   const fromGeneric = parseGenericTypeId(from);
   const toGeneric = parseGenericTypeId(to);

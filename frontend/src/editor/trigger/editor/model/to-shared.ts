@@ -14,7 +14,11 @@ import type {
   ValidationIssue,
 } from '@dl/shared';
 import {
+  findParam,
+  flattenParamValues,
+  getComponent,
   isMacroInstance,
+  isParamActive,
   makeContext,
   validateMacroDef,
   validateTerrainRulesV4,
@@ -114,11 +118,17 @@ export function convertNode(doc: EditorDoc, node: EditorNode, opts: ConvertOptio
     }
 
     const params: Record<string, ParamValue> = {};
-    for (const [k, param] of Object.entries(node.params)) params[k] = convertParam(doc, param, opts);
+    const def = getComponent(node.family, node.op);
+    // activeWhen 未激活的参数不落库（如 cmp=changed 时的预期值），否则校验会报 param_inactive。
+    const flat = flattenParamValues(node.params as unknown as Record<string, ParamValue>);
+    for (const [k, param] of Object.entries(node.params)) {
+      const paramDef = def ? findParam(def, k) : undefined;
+      if (def && paramDef && !isParamActive(paramDef, def, flat)) continue;
+      params[k] = convertParam(doc, param, opts);
+    }
     const slots = convertSlots(doc, node.slots, opts);
     const out: ComponentNodeObject = { op: node.op, params };
     if (node.cid && !opts.entry && !opts.componentCids.has(node.cid)) out.cid = node.cid;
-    if (node.listFromArg) out.listFromArg = node.listFromArg;
     if (slots) out.slots = slots;
     return out;
   } finally {
@@ -217,7 +227,6 @@ export function convertMacroNode(doc: EditorDoc, node: EditorNode, opts: Convert
     const slots = convertMacroSlots(doc, node.slots, opts);
     const out: MacroBodyNode = { op: node.op, params };
     if (node.cid) out.cid = node.cid;
-    if (node.listFromArg) out.listFromArg = node.listFromArg;
     if (Object.keys(slots).length > 0) out.slots = slots;
     return out;
   } finally {

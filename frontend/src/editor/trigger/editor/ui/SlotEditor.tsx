@@ -30,7 +30,7 @@ export function SlotEditor({
       : { kind: 'effectSlot', nodeUid: node.uid, slot: slot.name };
 
   return (
-    <div className={`tge-slot tge-slot-${slot.cardinality}`}>
+    <div className={`tge-slot-editor tge-slot-editor-${slot.cardinality}`}>
       <div className="tge-slot-label">
         {slot.label ?? slot.name}
         {slot.optional && slot.cardinality === 'single' ? '（可空）' : ''}

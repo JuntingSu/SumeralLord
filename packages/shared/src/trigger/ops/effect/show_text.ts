@@ -17,6 +17,8 @@ export const showText: EffectDef = {
     text('在 '),
     p('placement'),
     text(' 显示文本 '),
+    p('text_id'),
+    text('：'),
     p('text'),
   ]),
   validateSemantic({ values }) {

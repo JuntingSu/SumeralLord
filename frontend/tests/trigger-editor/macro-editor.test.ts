@@ -51,7 +51,6 @@ const argsMacro: MacroDef = {
       cmp: { kind: 'literal', value: 'gte' },
       value: { kind: 'literal', type: 'int', value: 3 },
     },
-    listFromArg: 'seat',
   },
   display: {
     label: '点数断言',
@@ -76,12 +75,11 @@ describe('macro editor model', () => {
     ]);
   });
 
-  it('args 宏 from/build 往返保留 args hole 与 listFromArg', () => {
+  it('args 宏 from/build 往返保留 args hole', () => {
     const parsed = fromMacroDef(argsMacro, createAllocator());
     const rebuilt = buildMacroDef(parsed.doc, parsed.meta);
     expect(rebuilt.body).toMatchObject({
       op: 'state_assert',
-      listFromArg: 'seat',
       params: { args: { kind: 'args', fields: { seat: { kind: 'hole', name: 'who' } } } },
     });
     expect(deriveHoles(parsed.doc, parsed.meta)[0]).toMatchObject({

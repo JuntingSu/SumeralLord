@@ -95,7 +95,8 @@ export function acceptedForPath(node: EditorNode, path: string): TypeId[] | null
     return param.type.accepted;
   }
   if (group === 'args' && ARG_KEYS.has(field)) {
-    return [stateArgTypeId(field as 'seat' | 'tile' | 'trigger' | 'text' | 'var')];
+    const type = stateArgTypeId(field);
+    return type ? [type] : null;
   }
   return null;
 }

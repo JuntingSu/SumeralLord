@@ -28,12 +28,8 @@ import {
 } from '../params.js';
 import { getComponent } from '../spec/registry.js';
 import { isMacroInstance } from '../serialize.js';
-import {
-  parseStatePath,
-  stateArgTypeId,
-  stateKindTypeId,
-  statePathSupported,
-} from '../state-paths.js';
+import { gamestateListType, gamestateParamType, gamestateQuantifier } from '../gamestate.js';
+import { parseStatePath, stateCompareValues, statePathSupported } from '../state-paths.js';
 import { getTypeDef, listOf, parseGenericTypeId } from '../types/catalog.js';
 import { validateMacroDef } from '../macro/validate.js';
 import { elementTypeOrSelf, evalTypeExpr } from '../types/expr.js';
@@ -90,7 +86,7 @@ function buildTypeEnv(
     const parsed = parseStatePath(pathValue.value);
     if (parsed) {
       env.pathTypes = {
-        path: stateKindTypeId(parsed.def.kind, parsed.def.kind === 'owner'),
+        path: parsed.def.type,
       };
     }
   }
@@ -238,6 +234,29 @@ function checkScalar(
   return issues;
 }
 
+/**
+ * 条件节点可能产出的列表类型：由 gamestate 字段的可量化维度决定（不读实例上的任何声明）。
+ * 只有 state_assert 直接产列表；and/or 取其子条件列表类型的交集/并集类型。
+ */
+function conditionOutputListType(node: ComponentNode): TypeId | undefined {
+  if (isMacroInstance(node)) return undefined;
+  if (node.op === 'state_assert') {
+    const path = node.params.path;
+    if (path?.kind !== 'literal' || typeof path.value !== 'string') return undefined;
+    return gamestateListType(path.value);
+  }
+  if (node.op === 'and' || node.op === 'or') {
+    const raw = node.slots?.items;
+    const children = raw ? (Array.isArray(raw) ? raw : [raw]) : [];
+    const types = children
+      .map((child) => conditionOutputListType(child))
+      .filter((type): type is TypeId => !!type);
+    if (types.length === 0) return undefined;
+    return types.every((type) => type === types[0]) ? types[0] : undefined;
+  }
+  return undefined;
+}
+
 function checkParamValue(
   value: ParamValue,
   param: ParamDef,
@@ -320,6 +339,22 @@ function checkParamValue(
   ) {
     issues.push(issue('trigger.instance.value_type', `${paramPath}: 值组件输出 ${output} 不可赋给参数`, paramPath));
   }
+  // List 槽：条件通过 condition_value 填进来时，列表元素类型必须与槽位一致。
+  const expectedList = expected[0] ? parseGenericTypeId(expected[0]) : null;
+  if (!isMacroInstance(value.node) && value.node.op === 'condition_value' && expectedList?.kind === 'List') {
+    const inner = value.node.slots?.condition;
+    const child = Array.isArray(inner) ? inner[0] : inner;
+    const listType = child ? conditionOutputListType(child) : undefined;
+    if (listType && listType !== expected[0]) {
+      issues.push(
+        issue(
+          'trigger.instance.list_type',
+          `${paramPath}: 条件产出的列表 ${listType} 与槽位 ${expected[0]} 不一致`,
+          paramPath,
+        ),
+      );
+    }
+  }
   return issues;
 }
 
@@ -349,46 +384,81 @@ function checkPathArgs(
     return [issue('trigger.instance.path_nullable', `${path}: 该可空路径暂不支持`, joinPath(path, 'params.path'))];
   }
 
+  const issues: ValidationIssue[] = [];
   const argsPath = joinPath(path, 'params.args');
   const argsValue = node.params.args;
-  if (!argsValue) {
-    return parsed.def.params.length > 0
-      ? [issue('trigger.instance.args_missing', `${argsPath}: 缺少路径参数`, argsPath)]
-      : [];
-  }
-  if (argsValue.kind !== 'args') {
-    return [issue('trigger.instance.args_shape', `${argsPath}: 路径参数必须是 args 组`, argsPath)];
+  const quantifier = gamestateQuantifier(parsed.def);
+
+  // 比较算子按值类型裁剪：与编辑器选项共用 stateCompareValues。
+  const cmp = flat.cmp;
+  if (def.op === 'state_assert' && cmp?.kind === 'literal' && typeof cmp.value === 'string') {
+    const allowed = stateCompareValues(parsed.def.type);
+    if (!allowed.includes(cmp.value)) {
+      issues.push(
+        issue(
+          'trigger.instance.cmp_kind',
+          `${path}: ${parsed.def.label} 只允许比较 ${allowed.join(' / ')}`,
+          joinPath(path, 'params.cmp'),
+        ),
+      );
+    }
   }
 
-  const issues: ValidationIssue[] = [];
-  const expectedKeys = new Set<string>(parsed.def.params);
+  if (!argsValue) {
+    if (parsed.def.params.length > 0) {
+      issues.push(issue('trigger.instance.args_missing', `${argsPath}: 缺少路径参数`, argsPath));
+    }
+    return issues;
+  }
+  if (argsValue.kind !== 'args') {
+    issues.push(issue('trigger.instance.args_shape', `${argsPath}: 路径参数必须是 args 组`, argsPath));
+    return issues;
+  }
+
+  const expectedKeys = new Set(parsed.def.params.map((param) => param.name));
   for (const key of Object.keys(argsValue.fields)) {
     if (!expectedKeys.has(key)) {
       issues.push(issue('trigger.instance.args_unknown', `${argsPath}.${key}: 路径没有该参数`, joinPath(argsPath, key)));
     }
   }
-  for (const key of parsed.def.params) {
+  for (const key of expectedKeys) {
     const value = argsValue.fields[key];
     const argPath = joinPath(argsPath, key);
     if (!value) {
       issues.push(issue('trigger.instance.args_missing', `${argPath}: 缺少路径参数`, argPath));
       continue;
     }
-    const expectedType = stateArgTypeId(key);
+    const expectedType = gamestateParamType(parsed.def, key);
+    if (!expectedType) {
+      issues.push(issue('trigger.instance.args_unknown', `${argPath}: 字段未声明该参数类型`, argPath));
+      continue;
+    }
     if (value.kind === 'literal') {
       if (isAnyLiteral(value)) {
         if (value.type !== `Any<${expectedType}>`) {
           issues.push(issue('trigger.instance.args_type', `${argPath}: Any 元素类型应为 ${expectedType}`, argPath));
         }
+        // 通配只在字段声明的可量化维度上有意义；state_value 没有列表输出，一律不允许。
+        if (def.op !== 'state_assert' || quantifier?.name !== key) {
+          issues.push(
+            issue(
+              'trigger.instance.any_arg_not_quantifiable',
+              `${argPath}: 只有可量化维度（${quantifier?.name ?? '无'}）能选“任意”`,
+              argPath,
+            ),
+          );
+        }
+        continue;
+      }
+      if (Array.isArray(value.value)) {
+        issues.push(
+          issue('trigger.instance.args_list', `${argPath}: 路径参数不支持列表`, argPath),
+        );
         continue;
       }
       const declared = value.type ?? expectedType;
       if (!isAssignable(declared, expectedType)) {
         issues.push(issue('trigger.instance.args_type', `${argPath}: 类型 ${declared} 不可赋给 ${expectedType}`, argPath));
-        continue;
-      }
-      if (Array.isArray(value.value)) {
-        issues.push(issue('trigger.instance.args_type', `${argPath}: 路径参数不能是列表`, argPath));
         continue;
       }
       issues.push(...checkScalar(declared, value.value, argsParam, ctx, argPath));
@@ -400,20 +470,6 @@ function checkPathArgs(
       }
     } else {
       issues.push(issue('trigger.instance.args_type', `${argPath}: 路径参数必须是字面量或值组件`, argPath));
-    }
-  }
-
-  if (node.listFromArg !== undefined) {
-    if (!(parsed.def.params as readonly string[]).includes(node.listFromArg)) {
-      issues.push(issue('trigger.instance.list_from_arg', `${path}: listFromArg 必须是路径参数之一`, path));
-    }
-  }
-
-  const cmp = flat.cmp;
-  if (def.op === 'state_assert' && cmp?.kind === 'literal' && parsed.def.kind === 'owner') {
-    const value = cmp.value;
-    if (value !== '=' && value !== '!=' && value !== 'changed') {
-      issues.push(issue('trigger.instance.owner_cmp', `${path}: 归属路径只允许 = / != / changed`, joinPath(path, 'params.cmp')));
     }
   }
 
@@ -583,6 +639,12 @@ export function validateComponentNode(
   const issues: ValidationIssue[] = [];
   if (!def.allowedIn.includes(ctx.context)) {
     issues.push(issue('trigger.instance.op_context', `${path}: ${node.op} 不能用于 ${ctx.context}`, path));
+  }
+  // 旧字段：投影已由 gamestate 字段声明决定，实例不再允许自带 listFromArg。
+  if ((node as unknown as Record<string, unknown>).listFromArg !== undefined) {
+    issues.push(
+      issue('trigger.instance.legacy_field', `${path}: listFromArg 已移除，列表投影由 gamestate 字段决定`, path),
+    );
   }
 
   const flat = flattenParamValues(node.params);

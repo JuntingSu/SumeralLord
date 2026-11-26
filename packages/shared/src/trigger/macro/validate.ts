@@ -48,7 +48,8 @@ function groupHoleAccepted(def: ComponentDef, group: 'patch' | 'args', field: st
     return param.type.accepted;
   }
   if (!ARG_KEYS.has(field)) return null;
-  return [stateArgTypeId(field as 'seat' | 'tile' | 'trigger' | 'text' | 'var')];
+  const type = stateArgTypeId(field);
+  return type ? [type] : null;
 }
 
 export interface MacroHoleInfo {
@@ -118,19 +119,6 @@ export function deriveMacroHoles(macro: MacroDef): {
           const list = occurrences.get(inner.name) ?? [];
           list.push(accepted);
           occurrences.set(inner.name, list);
-        }
-      }
-      if (node.listFromArg) {
-        const args = node.params.args;
-        const valid = args?.kind === 'args' && Object.prototype.hasOwnProperty.call(args.fields, node.listFromArg);
-        if (!valid) {
-          issues.push(
-            issue(
-              'macro.list_from_arg',
-              `宏 ${macro.id}: listFromArg ${node.listFromArg} 不是路径参数`,
-              node.listFromArg,
-            ),
-          );
         }
       }
     });

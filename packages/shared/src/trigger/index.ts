@@ -3,6 +3,7 @@
 export * from './version.js';
 export * from './model.js';
 export * from './domains.js';
+export * from './gamestate.js';
 export * from './map-view.js';
 export * from './params.js';
 export * from './serialize.js';
@@ -24,5 +25,13 @@ export * from './macro/validate.js';
 export * from './validate/issues.js';
 export * from './validate/context.js';
 export * from './validate/instance.js';
-// 编辑器与文本展示只需要路径选项/格式化；其余 state-paths 符号暂不导出，避免包根膨胀。
-export { statePathOptions, stateArgTypeId, formatStateText } from './state-paths.js';
+// 编辑器与文本展示只需要路径选项/格式化与类型推导；其余 state-paths 符号暂不导出，避免包根膨胀。
+export {
+  statePathOptions,
+  stateArgTypeId,
+  statePathArgTypes,
+  statePathValueKind,
+  statePathValueType,
+  stateCompareValues,
+  formatStateText,
+} from './state-paths.js';

@@ -6,6 +6,7 @@ import {
   evalTypeExpr,
   paramSelectedType,
   parseGenericTypeId,
+  valuePossibleOutputTypes,
 } from '@dl/shared';
 
 function slotAccepts(output: TypeId, accepted: readonly TypeId[]): boolean {
@@ -84,6 +85,15 @@ export function canFill(
   baseEnv: TypeEnv = { types: {} },
 ): boolean {
   if (def.family === 'effect') return true;
+  if (def.family === 'value') {
+    // state_value 的输出类型由所选路径决定，绑定阶段按"可能输出的类型"取并集判定。
+    const possible = valuePossibleOutputTypes(def);
+    if (possible.length > 0) return possible.some((type) => slotAccepts(type, accepted));
+    // condition_value 的布尔/列表由内部条件决定；列表元素类型留给校验判定。
+    if (def.op === 'condition_value') {
+      return accepted.some((type) => type === 'bool' || parseGenericTypeId(type)?.kind === 'List');
+    }
+  }
 
   const cascaded = cascadeParamTypes(def, accepted, baseEnv);
   const multi = def.params.filter(

@@ -33,7 +33,7 @@ describe('v4 编辑器契约', () => {
       patch: () => '',
       slot: () => '',
     });
-    expect(text).toBe('在 右上 显示文本 欢迎');
+    expect(text).toBe('在 右上 显示文本 欢迎：欢迎');
   });
 
   it('ComponentNode ⇄ 编辑器模型 round-trip', () => {

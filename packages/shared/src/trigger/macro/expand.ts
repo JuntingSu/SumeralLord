@@ -139,7 +139,6 @@ function expandObject(node: ComponentNodeObject, ctx: MacroExpandContext): Compo
   }
   const out: ComponentNodeObject = { op: node.op, params };
   if (node.cid) out.cid = node.cid;
-  if (node.listFromArg) out.listFromArg = node.listFromArg;
   const slots = expandSlots(node.slots, ctx);
   if (slots) out.slots = slots;
   return out;
@@ -287,7 +286,6 @@ function bodyNode(
     const cid = cidMap.get(body.cid);
     if (cid) node.cid = cid;
   }
-  if (body.listFromArg) node.listFromArg = body.listFromArg;
   const slots = bodySlots(body.slots, macro, instance, cidMap, ctx);
   if (slots) node.slots = slots;
 

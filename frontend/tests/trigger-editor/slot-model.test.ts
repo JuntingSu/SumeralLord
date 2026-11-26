@@ -5,11 +5,15 @@ import type { EditorNode, EditorParam } from '../../src/editor/trigger/editor/mo
 import { emptyDoc } from '../../src/editor/trigger/editor/model/types';
 import {
   buildSlotModel,
+  concreteTypes,
   formatSlotValue,
+  isWildcardType,
   parseOffsetText,
   parseSlotText,
   slotDefaultValue,
   slotOptions,
+  wildcardElementOf,
+  wildcardElements,
   type SlotModel,
 } from '../../src/editor/trigger/editor/ui/slot/model';
 
@@ -186,5 +190,23 @@ describe('slotDefaultValue', () => {
     expect(slotDefaultValue('seat', 'terrain', null)).toBe(0);
     expect(slotDefaultValue('tile', 'terrain', null)).toBe(0);
     expect(slotDefaultValue('bool', 'map', null)).toBe(false);
+  });
+});
+
+describe('通配项裁剪', () => {
+  it('类型下拉只列真实类型，Any<E> 单独抽出', () => {
+    expect(concreteTypes(['tile', 'Any<tile>'])).toEqual(['tile']);
+    expect(wildcardElements(['tile', 'Any<tile>'])).toEqual(['tile']);
+    expect(concreteTypes(['position', 'tile'])).toEqual(['position', 'tile']);
+    expect(wildcardElements(['position', 'tile'])).toEqual([]);
+    expect(concreteTypes(['owner', 'Any<owner>'])).toEqual(['owner']);
+  });
+
+  it('识别当前值是否处于通配模式', () => {
+    expect(isWildcardType('Any<tile>')).toBe(true);
+    expect(wildcardElementOf('Any<tile>')).toBe('tile');
+    expect(isWildcardType('tile')).toBe(false);
+    expect(wildcardElementOf('List<tile>')).toBeUndefined();
+    expect(wildcardElementOf(undefined)).toBeUndefined();
   });
 });

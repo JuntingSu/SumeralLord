@@ -8,23 +8,17 @@ import type {
   ResolvedParams,
   TypeId,
 } from '../model.js';
-import { anyElementOf, findParam, isAnyLiteral } from '../params.js';
+import { findParam, isAnyLiteral } from '../params.js';
 import { getComponent } from '../spec/registry.js';
 import { isMacroInstance } from '../serialize.js';
-import { resolveStatePath, stateArgTypeId } from '../state-paths.js';
+import { gamestateQuantifier } from '../gamestate.js';
+import { parseStatePath, resolveStatePath } from '../state-paths.js';
 import { parseGenericTypeId } from '../types/catalog.js';
 import { paramSelectedType } from '../types/param-type.js';
 import type { ConditionResult, TriggerEvalContext } from './context.js';
 import { anyDomainNonEmpty, typeDomainValues } from './quantify.js';
 import type { ParamRequirement } from './resolve.js';
 import { resolveParams, resolvePath, scalarOf } from './resolve.js';
-
-const ARG_KEYS = ['seat', 'tile', 'trigger', 'text', 'var'] as const;
-type ArgKey = (typeof ARG_KEYS)[number];
-
-function isArgKey(key: string): key is ArgKey {
-  return (ARG_KEYS as readonly string[]).includes(key);
-}
 
 function slotChildren(node: ComponentNodeObject, name: string): ComponentNode[] {
   const value = node.slots?.[name];
@@ -335,39 +329,36 @@ function evaluateStateAssert(
   node: ComponentNodeObject,
   ctx: TriggerEvalContext,
 ): ConditionResult {
-  const listFromArg = node.listFromArg;
-  if (!listFromArg) return { bool: evaluateStateAssertAt(node, ctx) };
-
-  const args = node.params.args;
-  const field = args?.kind === 'args' ? args.fields[listFromArg] : undefined;
-  if (!field) return { bool: false };
-
-  if (isAnyLiteral(field)) {
-    const type = anyElementOf(field);
-    if (!type) return { bool: false };
-    const domain = typeDomainValues(type, ctx);
-    const passing: LiteralValue[] = [];
-    for (const candidate of domain) {
-      if (evaluateStateAssertWithArg(node, ctx, listFromArg, candidate)) passing.push(candidate);
-    }
-    const values = canonicalizeValues(type, passing, ctx);
-    return { bool: values.length > 0, list: { type, values } };
+  const pathValue = node.params.path;
+  if (pathValue?.kind !== 'literal' || typeof pathValue.value !== 'string') {
+    return { bool: false };
   }
+  const field = parseStatePath(pathValue.value)?.def;
+  const quantifier = field ? gamestateQuantifier(field) : undefined;
+  const args = node.params.args;
+  const quantValue =
+    quantifier && args?.kind === 'args' ? args.fields[quantifier.name] : undefined;
 
-  if (field.kind === 'literal' && Array.isArray(field.value)) {
-    if (field.value.length === 0) return { bool: false };
+  // 有可量化维度且该参数是字面量：产出 List<维度类型>（具体值 → 单元素，任意 → 全量枚举）。
+  if (quantifier && quantValue?.kind === 'literal') {
+    if (isAnyLiteral(quantValue)) {
+      const domain = typeDomainValues(quantifier.type, ctx);
+      const passing: LiteralValue[] = [];
+      for (const candidate of domain) {
+        if (evaluateStateAssertWithArg(node, ctx, quantifier.name, candidate)) passing.push(candidate);
+      }
+      const values = canonicalizeValues(quantifier.type, passing, ctx);
+      return { bool: values.length > 0, list: { type: quantifier.type, values } };
+    }
+    if (Array.isArray(quantValue.value)) return { bool: false };
+    const bool = evaluateStateAssertWithArg(node, ctx, quantifier.name, quantValue.value);
     return {
-      bool: field.value.every((value) => evaluateStateAssertWithArg(node, ctx, listFromArg, value)),
+      bool,
+      list: { type: quantifier.type, values: bool ? [quantValue.value] : [] },
     };
   }
 
-  if (field.kind === 'literal' && isArgKey(listFromArg)) {
-    const type = stateArgTypeId(listFromArg);
-    const bool = evaluateStateAssertWithArg(node, ctx, listFromArg, field.value);
-    return { bool, list: bool ? { type, values: [field.value] } : undefined };
-  }
-
-  return { bool: false };
+  return { bool: evaluateStateAssertAt(node, ctx) };
 }
 
 export function evaluateConditionNode(

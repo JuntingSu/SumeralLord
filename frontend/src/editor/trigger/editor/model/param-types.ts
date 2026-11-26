@@ -1,50 +1,22 @@
-// 参数类型解析：静态 accepted、动态 pathType、多类型选择。
+// 参数类型解析：静态 accepted、动态 pathType。
+// 单一事实来源：state path 的 kind/arg → 类型全部来自 shared 的 state-paths，这里不再保留副本。
 import type { LiteralValue, MapView, ParamDef, TypeId } from '@dl/shared';
-import { getTypeDef, paramSelectedType, typeDefault } from '@dl/shared';
+import { getTypeDef, paramSelectedType, statePathValueType, typeDefault } from '@dl/shared';
 import { isMacroNode } from './nodes';
-import type { EditorNode, EditorParam } from './types';
-
-/** state path 的 kind → 值类型。 */
-export const PATH_KIND_TYPE: Record<string, TypeId> = {
-  int: 'int',
-  bool: 'bool',
-  text: 'string',
-  phase: 'phase',
-  terrain: 'terrain',
-  difficulty: 'difficulty',
-  seat: 'seat',
-  owner: 'owner',
-  intent: 'intentType',
-  textVisible: 'bool',
-};
-
-/** 动态路径参数（args.<key>）→ 类型。 */
-export const ARG_TYPE: Record<string, TypeId> = {
-  seat: 'seat',
-  tile: 'tile',
-  trigger: 'triggerId',
-  text: 'textId',
-  var: 'varId',
-};
+import type { EditorContext, EditorNode, EditorParam } from './types';
 
 export function literalTypeFor(param: ParamDef, value: EditorParam | undefined): TypeId | undefined {
   if (value?.kind === 'literal' && value.type) return value.type;
   return paramSelectedType(param);
 }
 
-export function dynamicTypeFor(
-  node: EditorNode,
-  param: ParamDef,
-  mapView: MapView | null,
-): TypeId | undefined {
+export function dynamicTypeFor(node: EditorNode, param: ParamDef): TypeId | undefined {
   if (param.type.kind !== 'dynamic') return undefined;
   const expr = param.type.type;
   if (expr.kind === 'pathType' && !isMacroNode(node)) {
     const path = node.params[expr.key];
-    if (path?.kind === 'literal' && mapView) {
-      const option = mapView.paths().find((entry) => entry.value === path.value);
-      const kind = option?.meta?.kind;
-      return typeof kind === 'string' ? PATH_KIND_TYPE[kind] : undefined;
+    if (path?.kind === 'literal' && typeof path.value === 'string') {
+      return statePathValueType(path.value);
     }
   }
   if (expr.kind === 'const') return expr.type;
@@ -52,13 +24,9 @@ export function dynamicTypeFor(
   return undefined;
 }
 
-export function acceptedTypesFor(
-  node: EditorNode,
-  param: ParamDef,
-  mapView: MapView | null,
-): TypeId[] {
+export function acceptedTypesFor(node: EditorNode, param: ParamDef): TypeId[] {
   if (param.type.kind === 'static') return param.type.accepted;
-  const resolved = dynamicTypeFor(node, param, mapView);
+  const resolved = dynamicTypeFor(node, param);
   return resolved ? [resolved] : [];
 }
 
@@ -77,4 +45,15 @@ export function parseLiteral(typeId: TypeId, raw: string): LiteralValue {
   }
   if (type?.runtimeType === 'boolean') return raw === 'true';
   return raw;
+}
+
+/** 编辑器侧默认值上下文（按宿主 context 区分 map/terrain）。 */
+export function defaultContextOf(
+  context: EditorContext,
+  mapView: MapView | null,
+): { map?: MapView; context: 'map' | 'terrain' } {
+  return {
+    ...(mapView ? { map: mapView } : {}),
+    context: context === 'terrain' ? 'terrain' : 'map',
+  };
 }

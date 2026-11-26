@@ -1,13 +1,10 @@
-// 组件卡片：条件/效果/游离/值统一渲染；标题 + 参数 + slot。
+// 组件卡片：条件/效果/游离/值统一渲染；句子由 display.template 驱动，label 只在 hover 出现。
 import type { ComponentFamily, ParamDef, SlotDef } from '@dl/shared';
 import { deriveMacroHoles } from '@dl/shared';
-import { acceptedTypesFor } from '../model/param-types';
 import { familyOf, isMacroNode, nodeDef } from '../model/nodes';
-import { displayText } from '../model/summary';
 import type { EditorFocus, EditorNode } from '../model/types';
 import { Draggable } from './DragLayer';
-import { ParamSlot } from './slot/ParamSlot';
-import { SlotEditor } from './SlotEditor';
+import { Sentence } from './Sentence';
 import { useEditorUi, useNodeIssues } from './context';
 
 export interface ComponentCardProps {
@@ -23,7 +20,7 @@ export function ComponentCard({
   focusTarget,
   allowRemove = true,
 }: ComponentCardProps) {
-  const { state, dispatch, mapView, profile, readOnly } = useEditorUi();
+  const { state, dispatch, readOnly } = useEditorUi();
   const issues = useNodeIssues(node.uid);
   const errorCount = issues.filter((issue) => issue.severity === 'error').length;
   const macro = isMacroNode(node)
@@ -39,6 +36,8 @@ export function ComponentCard({
       ? macro.display.label
       : `宏 ${node.macroId}@${node.version}`
     : def?.display.label ?? node.op;
+
+  const display = isMacroNode(node) ? macro?.display : def?.display;
 
   const params: ParamDef[] = isMacroNode(node)
     ? macro
@@ -73,13 +72,12 @@ export function ComponentCard({
       }`}
       dataUid={node.uid}
       onClick={() => dispatch({ type: 'setFocus', focus: focusTarget })}
-      title={displayText(state.doc, node)}
+      title={isMacroNode(node) ? title : `${title}（${node.op}）`}
     >
       <div className="tge-card-head">
         <span className="tge-drag-handle" aria-hidden>
           ⠿
         </span>
-        <span className="tge-card-title">{title}</span>
         {!isMacroNode(node) && node.cid && <span className="tge-cid">{node.cid}</span>}
         {isMacroNode(node) && <span className="tge-macro-badge">{`${node.macroId}@${node.version}`}</span>}
         {errorCount > 0 && <span className="tge-error-count">{errorCount}</span>}
@@ -113,50 +111,15 @@ export function ComponentCard({
         </span>
       </div>
 
-      <div className="tge-params">
-        {params.map((param) => {
-          const path = param.patch ? `patch.${param.key}` : param.key;
-          const value = param.patch
-            ? node.params.patch?.kind === 'patch'
-              ? node.params.patch.fields[param.key]
-              : undefined
-            : node.params[param.key];
-          return (
-            <ParamSlot
-              key={param.key}
-              node={node}
-              param={param}
-              value={value}
-              path={path}
-              accepted={acceptedTypesFor(node, param, mapView)}
-              profile={profile}
-              focus={focusId}
-              disabled={readOnly}
-              onChange={(next) => dispatch({ type: 'setParam', uid: node.uid, path, value: next })}
-              onFocus={() =>
-                dispatch({
-                  type: 'setFocus',
-                  focus: {
-                    kind: 'valueParam',
-                    nodeUid: node.uid,
-                    paramPath: path,
-                    accepted: acceptedTypesFor(node, param, mapView),
-                  },
-                })
-              }
-            />
-          );
-        })}
-      </div>
-
-      {slots.map((slot) => (
-        <SlotEditor
-          key={slot.name}
-          parent={node}
-          slot={slot}
-          allowRemove={allowRemove}
-        />
-      ))}
+      <Sentence
+        node={node}
+        display={display}
+        params={params}
+        slots={slots}
+        focus={focusId}
+        allowRemove={allowRemove}
+        fallback={isMacroNode(node) ? `宏 ${node.macroId}@${node.version}` : node.op}
+      />
     </Draggable>
   );
 }

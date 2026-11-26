@@ -18,9 +18,12 @@ export const showChoiceText: EffectDef = {
     text('在 '),
     p('placement'),
     text(' 显示选项文本 '),
-    p('text'),
+    p('text_id'),
     text('：'),
+    p('text'),
+    text('［'),
     listSegment('options'),
+    text('］'),
   ]),
   validateSemantic({ values }) {
     const errors = [];

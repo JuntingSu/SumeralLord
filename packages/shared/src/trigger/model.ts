@@ -440,7 +440,7 @@ export interface EffectDef extends ComponentDefBase {
 export interface ConditionDef extends ComponentDefBase {
   family: 'condition';
   provides: { bool: true };
-  /** 投影参数；state_assert 用实例 listFromArg */
+  /** 叶子条件的列表投影参数（结构节点用 gamestate 声明，不用此字段） */
   listFrom?: string | { arg: string };
   evaluate: (ctx: ConditionContext, params: ResolvedParams) => boolean;
 }
@@ -460,8 +460,6 @@ export interface ComponentNodeObject {
   cid?: string;
   params: Record<string, ParamValue>;
   slots?: Record<string, ComponentNode | ComponentNode[] | undefined>;
-  /** state_assert 实例：声明哪个 arg 投影为 List<T> */
-  listFromArg?: string;
 }
 
 export type ParamValue =
@@ -522,8 +520,6 @@ export interface MacroDef {
 export interface MacroBodyNode {
   op: string;
   cid?: string;
-  /** state_assert 的列表投影参数；与 ComponentNodeObject 对齐 */
-  listFromArg?: string;
   params: Record<string, MacroParamValue>;
   slots?: Record<string, MacroSlotValue>;
 }

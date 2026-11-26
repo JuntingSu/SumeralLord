@@ -37,7 +37,6 @@ export interface EditorComponentNode {
   op: string;
   /** trigger 作用域引用 id；只有值库条目会分配 */
   cid?: string;
-  listFromArg?: string;
   params: Record<string, EditorParam>;
   slots: Record<string, EditorSlotValue | undefined>;
 }

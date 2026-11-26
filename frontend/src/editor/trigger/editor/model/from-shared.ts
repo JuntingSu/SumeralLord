@@ -116,7 +116,6 @@ export function convertNode(node: ComponentNode, hint: ComponentFamily, ctx: Imp
     slots: convertSlots(node.slots, family, node.op, ctx),
   };
   if (node.cid) result.cid = node.cid;
-  if (node.listFromArg) result.listFromArg = node.listFromArg;
   return result;
 }
 
@@ -249,7 +248,6 @@ function convertMacroNode(
     slots: convertMacroSlots(node.slots, family, node.op, ctx),
   };
   if (node.cid) result.cid = node.cid;
-  if (node.listFromArg) result.listFromArg = node.listFromArg;
   return result;
 }
 
