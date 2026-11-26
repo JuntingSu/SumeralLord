@@ -352,7 +352,7 @@ export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
         ),
         activeUid: uid,
       });
-      setEditor(createEditorState(target.doc, createAllocator()));
+      setEditor(createEditorState(target.doc, allocator));
       // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [draft, editor.doc],
@@ -361,7 +361,7 @@ export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
   const addBody = useCallback(() => {
     const body = emptyBody(allocator, nextLocalId(draft));
     setDraft({ ...draft, triggers: [...draft.triggers, body], activeUid: body.uid });
-    setEditor(createEditorState(emptyDoc(), createAllocator()));
+    setEditor(createEditorState(emptyDoc(), allocator));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allocator, draft]);
 
@@ -372,7 +372,7 @@ export function useTriggerMacroDraft(init: TriggerMacroInit): TriggerMacroApi {
       const activeUid = draft.activeUid === uid ? triggers[0].uid : draft.activeUid;
       setDraft({ ...draft, triggers, activeUid });
       if (activeUid !== draft.activeUid) {
-        setEditor(createEditorState(triggers[0].doc, createAllocator()));
+        setEditor(createEditorState(triggers[0].doc, allocator));
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     },

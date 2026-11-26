@@ -29,6 +29,7 @@ export function TriggerComboEditor({
     const first = api.holeInfos[0];
     return first ? { kind: 'hole', id: first.name } : null;
   });
+  const activeUid = api.draft.activeUid;
   const [tplKey, setTplKey] = useState<'when' | 'then'>('when');
 
   const pickers = useMemo(() => createMacroPickerHost(), []);
@@ -83,6 +84,13 @@ export function TriggerComboEditor({
       window.setTimeout(() => element.classList.remove('flash'), 1100);
     });
   }, []);
+
+  // 换内部触发器后，符号选中项可能已不存在；回到第一个参数洞
+  useEffect(() => {
+    setSelected(api.holeInfos[0] ? { kind: 'hole', id: api.holeInfos[0].name } : null);
+    // 只在切换内部触发器时重置
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUid]);
 
   useEffect(() => {
     if (!selected && api.holeInfos[0]) setSelected({ kind: 'hole', id: api.holeInfos[0].name });
