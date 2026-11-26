@@ -25,6 +25,7 @@ export function TriggerComboEditor({
   onLabelChange: (label: string) => void;
 }) {
   const [structureOpen, setStructureOpen] = useState(true);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
   const [selected, setSelected] = useState<SymbolSelect | null>(() => {
     const first = api.holeInfos[0];
     return first ? { kind: 'hole', id: first.name } : null;
@@ -210,8 +211,8 @@ export function TriggerComboEditor({
                 setSelected({ kind: 'slot', id: name });
                 return name;
               }}
-              collapsed={false}
-              onToggle={() => undefined}
+              collapsed={dockCollapsed}
+              onToggle={() => setDockCollapsed((value) => !value)}
               onLocateNode={locateNode}
             />
           }

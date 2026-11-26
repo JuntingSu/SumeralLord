@@ -23,6 +23,7 @@ export function ComponentMacroEditor({
   chrome: EditorChrome;
 }) {
   const family = api.meta.family;
+  const [dockCollapsed, setDockCollapsed] = useState(false);
   const [selected, setSelected] = useState<SymbolSelect | null>(() => {
     if (family === 'value' && api.state.doc.values[0]) return { kind: 'value', id: api.state.doc.values[0].uid };
     const hole = api.holes.find((entry) => entry.formal) ?? api.holes[0];
@@ -163,8 +164,8 @@ export function ComponentMacroEditor({
                 setSelected({ kind: 'slot', id: name });
                 return name;
               }}
-              collapsed={false}
-              onToggle={() => undefined}
+              collapsed={dockCollapsed}
+              onToggle={() => setDockCollapsed((value) => !value)}
               onLocateNode={locateNode}
             />
           }

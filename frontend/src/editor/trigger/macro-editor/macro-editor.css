@@ -750,16 +750,6 @@
 }
 .mxe-app .dock.collapsed{flex-basis:40px;min-height:40px}
 .mxe-app .dock.collapsed .dock-body{display:none}
-.mxe-app .dock-grip{
-  position:absolute;left:0;right:0;top:-4px;height:8px;
-  cursor:row-resize;z-index:5;
-}
-.mxe-app .dock-grip::after{
-  content:"";position:absolute;left:50%;top:3px;width:34px;height:2px;
-  transform:translateX(-50%);border-radius:2px;background:var(--line-strong);
-  opacity:0;transition:opacity var(--dur-fast) var(--ease);
-}
-.mxe-app .dock:hover .dock-grip::after{opacity:1}
 .mxe-app .dock-head{
   flex:0 0 40px;height:40px;display:flex;align-items:center;gap:6px;
   padding:0 8px 0 12px;border-bottom:1px solid var(--line);
@@ -1029,10 +1019,6 @@
   border:1px dashed var(--line-strong);border-radius:10px;
   padding:18px 14px;text-align:center;color:var(--dim);font-size:11.5px;line-height:1.7;
 }
-.mxe-app .preview-note{
-  font-size:10.5px;color:var(--dim);line-height:1.6;
-  padding:8px 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);
-}
 
 /* ============================================================
    Popover, dialog, toast, scrim
@@ -1126,7 +1112,7 @@
 {font-size:11px;letter-spacing:.06em}
 .mxe-app .dock-title strong,.mxe-app .sym-name,.mxe-app .list-chip{font-size:12px}
 .mxe-app .seg button,.mxe-app .pop-item,.mxe-app .macro-item{font-size:12px}
-.mxe-app .field-hint,.mxe-app .lock-note,.mxe-app .info-foot,.mxe-app .issue,.mxe-app .issue .id,.mxe-app .iface-empty,.mxe-app .pal-empty,.mxe-app .pal-foot,.mxe-app .dock-empty,.mxe-app .preview-note,.mxe-app .insp-note{font-size:12px}
+.mxe-app .field-hint,.mxe-app .lock-note,.mxe-app .info-foot,.mxe-app .issue,.mxe-app .issue .id,.mxe-app .iface-empty,.mxe-app .pal-empty,.mxe-app .pal-foot,.mxe-app .dock-empty,.mxe-app .insp-note{font-size:12px}
 .mxe-app .branch-head .br-meta,.mxe-app .branch-head .br-label,.mxe-app .slot-ref .sr-meta,.mxe-app .deriv-row .dr-acc,.mxe-app .preview-card-head .pc-owner,.mxe-app .preview-card-head .pc-ver,.mxe-app .preset button,.mxe-app .pal-group-head .cn,.mxe-app .dock-group-head .cn,.mxe-app .sec-head .cn,.mxe-app .insp-sec-head,.mxe-app .insp-sec-head .cn,.mxe-app .deriv-head,.mxe-app .drop{font-size:11px;letter-spacing:.06em}
 .mxe-app .armed-bar{font-size:12px}
 

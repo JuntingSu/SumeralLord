@@ -163,9 +163,6 @@ export function StructureColumn({
             <span>{error}</span>
           </div>
         )}
-        <div className="u-psec-foot">
-          每行是一个独立触发器，互不影响；双击行名或点铅笔改名。导入地图时内部 id / 文本 id / 变量 id 会自动加「实例id/」前缀。
-        </div>
       </section>
 
       {active && (
@@ -257,7 +254,6 @@ export function StructureColumn({
               </select>
             </span>
           </label>
-          <div className="u-psec-foot">属性写在当前内部触发器上，对组合外的调用方不可见。</div>
         </section>
       )}
     </div>

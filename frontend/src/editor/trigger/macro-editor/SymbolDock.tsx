@@ -54,7 +54,6 @@ export function SymbolDock({
 
   return (
     <section className={`dock${collapsed ? ' collapsed' : ''}`} aria-label="符号与值组件" data-component="SymbolDock">
-      <div className="dock-grip" aria-hidden="true" />
       <div className="dock-head">
         <div className="dock-title">
           <strong>符号</strong>

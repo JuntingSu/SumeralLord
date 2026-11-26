@@ -112,7 +112,6 @@ export function InfoPanel({
                 </button>
               )}
             </div>
-            <span className="field-hint">素材库与宏选择器使用 4:3 封面；保存时随版本上传。</span>
           </div>
         </section>
 

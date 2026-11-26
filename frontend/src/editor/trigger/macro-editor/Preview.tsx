@@ -201,9 +201,6 @@ export function Preview({
             <span>示例值只用于预览，不会写入宏</span>
           </div>
         </div>
-        <div className="preview-note">
-          预览里的参数控件就是调用方看到的形态。正式触发器里，参数洞由调用方填入，插槽由调用方提供组件。
-        </div>
       </div>
     </section>
   );
