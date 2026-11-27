@@ -151,14 +151,6 @@
   padding-right: 18px;
   appearance: auto;
 }
-.tge-textarea {
-  width: 100%;
-  min-height: 54px;
-  height: auto;
-  padding: 4px 6px;
-  white-space: pre-wrap;
-  resize: vertical;
-}
 .tge-mini {
   min-width: 20px;
   height: 20px;
@@ -174,11 +166,6 @@
   color: #d7dae0;
   border-color: #44506a;
 }
-.tge-mini-on {
-  color: #1b1510;
-  background: var(--tge-value);
-  border-color: #c39a49;
-}
 .tge-sentinel {
   color: var(--tge-dim);
   font-size: 11px;
@@ -193,19 +180,6 @@
 }
 .tge-check input {
   accent-color: var(--tge-condition);
-}
-.tge-pick {
-  height: 24px;
-  max-width: 100%;
-  padding: 0 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: #1c2230;
-  border: 1px dashed #44506a;
-  border-radius: 5px;
-  color: #c9d2e2;
-  font-size: 12px;
 }
 
 /* ---------- 区域 ---------- */
@@ -296,11 +270,6 @@
   align-items: center;
   gap: 8px;
   min-height: 20px;
-}
-.tge-card-title {
-  color: #e2e8f3;
-  font-weight: 600;
-  font-size: 13px;
 }
 .tge-drag-handle {
   color: #59657a;
@@ -427,12 +396,6 @@
 }
 
 /* ---------- 参数 ---------- */
-.tge-params {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
 .tge-param {
   display: inline-flex;
   align-items: center;
@@ -462,12 +425,6 @@
   min-width: 46px;
   padding-right: 16px;
 }
-.tge-path {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
 .tge-path-arg {
   display: inline-flex;
   align-items: center;
@@ -476,13 +433,6 @@
 .tge-arg-key {
   color: var(--tge-dim);
   font-size: 10px;
-}
-.tge-text-vars {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 4px;
-  width: 100%;
 }
 .tge-list {
   display: inline-flex;
@@ -521,9 +471,6 @@
   border-left: 1px solid #4a3f2a;
   color: #a58c58;
   font-size: 11px;
-}
-.tge-source-select {
-  max-width: 12ch;
 }
 
 /* ---------- slot ---------- */
@@ -1021,36 +968,6 @@
 .tge-offset-input .tge-input {
   width: 80px;
 }
-.tge-hex-grid {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.tge-hex-row {
-  display: flex;
-  gap: 2px;
-}
-.tge-hex {
-  width: 40px;
-  height: 24px;
-  border: 1px solid #313b4e;
-  border-radius: 4px;
-  background: #161b25;
-  color: var(--tge-muted);
-  font-size: 9px;
-}
-.tge-hex:hover {
-  border-color: #4a5a78;
-}
-.tge-hex-on {
-  border-color: var(--tge-condition);
-  background: rgba(93, 156, 236, 0.18);
-  color: #d8e6fb;
-}
-.tge-hex-center {
-  color: var(--tge-value);
-}
 .tge-seat-order {
   display: flex;
   flex-direction: column;
@@ -1150,109 +1067,17 @@
 }
 
 /* ---------- 宏三栏 ---------- */
-.tge-macro-layout {
-  display: grid;
-  grid-template-columns: 2fr 4fr 4fr;
-  gap: 10px;
-  min-height: 520px;
-  color: var(--tge-text);
-  font: 13px/1.5 "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
-}
 .tge-macro-nav,
-.tge-macro-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  background: var(--tge-panel);
-  border: 1px solid var(--tge-line);
-  border-radius: var(--tge-radius);
-  overflow: auto;
-}
-.tge-macro-center {
-  min-width: 0;
-}
 .tge-macro-nav-head,
-.tge-meta-head {
-  margin-top: 4px;
-  color: var(--tge-muted);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-.tge-nav-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  background: #161b25;
-  border: 1px solid #2a3446;
-  border-radius: 5px;
-  color: #c9d2e2;
-  font-size: 12px;
-  text-align: left;
-}
-.tge-nav-item-on {
-  border-color: var(--tge-condition);
-  background: rgba(93, 156, 236, 0.12);
-}
-.tge-nav-ver {
-  color: var(--tge-value);
-  font-size: 10px;
-}
-.tge-nav-empty {
-  padding: 8px 4px;
-  color: var(--tge-dim);
-  font-size: 11px;
-}
-.tge-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--tge-muted);
-  font-size: 11px;
-}
-.tge-meta-row > span {
-  width: 46px;
-  flex: none;
-}
 .tge-meta-row .tge-input {
   flex: 1;
   min-width: 0;
 }
 .tge-slot-def,
-.tge-seg-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
 .tge-slot-def .tge-input,
 .tge-seg-row .tge-input {
   flex: 1;
   min-width: 0;
-}
-.tge-seg-add {
-  display: flex;
-  gap: 4px;
-}
-.tge-display-preview {
-  padding: 5px 8px;
-  background: #161b25;
-  border: 1px solid #2a3446;
-  border-radius: 5px;
-  color: var(--tge-value);
-  font-size: 12px;
-}
-.tge-meta-issues {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 5px 8px;
-  background: #141a24;
-  border: 1px solid #313b4e;
-  border-radius: 5px;
-  color: var(--tge-muted);
-  font-size: 11px;
 }
 
 /* 宏/地形宿主容器同样使用编辑器字体与盒模型（内部样式仍全部 .tge-*） */

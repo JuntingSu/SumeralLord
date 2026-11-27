@@ -1315,20 +1315,8 @@
 }
 
 /* 参数菜单（挂在句子 socket 旁）。 */
-.mxe-param-pop {
-  min-width: 250px;
-  max-width: 330px;
-}
 .mxe-param-pop .pop-scroll {
   max-height: min(46vh, 380px);
-}
-.mxe-param-pop .mxe-pop-headline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 7px 2px;
-  color: var(--muted);
-  font-size: 11px;
 }
 .mxe-param-pop .mxe-pop-headline .mono {
   margin-left: auto;
