@@ -75,7 +75,7 @@ export function AssetGallery({
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="搜索素材名 / tag"
-          className="w-full max-w-xs rounded bg-slate-800 px-3 py-2 text-sm text-white outline-none ring-1 ring-slate-700 focus:ring-2 focus:ring-emerald-500"
+          className="w-full min-w-0 max-w-none rounded bg-slate-800 px-3 py-2 text-sm text-white outline-none ring-1 ring-slate-700 focus:ring-2 focus:ring-emerald-500 sm:max-w-xs"
         />
         <div className="ml-auto flex items-center gap-2 text-sm text-slate-400">
           {showKindFilter ? (
@@ -135,10 +135,13 @@ export function AssetGallery({
         <div className="py-12 text-center text-sm text-slate-500">{emptyText}</div>
       ) : null}
 
-      <div className="flex flex-col items-center gap-2">
-        <PaginationBar page={page} totalPages={totalPages} onChange={setPage} />
-        {result ? <span className="text-xs text-slate-500">共 {result.total} 个素材</span> : null}
-      </div>
+      {/* 空结果时不显示分页条与总数，避免「共 0 个素材」孤零零挂在空状态下面 */}
+      {result && result.total > 0 ? (
+        <div className="flex flex-col items-center gap-2">
+          <PaginationBar page={page} totalPages={totalPages} onChange={setPage} />
+          <span className="text-xs text-slate-500">共 {result.total} 个素材</span>
+        </div>
+      ) : null}
 
       {selected ? (
         <AssetDetailDialog

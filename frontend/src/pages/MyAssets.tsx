@@ -54,7 +54,7 @@ export default function MyAssets() {
           </Link>
           <h1 className="text-sm font-medium text-slate-300">我的素材库</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Link
             to="/profile/assets/community"
             className="rounded bg-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-600"

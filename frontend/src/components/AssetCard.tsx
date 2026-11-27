@@ -37,7 +37,7 @@ export function AssetCard({ asset, onClick, mode = 'mine', heat }: Props) {
     >
       <div className="relative flex h-36 items-center justify-center overflow-hidden bg-slate-900/60">
         {icon ? (
-          <img src={icon} alt="" className="h-28 w-24 object-contain" draggable={false} />
+          <img src={icon} alt="" className="h-32 w-32 object-contain" draggable={false} />
         ) : (
           <div className="flex h-24 w-20 items-center justify-center rounded-lg border border-dashed border-slate-600 text-2xl text-slate-500">
             {asset.kind === 'terrain' ? '◇' : '⚡'}
@@ -74,7 +74,7 @@ export function AssetCard({ asset, onClick, mode = 'mine', heat }: Props) {
           ) : null}
         </div>
         {asset.tags.length > 0 ? (
-          <div className="mt-0.5 flex flex-wrap gap-1">
+          <div className="mt-auto flex flex-wrap gap-1 pt-0.5">
             {asset.tags.slice(0, 3).map((tag) => (
               <span key={tag} className="rounded bg-slate-700/80 px-1.5 py-0.5 text-[10px] text-slate-300">
                 {tag}
