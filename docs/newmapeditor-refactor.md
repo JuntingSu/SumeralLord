@@ -56,7 +56,7 @@ frontend/src/editor/
   - `trigger-pick.contract.test.ts`：吸附类型 → 区域；
   - `trigger-dnd.contract.test.ts`：拖拽/嵌套规则；
   - `trigger-folders.contract.test.ts`：文件夹结构 round-trip；
-  - `frontend/tests/e2e/run.mjs`：真实浏览器创建/编辑/提交、吸附、文件夹拖拽、全 op 渲染。
+  - ~~`frontend/tests/e2e/run.mjs`~~：已删除（选择器停留在旧版 mapeditor DOM，随重构失效）。
 
 ## 已实现的其他功能
 

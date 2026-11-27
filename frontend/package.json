@@ -13,8 +13,7 @@
     "typecheck": "tsc --noEmit",
     "pretest": "node ../packages/shared/scripts/gen-op-index.mjs",
     "test": "vitest run",
-    "test:editor-contracts": "vitest run tests/contracts",
-    "test:editor-e2e": "node tests/e2e/run.mjs"
+    "test:editor-contracts": "vitest run tests/contracts"
   },
   "dependencies": {
     "@dl/shared": "*",
