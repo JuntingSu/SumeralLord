@@ -1113,20 +1113,6 @@
 .nle-app .nle-mobile-title .save-state.dirty .dot {
   background: var(--warn);
 }
-.nle-app .nle-kv {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 28px;
-  font-size: 12px;
-}
-.nle-app .nle-kv .k {
-  color: var(--muted);
-  flex: 1;
-}
-.nle-app .nle-kv .v {
-  color: var(--text-soft);
-}
 .nle-app .nle-map-foot {
   display: flex;
   align-items: center;
@@ -1861,9 +1847,6 @@
 }
 .nle-app .nle-modal-lg {
   width: min(760px, 94vw);
-}
-.nle-app .nle-modal-xl {
-  width: min(920px, 94vw);
 }
 .nle-app .nle-modal-head {
   flex: none;

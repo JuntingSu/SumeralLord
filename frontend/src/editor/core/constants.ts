@@ -21,20 +21,8 @@ export const TERRAIN_COLORS: Record<number, string> = {
   [TERRAIN.VOID]: 'transparent',
 };
 
-/** 地形贴图文件名（static/terrain/terrain_{name}.png；虚空无贴图） */
-const TERRAIN_IMAGE_FILES: Record<number, string> = {
-  [TERRAIN.PLAIN]: 'plain',
-  [TERRAIN.CITY]: 'city',
-  [TERRAIN.OCEAN]: 'ocean',
-  [TERRAIN.MOUNTAIN]: 'mountain',
-};
-
-export const TERRAIN_IMAGE_KEYS = Object.keys(TERRAIN_IMAGE_FILES).map(Number);
-
-export function terrainImage(terrain: number): string | null {
-  const name = TERRAIN_IMAGE_FILES[terrain];
-  return name ? `/static/terrain/terrain_${name}.png` : null;
-}
+/** 地形贴图：唯一实现在 lib/terrain.ts，这里只做本层命名导出 */
+export { TERRAIN_TEXTURE_KEYS as TERRAIN_IMAGE_KEYS, terrainImgUrl as terrainImage } from '../../lib/terrain';
 
 /** 据点金环 */
 export const CITY_RING = '#f2c14a';
