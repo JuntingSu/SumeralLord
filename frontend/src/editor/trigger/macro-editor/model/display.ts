@@ -115,6 +115,3 @@ export function normalizeSegments(segments: EditableSegment[]): EditableSegment[
   return out;
 }
 
-export function hasContent(segments: readonly EditableSegment[]): boolean {
-  return displayText(segments).trim().length > 0;
-}

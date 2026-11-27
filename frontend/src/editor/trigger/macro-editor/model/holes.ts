@@ -155,11 +155,6 @@ export function collectHoleOccurrencesForRoots(
   return map;
 }
 
-/** hole 出现位置：只统计正式宏体（condition/effects/value 根）可达的节点。 */
-export function collectHoleOccurrences(doc: EditorDoc, meta: MacroMeta): Map<string, HoleOccurrence[]> {
-  return collectHoleOccurrencesForRoots(doc, bodyRoots(doc, meta));
-}
-
 export interface HoleDefaults {
   orphanHoles?: readonly string[];
   holeDefaults?: Record<string, TypeId>;
@@ -224,14 +219,6 @@ export function collectSlotUsageForRoots(
 
 export function collectSlotUsage(doc: EditorDoc, meta: MacroMeta): Map<string, number> {
   return collectSlotUsageForRoots(doc, bodyRoots(doc, meta));
-}
-
-function displayParamCounts(segments: readonly DisplaySegment[], counts = new Map<string, number>()): Map<string, number> {
-  for (const segment of segments) {
-    if (segment.kind === 'param') counts.set(segment.key, (counts.get(segment.key) ?? 0) + 1);
-    else if (segment.kind === 'group') displayParamCounts(segment.segments, counts);
-  }
-  return counts;
 }
 
 export function displaySlotRefs(segments: readonly DisplaySegment[]): string[] {
@@ -348,20 +335,6 @@ export function countReferencesForRoots(
   return counts;
 }
 
-/** 正式洞（进入宏体）的展示引用计数；游离洞不可用于展示文本。 */
-export function holeDisplayCounts(_doc: EditorDoc, meta: MacroMeta): Map<string, number> {
-  return displayParamCounts(meta.display.template);
-}
-
-/** 多个展示模板（触发器组合的 when + then）合并后的参数引用计数。 */
-export function displayParamCountsForTemplates(
-  templates: readonly (readonly DisplaySegment[])[],
-): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const template of templates) displayParamCounts(template, counts);
-  return counts;
-}
-
 export function nextHoleName(holes: readonly HoleInfo[]): string {
   const used = new Set(holes.map((hole) => hole.name));
   let index = holes.length + 1;
@@ -369,22 +342,7 @@ export function nextHoleName(holes: readonly HoleInfo[]): string {
   return `参数${index}`;
 }
 
-/** 洞改名时用于排除不兼容注释：空类型（游离）视为兼容。 */
-export function compatibleHoleNames(holes: readonly HoleInfo[], accepted: readonly TypeId[] | null): string[] {
-  if (!accepted || accepted.length === 0) return holes.map((hole) => hole.name);
-  return holes
-    .filter((hole) => {
-      if (hole.types.length === 0) return true;
-      return hole.types.some((left) => accepted.some((right) => intersectTypes(left, right) !== undefined));
-    })
-    .map((hole) => hole.name);
-}
-
 export function findHole(holes: readonly HoleInfo[], name: string): HoleInfo | undefined {
   return holes.find((hole) => hole.name === name);
 }
 
-/** 宏体内使用某个洞的参数位（用于检查器定位）。 */
-export function firstHoleOccurrence(holes: readonly HoleInfo[], name: string): HoleOccurrence | undefined {
-  return findHole(holes, name)?.occurrences[0];
-}

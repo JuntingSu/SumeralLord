@@ -7,10 +7,6 @@ export function famName(family: ComponentFamily): string {
   return '值';
 }
 
-export function famIcon(family: ComponentFamily): 'condition' | 'effect' | 'value' {
-  return family;
-}
-
 const TYPE_LABEL: Record<string, string> = {
   int: '整数',
   bool: '布尔',
@@ -46,10 +42,6 @@ export function typeLabel(type: TypeId | undefined): string {
 
 export function slotCardinalityLabel(slot: SlotDef): string {
   return `${slot.cardinality === 'list' ? '列表' : '单个'}${slot.optional ? ' · 可空' : ' · 必填'}`;
-}
-
-export function slotKindLabel(slot: SlotDef): string {
-  return slot.slotKind === 'condition' ? '条件' : '效果';
 }
 
 export function kindLabel(kind: 'component' | 'fragment' | 'trigger'): string {
