@@ -15,12 +15,12 @@ import { MockWsServer } from '../mock/wsServer';
 import { fetchGameMeta, fetchGameResult } from '../api/game';
 import { getRoom } from '../api/room';
 import type { GameResultData } from '@dl/shared';
-import { computeFog, type FogLevel } from '../game/fog';
 import { formatClock } from '../game/timer';
 import { EventAnimator } from '../canvas/animator';
 import { flagImgUrl } from '../lib/flags';
 import { seatColor } from '../lib/seatColors';
 import { nextSelectedTile } from '../lib/nextSelectedTile';
+import { useFog } from '../game/useFog';
 import { useNarrowScreen } from '../lib/useNarrowScreen';
 import { shouldAutoSkipPhase } from '../game/dim';
 import BoardCanvas, { INITIAL_TILE_WIDTH_PX, type BoardCanvasHandle } from '../components/BoardCanvas';
@@ -55,7 +55,6 @@ export default function Game() {
 
   const [selected, setSelected] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
-  const [exploredMemo, setExploredMemo] = useState<Set<number>>(new Set());
   const [terrainMemo, setTerrainMemo] = useState<number[] | null>(null);
   const addPointRef = useRef<{ timer: number | null; accumulated: number; lastSend: number }>({
     timer: null,
@@ -291,47 +290,7 @@ export default function Game() {
   }, [board, mySeat, isSpectator, gameOver, fatal, appliedEventId]);
 
   // ---------- 迷雾 ----------
-  const fogEnabled = fogMode && !isSpectator;
-  const mySoldierTiles = useMemo(() => {
-    if (!board || mySeat === null) return [];
-    const tiles: number[] = [];
-    board.tiles.forEach((t, i) => {
-      if (t.soldier && t.soldier.owner === mySeat) tiles.push(i);
-    });
-    return tiles;
-  }, [board, mySeat]);
-  const fogLevels: FogLevel[] | null = useMemo(() => {
-    if (!board) return null;
-    return computeFog(
-      board.rows,
-      board.columns,
-      board.cylindrical,
-      mySoldierTiles,
-      fogEnabled,
-      exploredMemo,
-      board.fogOverrides,
-      (i) => board.tiles[i].terrain,
-      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
-    ).levels;
-  }, [board, mySoldierTiles, fogEnabled, exploredMemo, map]);
-  const fogActive = !isSpectator && (fogEnabled || (fogLevels?.some((l) => l !== 'visible') ?? false));
-  // 跨回合已探索记忆（渲染期外更新）
-  useEffect(() => {
-    if (!board) return;
-    const { explored } = computeFog(
-      board.rows,
-      board.columns,
-      board.cylindrical,
-      mySoldierTiles,
-      fogEnabled,
-      exploredMemo,
-      board.fogOverrides,
-      (i) => board.tiles[i].terrain,
-      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
-    );
-    setExploredMemo(explored);
-  }, [board, mySoldierTiles, fogEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  const { fogLevels, fogActive } = useFog({ board, map, mySeat, isSpectator, fogMode });
   // 迷雾地形快照：可见时更新，迷雾中沿用上次看到的地形
   const initialTerrain = useMemo(
     () => map?.battlefield.map((t) => t[0]) ?? null,

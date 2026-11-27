@@ -20,11 +20,11 @@ import { PveTransport } from '../game/pveTransport';
 import { createMctsPlanner, type PveAiPlanner } from '../game/pveAi';
 import { deletePveSave, getPveWeights, savePveGame } from '../api/pve';
 import { ApiError } from '../api/client';
-import { computeFog, type FogLevel } from '../game/fog';
 import { EventAnimator } from '../canvas/animator';
 import { flagImgUrl } from '../lib/flags';
 import { seatColor } from '../lib/seatColors';
 import { nextSelectedTile } from '../lib/nextSelectedTile';
+import { useFog } from '../game/useFog';
 import { useNarrowScreen } from '../lib/useNarrowScreen';
 import { shouldAutoSkipPhase } from '../game/dim';
 import BoardCanvas, { INITIAL_TILE_WIDTH_PX, type BoardCanvasHandle } from '../components/BoardCanvas';
@@ -102,7 +102,6 @@ export default function PveGame() {
 
   const [selected, setSelected] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
-  const [exploredMemo, setExploredMemo] = useState<Set<number>>(new Set());
   const [terrainMemo, setTerrainMemo] = useState<number[] | null>(null);
   const addPointRef = useRef<{ timer: number | null; accumulated: number; lastSend: number }>({
     timer: null,
@@ -394,46 +393,7 @@ export default function PveGame() {
   }, [systemNotices]);
 
   // ---------- 迷雾 ----------
-  const fogEnabled = fogMode && !isSpectator;
-  const mySoldierTiles = useMemo(() => {
-    if (!board || mySeat === null) return [];
-    const tiles: number[] = [];
-    board.tiles.forEach((t, i) => {
-      if (t.soldier && t.soldier.owner === mySeat) tiles.push(i);
-    });
-    return tiles;
-  }, [board, mySeat]);
-  const fogLevels: FogLevel[] | null = useMemo(() => {
-    if (!board) return null;
-    return computeFog(
-      board.rows,
-      board.columns,
-      board.cylindrical,
-      mySoldierTiles,
-      fogEnabled,
-      exploredMemo,
-      board.fogOverrides,
-      (i) => board.tiles[i].terrain,
-      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
-    ).levels;
-  }, [board, mySoldierTiles, fogEnabled, exploredMemo, map]);
-  useEffect(() => {
-    if (!board) return;
-    const { explored } = computeFog(
-      board.rows,
-      board.columns,
-      board.cylindrical,
-      mySoldierTiles,
-      fogEnabled,
-      exploredMemo,
-      board.fogOverrides,
-      (i) => board.tiles[i].terrain,
-      (map as (MapFullData & { terrain_defs?: TerrainRuntimeDef[] }) | null)?.terrain_defs ?? null,
-    );
-    setExploredMemo(explored);
-  }, [board, mySoldierTiles, fogEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fogActive = !isSpectator && (fogEnabled || (fogLevels?.some((l) => l !== 'visible') ?? false));
-
+  const { fogLevels, fogActive } = useFog({ board, map, mySeat, isSpectator, fogMode });
   // 迷雾地形快照：可见时更新，迷雾中沿用上次看到的地形
   const initialTerrain = useMemo(
     () => map?.battlefield.map((t) => t[0]) ?? null,
@@ -474,7 +434,6 @@ export default function PveGame() {
   useEffect(() => {
     if (prevMySeatRef.current === mySeat) return;
     prevMySeatRef.current = mySeat;
-    setExploredMemo(new Set());
     setTerrainMemo(null);
     setSelected(null);
     setHovered(null);
@@ -624,7 +583,6 @@ export default function PveGame() {
     useGame.getState().undoLastIntent();
     animatorRef.current?.reset();
     setSelected(null);
-    setExploredMemo(new Set());
     setKillFloats([]);
     announceQueueRef.current = [];
     setAnnounceText(null);
@@ -690,7 +648,6 @@ export default function PveGame() {
     if (!base) return;
     animatorRef.current?.reset();
     setSelected(null);
-    setExploredMemo(new Set());
     setKillFloats([]);
     announceQueueRef.current = [];
     setAnnounceText(null);
