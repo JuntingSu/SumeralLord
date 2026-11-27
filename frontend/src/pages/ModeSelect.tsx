@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../stores/auth';
 import { PVE_TEST_MODE_KEY, PVE_TEST_ORIGIN_KEY } from '../editor/core/handoff';
 import { avatarUrl } from '../lib/flags';
+import { PAGE_SHELL } from '../lib/uiClasses';
 
 const CARD = 'group flex h-40 flex-col justify-between rounded-2xl border border-slate-700 bg-slate-800 p-5 text-left transition-colors';
 
@@ -18,7 +19,7 @@ export default function ModeSelect() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
+    <div className={PAGE_SHELL}>
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 pb-2 pt-8">
         <div className="flex items-center gap-3">
           {user && (

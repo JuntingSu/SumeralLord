@@ -4,6 +4,7 @@ import type { AssetSort } from '@dl/shared';
 import { AssetGallery, type AssetGallerySort } from '../components/AssetGallery';
 import { listAssets, subscribeAsset, unsubscribeAsset } from '../api/assets';
 import { useAuth } from '../stores/auth';
+import { BTN_BACK, PAGE_SHELL } from '../lib/uiClasses';
 
 const SORTS: AssetGallerySort[] = [
   { value: 'recent', label: '最近更新' },
@@ -40,12 +41,12 @@ export default function CommunityAssets() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
+    <div className={PAGE_SHELL}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <Link
             to="/profile/assets"
-            className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600"
+            className={BTN_BACK}
           >
             ← 我的素材库
           </Link>

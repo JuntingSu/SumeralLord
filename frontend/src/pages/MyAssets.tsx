@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AssetSort } from '@dl/shared';
 import { AssetGallery, type AssetGallerySort } from '../components/AssetGallery';
+import { BTN_BACK, PAGE_SHELL } from '../lib/uiClasses';
 import {
   listAssets,
   publishAsset,
@@ -45,10 +46,10 @@ export default function MyAssets() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
+    <div className={PAGE_SHELL}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Link to="/profile" className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600">
+          <Link to="/profile" className={BTN_BACK}>
             ← 个人中心
           </Link>
           <h1 className="text-sm font-medium text-slate-300">我的素材库</h1>

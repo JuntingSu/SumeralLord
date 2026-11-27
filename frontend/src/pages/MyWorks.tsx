@@ -4,6 +4,7 @@ import type { UserMapSort } from '@dl/shared';
 import { MapGallery, type MapGallerySort } from '../components/MapGallery';
 import type { GalleryMapMeta } from '../components/MapCard';
 import { getUserMapPreview, listMyMaps, publishUserMap } from '../api/userMaps';
+import { BTN_BACK, PAGE_HEADER, PAGE_SHELL } from '../lib/uiClasses';
 
 const SORTS: MapGallerySort[] = [
   { value: 'recent', label: '最近更新' },
@@ -41,12 +42,12 @@ export default function MyWorks() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
-      <header className="flex items-center justify-between border-b border-slate-700 px-6 py-3">
+    <div className={PAGE_SHELL}>
+      <header className={PAGE_HEADER}>
         <div className="flex items-center gap-3">
           <Link
             to="/profile"
-            className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600"
+            className={BTN_BACK}
           >
             ← 个人中心
           </Link>

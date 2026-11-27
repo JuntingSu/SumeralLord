@@ -5,6 +5,7 @@ import type { LeaderboardResult } from '@dl/shared';
 import { fetchLeaderboard } from '../api/leaderboard';
 import { useAuth } from '../stores/auth';
 import { avatarUrl } from '../lib/flags';
+import { BTN_BACK, PAGE_HEADER, PAGE_MAIN, PAGE_SHELL, PAGE_TITLE } from '../lib/uiClasses';
 
 type BoardType = 'score' | 'matches';
 
@@ -31,14 +32,14 @@ export default function Leaderboard() {
   }, [type]);
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
-      <header className="flex items-center justify-between border-b border-slate-700 px-6 py-3">
-        <h1 className="text-lg font-bold">排行榜</h1>
-        <Link to="/lobby" className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600">
+    <div className={PAGE_SHELL}>
+      <header className={PAGE_HEADER}>
+        <h1 className={PAGE_TITLE}>排行榜</h1>
+        <Link to="/lobby" className={BTN_BACK}>
           ← 返回大厅
         </Link>
       </header>
-      <main className="mx-auto max-w-4xl px-6 py-6">
+      <main className={PAGE_MAIN}>
         <div className="mb-4 flex gap-2">
           {(['score', 'matches'] as const).map((t) => (
             <button

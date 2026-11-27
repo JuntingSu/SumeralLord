@@ -11,6 +11,7 @@ import { useLobby } from '../stores/lobby';
 import HexMapPreview from '../components/HexMapPreview';
 import MapPicker from '../components/MapPicker';
 import MapSourceTabs, { type MapSourceTab } from '../components/MapSourceTabs';
+import { PAGE_SHELL } from '../lib/uiClasses';
 
 export default function CreateRoom() {
   const navigate = useNavigate();
@@ -91,7 +92,7 @@ export default function CreateRoom() {
   const labelCls = 'mb-1 block text-sm text-slate-300';
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
+    <div className={PAGE_SHELL}>
       <header className="border-b border-slate-700 px-6 py-4">
         <Link to="/lobby" className="text-sm text-emerald-400 hover:underline">
           ← 返回大厅

@@ -5,6 +5,7 @@ import { useAuth } from '../stores/auth';
 import { avatarUrl } from '../lib/flags';
 import { randomizeSkin } from '../api/users';
 import { ApiError } from '../api/client';
+import { BTN_BACK, PAGE_HEADER, PAGE_SHELL, PAGE_TITLE } from '../lib/uiClasses';
 
 export default function Profile() {
   const user = useAuth((s) => s.user);
@@ -39,15 +40,15 @@ export default function Profile() {
   const skinSrc = user ? `${avatarUrl(user.id, user.flag, user.hasSkin)}${skinBust ? `?t=${skinBust}` : ''}` : '';
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
-      <header className="flex items-center justify-between border-b border-slate-700 px-6 py-3">
+    <div className={PAGE_SHELL}>
+      <header className={PAGE_HEADER}>
         <div className="flex items-center gap-3">
           <Link to="/modes" className="text-sm text-emerald-400 hover:underline">
             ← 模式选择
           </Link>
-          <h1 className="text-lg font-bold">个人中心</h1>
+          <h1 className={PAGE_TITLE}>个人中心</h1>
         </div>
-        <Link to="/lobby" className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600">
+        <Link to="/lobby" className={BTN_BACK}>
           ← 返回大厅
         </Link>
       </header>

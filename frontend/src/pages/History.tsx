@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { MatchRecord, UserPublic } from '@dl/shared';
 import { fetchHistory, fetchMe } from '../api/users';
 import { useAuth } from '../stores/auth';
+import { BTN_BACK, PAGE_HEADER, PAGE_MAIN, PAGE_SHELL, PAGE_TITLE } from '../lib/uiClasses';
 
 function formatTime(ts: number): string {
   const d = new Date(ts);
@@ -41,14 +42,14 @@ export default function History() {
   const winCount = history?.filter((h) => !h.aborted && h.winners.includes(String(me?.id))).length ?? 0;
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
-      <header className="flex items-center justify-between border-b border-slate-700 px-6 py-3">
-        <h1 className="text-lg font-bold">我的战绩</h1>
-        <Link to="/lobby" className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600">
+    <div className={PAGE_SHELL}>
+      <header className={PAGE_HEADER}>
+        <h1 className={PAGE_TITLE}>我的战绩</h1>
+        <Link to="/lobby" className={BTN_BACK}>
           ← 返回大厅
         </Link>
       </header>
-      <main className="mx-auto max-w-4xl px-6 py-6">
+      <main className={PAGE_MAIN}>
         {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
         {meStats && history !== null && (
           <p className="mb-4 text-sm text-slate-400">

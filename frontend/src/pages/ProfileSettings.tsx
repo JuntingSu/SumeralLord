@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { updateProfile } from '../api/users';
 import { ApiError } from '../api/client';
 import { useAuth } from '../stores/auth';
+import { BTN_BACK, PAGE_HEADER, PAGE_SHELL, PAGE_TITLE } from '../lib/uiClasses';
 
 const inputCls = 'w-full rounded bg-slate-700 px-3 py-2 text-white outline-none focus:ring-2 focus:ring-emerald-500';
 const labelCls = 'mb-1 block text-sm text-slate-300';
@@ -62,10 +63,10 @@ export default function ProfileSettings() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
-      <header className="flex items-center justify-between border-b border-slate-700 px-6 py-3">
-        <h1 className="text-lg font-bold">个人信息</h1>
-        <Link to="/profile" className="rounded bg-slate-700 px-3 py-1 text-sm text-slate-200 hover:bg-slate-600">
+    <div className={PAGE_SHELL}>
+      <header className={PAGE_HEADER}>
+        <h1 className={PAGE_TITLE}>个人信息</h1>
+        <Link to="/profile" className={BTN_BACK}>
           ← 返回个人中心
         </Link>
       </header>

@@ -18,6 +18,7 @@ import { AssetDetailDialog } from '../components/AssetDetailDialog';
 import { MapCard, type GalleryMapMeta } from '../components/MapCard';
 import { MapPreviewDialog } from '../components/MapPreviewDialog';
 import { PaginationBar } from '../components/PaginationBar';
+import { PAGE_SHELL } from '../lib/uiClasses';
 
 const PAGE_SIZE = 12;
 
@@ -141,7 +142,7 @@ export default function Workshop() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
+    <div className={PAGE_SHELL}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <Link to="/modes" className="text-sm text-emerald-400 hover:underline">
