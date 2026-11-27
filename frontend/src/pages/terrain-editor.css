@@ -1,6 +1,6 @@
 /* 地形编辑器：复用 macro-editor 的仪表盘 token/顶栏/表单，只补地形专用区域。 */
 .tre-app {
-  --info-w: 320px;
+  --info-w: 280px;
   --right-w: 378px;
   --publish: #237a4d;
   --publish-hover: #1f6d43;
@@ -67,29 +67,6 @@
 .tre-terrain-switch .chev {
   color: var(--dim);
   display: flex;
-}
-.tre-version-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 5px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-soft);
-  white-space: nowrap;
-}
-.tre-version-chip .dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--warn);
-}
-.tre-version-chip[data-state="published"] .dot {
-  background: var(--ok);
 }
 .tre-inspector-toggle {
   display: none;
@@ -443,6 +420,25 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+/* 图标按钮内藏原生取色器：外观里的「回退色」行走这个入口 */
+.tre-file-pick {
+  position: relative;
+  overflow: hidden;
+}
+.tre-file-pick input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tre-file-pick:has(input[type="color"]:disabled) {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 .tre-inf-btn {
   width: 26px;
   height: 28px;
@@ -606,21 +602,6 @@
   width: 14px;
   height: 16px;
   vertical-align: -3px;
-}
-.tre-move-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--text-soft);
-}
-.tre-move-summary .num {
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-.tre-move-summary .cap {
-  font-size: 10px;
-  color: var(--dim);
 }
 
 /* ---------- pop menu ---------- */
@@ -1038,6 +1019,27 @@
   display: flex;
 }
 
+/* ---------- basic info view ---------- */
+/* 基础属性/失活/外观 原为两侧窄轨控件，进中栏后按窄轨两列复刻，宽度不足时自动折行 */
+.tre-basic-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 16px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
+}
+.tre-basic-col {
+  flex: 1 1 300px;
+  max-width: 380px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
 /* ---------- rules view ---------- */
 .tre-rules-view {
   flex: 1;
@@ -1159,6 +1161,10 @@
 .tre-right .panel-scroll {
   padding: 14px 16px 28px;
   gap: 18px;
+  overflow: hidden;
+}
+.tre-right .panel-scroll > .tre-specimen-card {
+  flex: none;
 }
 .tre-right .panel-head .icon-btn {
   display: none;
@@ -1185,8 +1191,6 @@
   display: grid;
   place-items: center;
   padding: 6px;
-}
-.tre-specimen-wrap[data-bg="grid"] {
   background-color: #151a23;
   background-image:
     linear-gradient(45deg, #1c2330 25%, transparent 25%),
@@ -1196,91 +1200,15 @@
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
-.tre-specimen-wrap[data-bg="dark"] {
-  background: var(--bg);
-}
-.tre-specimen-wrap[data-bg="light"] {
-  background: #dfe6ef;
-}
 .tre-specimen {
   display: block;
   width: 100%;
   height: auto;
   max-height: 238px;
 }
-.tre-specimen-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.tre-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-2);
-}
-.tre-seg button {
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 4px;
-  font-size: 10px;
-  color: var(--dim);
-  white-space: nowrap;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.tre-seg button:hover {
-  color: var(--text);
-}
-.tre-seg button.on {
-  background: var(--card-2);
-  color: var(--text-soft);
-}
 .tre-specimen-label {
   font-size: 10px;
   color: var(--dim);
-}
-.tre-skin-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.tre-skin-meta {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--dim);
-}
-.tre-color-well {
-  width: 34px;
-  height: 28px;
-  flex: none;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-2);
-  overflow: hidden;
-  cursor: pointer;
-}
-.tre-color-well input[type="color"] {
-  width: 46px;
-  height: 40px;
-  margin: -6px;
-  border: 0;
-  padding: 0;
-  background: none;
-  cursor: pointer;
-}
-.tre-color-value {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-soft);
-  letter-spacing: 0.04em;
 }
 .tre-preview-row {
   display: flex;
@@ -1334,6 +1262,20 @@
 .tre-check-list {
   display: flex;
   flex-direction: column;
+}
+/* 右栏整体不滚动：仅在发布检查内容超出时让它自己滚，样张保持可见 */
+.tre-check-sec {
+  flex: 1;
+  min-height: 0;
+}
+.tre-check-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 .tre-check-item {
   display: flex;
@@ -1404,34 +1346,11 @@
   background: var(--surface-2);
   padding: 9px;
 }
-.tre-publish-box .row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.tre-publish-box .row .btn {
-  flex: 1;
-}
 .tre-publish-box .note {
   margin-top: 7px;
   font-size: 9.5px;
   line-height: 1.5;
   color: var(--dim);
-}
-.tre-version-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 0;
-  font-size: 10px;
-  color: var(--dim);
-}
-.tre-version-line b {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-soft);
-  font-weight: 500;
 }
 
 /* ---------- texture modal ---------- */
@@ -1560,7 +1479,7 @@
 /* ---------- responsive ---------- */
 @media (max-width: 1200px) {
   .tre-work {
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: 280px minmax(0, 1fr);
   }
   .tre-right {
     position: absolute;
@@ -1627,6 +1546,18 @@
   .tre-right .panel-scroll {
     overflow: visible;
   }
+  /* 堆叠布局下基础信息跟文档一起滚，避免中栏内嵌滚动条 */
+  .tre-basic-view {
+    flex: none;
+    overflow: visible;
+  }
+  /* 堆叠布局下右栏也交给整页滚动，发布检查不再自己滚 */
+  .tre-check-sec {
+    flex: none;
+  }
+  .tre-check-body {
+    overflow: visible;
+  }
   .tre-rules-view {
     min-height: 700px;
   }
@@ -1674,7 +1605,6 @@
 @media (max-width: 640px) {
   .tre-app .brand-name,
   .tre-app .save-state,
-  .tre-version-chip,
   .tre-app .crumbs {
     display: none;
   }
@@ -1718,9 +1648,6 @@
   }
   .tre-specimen-wrap {
     margin: 0 auto;
-  }
-  .tre-seg button {
-    font-size: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

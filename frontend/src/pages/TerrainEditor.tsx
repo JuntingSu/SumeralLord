@@ -47,7 +47,7 @@ import { terrainImgUrl } from '../lib/terrain';
 import '../editor/trigger/macro-editor/macro-editor.css';
 import './terrain-editor.css';
 
-type ToolTab = 'neighbor' | 'rules';
+type ToolTab = 'basic' | 'neighbor' | 'rules';
 type Side = 'in' | 'out';
 type TextureTarget = 'texture' | 'preview';
 
@@ -338,12 +338,11 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
   const [savedAsset, setSavedAsset] = useState<AssetDetail | null>(null);
   const [idSuffix, setIdSuffix] = useState(randomSuffix);
   const [dirty, setDirty] = useState(false);
-  const [activeTab, setActiveTab] = useState<ToolTab>('neighbor');
+  const [activeTab, setActiveTab] = useState<ToolTab>('basic');
   const [activeSides, setActiveSides] = useState<Side[]>(['in', 'out']);
   const [hover, setHover] = useState<RelativeHover | null>(null);
   const [showCoords, setShowCoords] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [specimenBg, setSpecimenBg] = useState<'grid' | 'dark' | 'light'>('grid');
   const [textureTarget, setTextureTarget] = useState<TextureTarget | null>(null);
   const [tokenMenu, setTokenMenu] = useState<TokenMenuState | null>(null);
   const [tagText, setTagText] = useState('');
@@ -356,7 +355,6 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
 
   const formDisabled = readOnly || pinnedVersion !== null;
   const logicalVersion = savedAsset?.version ?? 1;
-  const latestPublished = savedAsset?.latestPublishedVersion ?? null;
   const hasPublished = !!savedAsset?.hasPublished;
   const legacyId = !!savedAsset && !savedAsset.id.startsWith('terrain_');
   const lockedId = formDisabled || hasPublished;
@@ -718,13 +716,6 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
 
   const name = draft.name.trim() || '未命名';
   const author = savedAsset?.author ?? user?.username ?? '—';
-  const versionText = formDisabled
-    ? `只读 v${savedAsset?.version ?? pinnedVersion ?? 1}`
-    : !savedAsset
-      ? '未保存'
-      : savedAsset.published
-        ? `已发布 v${savedAsset.version}`
-        : `v${savedAsset.version} 草稿`;
   const bothCount = draft.logic.reach_in.filter((entry) =>
     draft.logic.reach_out.some((other) => other.dq === entry.dq && other.dr === entry.dr),
   ).length;
@@ -796,9 +787,6 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
           <span className="dot" aria-hidden="true" />
           {formDisabled ? '只读' : saving ? '保存中…' : dirty ? '有未保存修改' : '已保存'}
         </div>
-        <span className="tre-version-chip" data-state={savedAsset?.published ? 'published' : 'draft'}>
-          <span className="dot" aria-hidden="true" />{versionText}
-        </span>
         <button
           type="button"
           className={`issue-pill ${issueClass}`}
@@ -867,14 +855,10 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
       ) : null}
 
       <div className={`tre-work${activeTab === 'rules' ? ' rules-mode' : ''}${inspectorOpen ? ' inspector-open' : ''}`}>
-        <aside className="panel tre-info" aria-label="地形信息与基础属性">
+        <aside className="panel tre-info" aria-label="地形信息与行为摘要">
           <div className="panel-head">
             <span className="panel-title"><span className="cn">地形信息</span></span>
             <span className="panel-count">{savedAsset ? `v${logicalVersion}` : '—'}</span>
-            <span className="spacer" />
-            <button type="button" className="icon-btn" title="版本历史" aria-label="版本历史" onClick={() => setNotice('版本历史暂未展开')}>
-              <Icon name="book" size={14} />
-            </button>
           </div>
           <div className="panel-scroll">
             <section className="sec">
@@ -995,162 +979,31 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
             </section>
 
             <section className="sec">
-              <div className="sec-head"><span className="cn">基础属性</span><span className="line" /><span className="panel-count">6 项</span></div>
-              <div className="tre-conn-grid" role="group" aria-label="连通性">
-                {CONNECTIVITY_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className="tre-conn"
-                    data-conn={option.value}
-                    aria-pressed={draft.logic.connectivity === option.value}
-                    disabled={formDisabled}
-                    onClick={() => {
-                      const patch: Partial<TerrainLogic> = { connectivity: option.value };
-                      if (option.value === 'FULL_BREAK') {
-                        patch.is_stronghold = false;
-                        patch.counter = 0;
-                      }
-                      updateLogic(patch);
-                    }}
-                  >
-                    <ConnDiagram kind={option.value} />
-                    <span>
-                      <span className="tre-conn-name">{option.label}</span>
-                      <span className="tre-conn-sub">{option.sub}</span>
-                    </span>
-                    <span className="check"><Icon name="check" size={12} /></span>
-                  </button>
-                ))}
+              <div className="sec-head"><span className="cn">行为摘要</span><span className="line" /></div>
+              <div className="tre-behavior">
+                <div className="tre-behavior-row"><span className="k">连通性</span><span className="v">{CONNECTIVITY_OPTIONS.find((entry) => entry.value === draft.logic.connectivity)?.label} · {CONNECTIVITY_OPTIONS.find((entry) => entry.value === draft.logic.connectivity)?.sub}</span></div>
+                <div className="tre-behavior-row"><span className="k">据点</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '不可设据点' : draft.logic.is_stronghold ? '据点' : '非据点'}</span></div>
+                <div className="tre-behavior-row"><span className="k">反击</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '0（固定）' : draft.logic.counter >= ASSET_COUNTER_MAX ? '∞' : `${draft.logic.counter} 次`}</span></div>
+                <div className="tre-behavior-row"><span className="k">移动</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '不可进入' : `出 ${draft.logic.reach_out.length} · 入 ${draft.logic.reach_in.length} · 最远 ${maxDist}`}</span></div>
+                <div className="tre-behavior-row"><span className="k">视野</span><span className="v">标准六邻 + 出集合</span></div>
+                <div className="tre-behavior-row"><span className="k">失活</span><span className="v">进入 {baseLabel(draft.logic.inactivity.enter)} / 接触 {baseLabel(draft.logic.inactivity.contact)} / 视同 {baseLabel(draft.logic.like)}</span></div>
+                <div className="tre-behavior-row"><span className="k">外观</span><span className="v">{draft.textureSrc ? (draft.logic.style.transparent ? '已上传 · 透明' : '已上传') : draft.logic.style.transparent ? '无贴图 · 透明' : `无贴图 · ${draft.logic.style.color.toUpperCase()}`}</span></div>
               </div>
-              <div className="tre-attr-row">
-                <span className="tre-attr-label">据点性</span>
-                <button
-                  type="button"
-                  className="tre-switch"
-                  role="switch"
-                  aria-checked={draft.logic.is_stronghold}
-                  aria-label="据点性"
-                  disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'}
-                  onClick={() => updateLogic({ is_stronghold: !draft.logic.is_stronghold })}
-                />
-              </div>
-              <div className="tre-attr-row">
-                <span className="tre-attr-label">反击次数</span>
-                <div className="tre-counter">
-                  <button type="button" className="tre-mini" disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'} onClick={() => updateLogic({ counter: clampCounter(draft.logic.counter - 1) })}>−</button>
-                  <input
-                    className="inp"
-                    value={draft.logic.counter >= ASSET_COUNTER_MAX ? '∞' : String(draft.logic.counter)}
-                    disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'}
-                    inputMode="numeric"
-                    aria-label="反击次数"
-                    onChange={(event) => {
-                      const raw = event.target.value.replace(/[^\d]/g, '');
-                      updateLogic({ counter: clampCounter(raw === '' ? 0 : Number(raw)) });
-                    }}
-                  />
-                  <button type="button" className="tre-mini" disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'} onClick={() => updateLogic({ counter: clampCounter(draft.logic.counter + 1) })}>+</button>
-                  <button
-                    type="button"
-                    className="tre-inf-btn"
-                    aria-pressed={draft.logic.counter >= ASSET_COUNTER_MAX}
-                    disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'}
-                    title="无限反击"
-                    onClick={() => updateLogic({ counter: draft.logic.counter >= ASSET_COUNTER_MAX ? 1 : ASSET_COUNTER_MAX })}
-                  >∞</button>
-                </div>
-              </div>
-              <div className={`tre-attr-note${draft.logic.connectivity === 'FULL_BREAK' ? ' warn' : ''}`}>
-                {CONNECTIVITY_OPTIONS.find((option) => option.value === draft.logic.connectivity)?.label}地形：
-                {CONNECTIVITY_OPTIONS.find((option) => option.value === draft.logic.connectivity)?.sub}；
-                {draft.logic.connectivity === 'FULL_BREAK'
-                  ? '据点性与反击次数固定为关闭 / 0。'
-                  : `${draft.logic.is_stronghold ? '据点' : '非据点'}；反击 ${draft.logic.counter >= ASSET_COUNTER_MAX ? '∞' : draft.logic.counter}。`}
-              </div>
-
-              <div className="sec-head" style={{ marginTop: 12 }}><span className="cn">失活</span><span className="line" /></div>
-              {(['enter', 'contact', 'like'] as const).map((field) => (
-                <div className="tre-act-row" key={field}>
-                  <span className="tre-act-label">{field === 'enter' ? '进入失活' : field === 'contact' ? '接触失活' : '失活视同'}</span>
-                  <button
-                    type="button"
-                    className="tre-token-btn"
-                    data-token-trigger
-                    disabled={formDisabled}
-                    aria-haspopup="listbox"
-                    onClick={(event) => openTokenMenu(event, field)}
-                  >
-                    <Swatch kind={field === 'like' ? (draft.logic.like ?? 'none') : (draft.logic.inactivity[field] ?? 'none')} />
-                    <span className="lbl">{field === 'like' ? baseLabel(draft.logic.like) : baseLabel(draft.logic.inactivity[field])}</span>
-                    <span className="chev"><Icon name="chev" size={12} /></span>
-                  </button>
-                </div>
-              ))}
-              <div className="tre-act-note">
-                <div className="tre-act-diagram" aria-hidden="true">
-                  <span className="tre-act-node">邻格</span><span className="tre-act-arrow">→</span>
-                  <span className="tre-act-node self">本格</span><span className="tre-act-arrow">进入</span>
-                  <span style={{ color: 'var(--dim)' }}>·</span>
-                  <span className="tre-act-node self">本格</span><span className="tre-act-arrow">→</span>
-                  <span className="tre-act-node">邻格</span><span className="tre-act-arrow">接触</span>
-                </div>
-                <div className="tre-act-line">
-                  <span className="k">进入</span>
-                  <span>
-                    {draft.logic.inactivity.enter == null
-                      ? '关闭：不触发进入失活。'
-                      : draft.logic.inactivity.enter === 'any'
-                        ? '任意地形出发进入本格 → 失去移动力。'
-                        : <>从 <Swatch kind={draft.logic.inactivity.enter} /> <b>{baseLabel(draft.logic.inactivity.enter)}</b> 出发进入本格 → 失去移动力。</>}
-                  </span>
-                </div>
-                <div className="tre-act-line">
-                  <span className="k">接触</span>
-                  <span>
-                    {draft.logic.inactivity.contact == null
-                      ? '关闭：不触发接触失活。'
-                      : draft.logic.inactivity.contact === 'any'
-                        ? '本格有非友军时，移动到本格邻格 → 失去移动力。'
-                        : <>从 <Swatch kind={draft.logic.inactivity.contact} /> <b>{baseLabel(draft.logic.inactivity.contact)}</b> 出发的兵，移动到本格邻格且本格有非友军 → 失去移动力。</>}
-                  </span>
-                </div>
-                <div className="tre-act-line">
-                  <span className="k">视同</span>
-                  <span>
-                    {draft.logic.like == null
-                      ? '无：本格只按自定义地形身份判定。'
-                      : <>本格作为<b>出发格或到达格</b>时，按 <Swatch kind={draft.logic.like} /> <b>{baseLabel(draft.logic.like)}</b> 参与失活判定。</>}
-                  </span>
-                </div>
-              </div>
-
-              <div className="tre-attr-row" style={{ marginTop: 10 }}>
-                <span className="tre-attr-label">移动关系</span>
-                <span className="tre-move-summary">
-                  <span className="num">{draft.logic.reach_in.length}</span><span className="cap">入</span>
-                  <span style={{ color: 'var(--dim)' }}>·</span>
-                  <span className="num">{draft.logic.reach_out.length}</span><span className="cap">出</span>
-                  <span style={{ color: 'var(--dim)' }}>·</span>
-                  <span className="num">{maxDist}</span><span className="cap">最远</span>
-                </span>
-                <button type="button" className="btn sm" onClick={() => setActiveTab('neighbor')}>编辑</button>
-              </div>
-            </section>
-
-            <section className="sec">
-              <div className="sec-head"><span className="cn">版本</span><span className="line" /></div>
-              <div className="tre-version-line"><span>当前草稿</span><b>{savedAsset ? `v${savedAsset.version}` : '—'}</b></div>
-              <div className="tre-version-line"><span>线上版本</span><b>{latestPublished ? `v${latestPublished}` : '无'}</b></div>
-              <button type="button" className="btn sm ghost" onClick={() => setNotice('版本历史暂未展开')}>
-                <Icon name="book" size={12} />查看版本历史
-              </button>
             </section>
           </div>
         </aside>
 
-        <main className="tre-center" aria-label="邻接关系与地形规则">
+        <main className="tre-center" aria-label="基础信息、邻接关系与地形规则">
           <div className="tre-center-head" role="tablist" aria-label="编辑视图">
+            <button
+              type="button"
+              className="tre-tab"
+              role="tab"
+              aria-selected={activeTab === 'basic'}
+              onClick={() => { setActiveTab('basic'); setInspectorOpen(false); }}
+            >
+              基础信息
+            </button>
             <button
               type="button"
               className="tre-tab"
@@ -1173,7 +1026,225 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
             <span className="hint">半径 6 · 尖顶六边形</span>
           </div>
 
-          {activeTab === 'neighbor' ? (
+          {activeTab === 'basic' ? (
+            <section className="tre-basic-view" role="tabpanel" aria-label="基础信息">
+              <div className="tre-basic-col">
+                <section className="sec">
+                  <div className="sec-head"><span className="cn">基础属性</span><span className="line" /><span className="panel-count">6 项</span></div>
+                  <div className="tre-conn-grid" role="group" aria-label="连通性">
+                    {CONNECTIVITY_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className="tre-conn"
+                        data-conn={option.value}
+                        aria-pressed={draft.logic.connectivity === option.value}
+                        disabled={formDisabled}
+                        onClick={() => {
+                          const patch: Partial<TerrainLogic> = { connectivity: option.value };
+                          if (option.value === 'FULL_BREAK') {
+                            patch.is_stronghold = false;
+                            patch.counter = 0;
+                          }
+                          updateLogic(patch);
+                        }}
+                      >
+                        <ConnDiagram kind={option.value} />
+                        <span>
+                          <span className="tre-conn-name">{option.label}</span>
+                          <span className="tre-conn-sub">{option.sub}</span>
+                        </span>
+                        <span className="check"><Icon name="check" size={12} /></span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="tre-attr-row">
+                    <span className="tre-attr-label">据点性</span>
+                    <button
+                      type="button"
+                      className="tre-switch"
+                      role="switch"
+                      aria-checked={draft.logic.is_stronghold}
+                      aria-label="据点性"
+                      disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'}
+                      onClick={() => updateLogic({ is_stronghold: !draft.logic.is_stronghold })}
+                    />
+                  </div>
+                  <div className="tre-attr-row">
+                    <span className="tre-attr-label">反击次数</span>
+                    <div className="tre-counter">
+                      <button type="button" className="tre-mini" disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'} onClick={() => updateLogic({ counter: clampCounter(draft.logic.counter - 1) })}>−</button>
+                      <input
+                        className="inp"
+                        value={draft.logic.counter >= ASSET_COUNTER_MAX ? '∞' : String(draft.logic.counter)}
+                        disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'}
+                        inputMode="numeric"
+                        aria-label="反击次数"
+                        onChange={(event) => {
+                          const raw = event.target.value.replace(/[^\d]/g, '');
+                          updateLogic({ counter: clampCounter(raw === '' ? 0 : Number(raw)) });
+                        }}
+                      />
+                      <button type="button" className="tre-mini" disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'} onClick={() => updateLogic({ counter: clampCounter(draft.logic.counter + 1) })}>+</button>
+                      <button
+                        type="button"
+                        className="tre-inf-btn"
+                        aria-pressed={draft.logic.counter >= ASSET_COUNTER_MAX}
+                        disabled={formDisabled || draft.logic.connectivity === 'FULL_BREAK'}
+                        title="无限反击"
+                        onClick={() => updateLogic({ counter: draft.logic.counter >= ASSET_COUNTER_MAX ? 1 : ASSET_COUNTER_MAX })}
+                      >∞</button>
+                    </div>
+                  </div>
+                  <div className={`tre-attr-note${draft.logic.connectivity === 'FULL_BREAK' ? ' warn' : ''}`}>
+                    {CONNECTIVITY_OPTIONS.find((option) => option.value === draft.logic.connectivity)?.label}地形：
+                    {CONNECTIVITY_OPTIONS.find((option) => option.value === draft.logic.connectivity)?.sub}；
+                    {draft.logic.connectivity === 'FULL_BREAK'
+                      ? '据点性与反击次数固定为关闭 / 0。'
+                      : `${draft.logic.is_stronghold ? '据点' : '非据点'}；反击 ${draft.logic.counter >= ASSET_COUNTER_MAX ? '∞' : draft.logic.counter}。`}
+                  </div>
+
+                  <div className="sec-head" style={{ marginTop: 12 }}><span className="cn">失活</span><span className="line" /></div>
+                  {(['enter', 'contact', 'like'] as const).map((field) => (
+                    <div className="tre-act-row" key={field}>
+                      <span className="tre-act-label">{field === 'enter' ? '进入失活' : field === 'contact' ? '接触失活' : '失活视同'}</span>
+                      <button
+                        type="button"
+                        className="tre-token-btn"
+                        data-token-trigger
+                        disabled={formDisabled}
+                        aria-haspopup="listbox"
+                        onClick={(event) => openTokenMenu(event, field)}
+                      >
+                        <Swatch kind={field === 'like' ? (draft.logic.like ?? 'none') : (draft.logic.inactivity[field] ?? 'none')} />
+                        <span className="lbl">{field === 'like' ? baseLabel(draft.logic.like) : baseLabel(draft.logic.inactivity[field])}</span>
+                        <span className="chev"><Icon name="chev" size={12} /></span>
+                      </button>
+                    </div>
+                  ))}
+                  <div className="tre-act-note">
+                    <div className="tre-act-diagram" aria-hidden="true">
+                      <span className="tre-act-node">邻格</span><span className="tre-act-arrow">→</span>
+                      <span className="tre-act-node self">本格</span><span className="tre-act-arrow">进入</span>
+                      <span style={{ color: 'var(--dim)' }}>·</span>
+                      <span className="tre-act-node self">本格</span><span className="tre-act-arrow">→</span>
+                      <span className="tre-act-node">邻格</span><span className="tre-act-arrow">接触</span>
+                    </div>
+                    <div className="tre-act-line">
+                      <span className="k">进入</span>
+                      <span>
+                        {draft.logic.inactivity.enter == null
+                          ? '关闭：不触发进入失活。'
+                          : draft.logic.inactivity.enter === 'any'
+                            ? '任意地形出发进入本格 → 失去移动力。'
+                            : <>从 <Swatch kind={draft.logic.inactivity.enter} /> <b>{baseLabel(draft.logic.inactivity.enter)}</b> 出发进入本格 → 失去移动力。</>}
+                      </span>
+                    </div>
+                    <div className="tre-act-line">
+                      <span className="k">接触</span>
+                      <span>
+                        {draft.logic.inactivity.contact == null
+                          ? '关闭：不触发接触失活。'
+                          : draft.logic.inactivity.contact === 'any'
+                            ? '本格有非友军时，移动到本格邻格 → 失去移动力。'
+                            : <>从 <Swatch kind={draft.logic.inactivity.contact} /> <b>{baseLabel(draft.logic.inactivity.contact)}</b> 出发的兵，移动到本格邻格且本格有非友军 → 失去移动力。</>}
+                      </span>
+                    </div>
+                    <div className="tre-act-line">
+                      <span className="k">视同</span>
+                      <span>
+                        {draft.logic.like == null
+                          ? '无：本格只按自定义地形身份判定。'
+                          : <>本格作为<b>出发格或到达格</b>时，按 <Swatch kind={draft.logic.like} /> <b>{baseLabel(draft.logic.like)}</b> 参与失活判定。</>}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+              </div>
+              <div className="tre-basic-col">
+                <section className="sec">
+                  <div className="sec-head"><span className="cn">外观</span><span className="line" /></div>
+                  <div className="tre-preview-row">
+                    <span
+                      className="tre-preview-hex"
+                      style={
+                        draft.textureSrc
+                          ? { backgroundImage: `url("${draft.textureSrc}")` }
+                          : {
+                              backgroundColor: draft.logic.style.transparent ? 'transparent' : draft.logic.style.color,
+                            }
+                      }
+                      aria-hidden="true"
+                    />
+                    <span className="tre-preview-meta">
+                      <b>主贴图</b>
+                      <span>{draft.textureSrc ? `192×216 · ${draft.textureData ? '上传' : '当前'}` : '未上传 · 使用回退色'}</span>
+                    </span>
+                    <button type="button" className="tre-mini" title="替换贴图" aria-label="替换贴图" disabled={formDisabled} onClick={() => setTextureTarget('texture')}>
+                      <Icon name="upload" size={13} />
+                    </button>
+                    {draft.textureSrc && (
+                      <button type="button" className="tre-mini" title="移除主贴图" aria-label="移除主贴图" disabled={formDisabled} onClick={() => updateDraft({ textureSrc: null, textureData: null, textureChanged: true })}>
+                        <Icon name="close" size={11} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="tre-preview-row">
+                    <span
+                      className="tre-preview-hex"
+                      style={
+                        draft.previewSrc || draft.textureSrc
+                          ? { backgroundImage: `url("${draft.previewSrc || draft.textureSrc}")` }
+                          : {
+                              backgroundColor: draft.logic.style.transparent ? 'transparent' : draft.logic.style.color,
+                            }
+                      }
+                      aria-hidden="true"
+                    />
+                    <span className="tre-preview-meta"><b>预览图</b><span>{draft.previewSrc ? '自定义预览图' : '沿用主贴图'}</span></span>
+                    <button type="button" className="tre-mini" title="更换预览图" disabled={formDisabled} onClick={() => setTextureTarget('preview')}>
+                      <Icon name="image" size={13} />
+                    </button>
+                    {draft.previewSrc && (
+                      <button type="button" className="tre-mini" title="清除预览图" disabled={formDisabled} onClick={() => updateDraft({ previewSrc: null, previewData: null, previewChanged: true })}>
+                        <Icon name="close" size={11} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="tre-preview-row">
+                    <span className="tre-preview-hex" style={{ backgroundColor: draft.logic.style.color }} aria-hidden="true" />
+                    <span className="tre-preview-meta">
+                      <b>回退色贴图</b>
+                      <span>{draft.logic.style.color.toUpperCase()} · 贴图缺失时使用</span>
+                    </span>
+                    <label className="tre-mini tre-file-pick" title="选择回退色">
+                      <Icon name="brush" size={13} />
+                      <input
+                        type="color"
+                        value={draft.logic.style.color}
+                        disabled={formDisabled}
+                        aria-label="回退色"
+                        onChange={(event) => updateLogic({ style: { ...draft.logic.style, color: event.target.value } })}
+                      />
+                    </label>
+                  </div>
+                  <div className="tre-attr-row">
+                    <span className="tre-attr-label">透明地形</span>
+                    <button
+                      type="button"
+                      className="tre-switch"
+                      role="switch"
+                      aria-checked={draft.logic.style.transparent}
+                      aria-label="透明地形"
+                      disabled={formDisabled}
+                      onClick={() => updateLogic({ style: { ...draft.logic.style, transparent: !draft.logic.style.transparent } })}
+                    />
+                  </div>
+                  <div className="field-hint">透明地形不填充回退色。</div>
+                </section>
+              </div>
+            </section>
+          ) : activeTab === 'neighbor' ? (
             <section className="tre-neighbor" role="tabpanel">
               <div className="tre-toolbar">
                 <div className="tre-toolbar-row">
@@ -1283,7 +1354,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
           )}
         </main>
 
-        <aside className="panel tre-right" aria-label="地块样张、行为摘要与发布检查">
+        <aside className="panel tre-right" aria-label="地块样张与发布检查">
           <div className="panel-head">
             <span className="panel-title"><span className="cn">地块样张</span></span>
             <span className="spacer" />
@@ -1296,136 +1367,43 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
           </div>
           <div className="panel-scroll">
             <section className="tre-specimen-card">
-              <div className="tre-specimen-wrap" data-bg={specimenBg}>
+              <div className="tre-specimen-wrap">
                 <TerrainSpecimen texture={draft.textureSrc} color={draft.logic.style.color} transparent={draft.logic.style.transparent} label={name} />
               </div>
-              <div className="tre-specimen-toolbar">
-                <div className="tre-seg" role="group" aria-label="样张背景">
-                  {(['grid', 'dark', 'light'] as const).map((bg) => (
-                    <button key={bg} type="button" className={specimenBg === bg ? 'on' : ''} onClick={() => setSpecimenBg(bg)}>{bg === 'grid' ? '棋盘底' : bg === 'dark' ? '深色' : '浅色'}</button>
-                  ))}
-                </div>
-                <span className="tre-specimen-label">本格 · {name}</span>
-              </div>
-              <div className="tre-skin-actions">
-                <button type="button" className="btn sm" disabled={formDisabled} onClick={() => setTextureTarget('texture')}>
-                  <Icon name="upload" size={12} />替换贴图
-                </button>
-                <button type="button" className="btn sm ghost" disabled={formDisabled || !draft.textureSrc} onClick={() => updateDraft({ textureSrc: null, textureData: null, textureChanged: true })}>
-                  <Icon name="trash" size={12} />移除
-                </button>
-                <span className="spacer" />
-                <span className="tre-skin-meta">{draft.textureSrc ? '192×216 · ' + (draft.textureData ? '上传' : '当前') : '无贴图 · 回退色'}</span>
-              </div>
+              <span className="tre-specimen-label">本格 · {name}</span>
             </section>
 
-            <section className="sec">
-              <div className="sec-head"><span className="cn">外观</span><span className="line" /></div>
-              <div className="tre-attr-row" style={{ marginTop: 0 }}>
-                <span className="tre-attr-label">回退色</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="tre-color-well">
-                    <input
-                      type="color"
-                      value={draft.logic.style.color}
-                      disabled={formDisabled}
-                      aria-label="贴图缺失时的回退色"
-                      onChange={(event) => updateLogic({ style: { ...draft.logic.style, color: event.target.value } })}
-                    />
-                  </span>
-                  <span className="tre-color-value">{draft.logic.style.color.toUpperCase()}</span>
-                </div>
-              </div>
-              <div className="field-hint" style={{ marginTop: 5 }}>贴图缺失时使用；透明地形不填充。</div>
-              <div className="tre-attr-row">
-                <span className="tre-attr-label">透明地形</span>
-                <button
-                  type="button"
-                  className="tre-switch"
-                  role="switch"
-                  aria-checked={draft.logic.style.transparent}
-                  aria-label="透明地形"
-                  disabled={formDisabled}
-                  onClick={() => updateLogic({ style: { ...draft.logic.style, transparent: !draft.logic.style.transparent } })}
-                />
-              </div>
-              <div className="tre-preview-row">
-                <span
-                  className="tre-preview-hex"
-                  style={
-                    draft.previewSrc || draft.textureSrc
-                      ? { backgroundImage: `url("${draft.previewSrc || draft.textureSrc}")` }
-                      : {
-                          backgroundColor: draft.logic.style.transparent ? 'transparent' : draft.logic.style.color,
-                        }
-                  }
-                  aria-hidden="true"
-                />
-                <span className="tre-preview-meta"><b>预览图</b><span>{draft.previewSrc ? '自定义预览图' : '沿用主贴图'}</span></span>
-                <button type="button" className="tre-mini" title="更换预览图" disabled={formDisabled} onClick={() => setTextureTarget('preview')}>
-                  <Icon name="image" size={13} />
-                </button>
-                {draft.previewSrc && (
-                  <button type="button" className="tre-mini" title="清除预览图" disabled={formDisabled} onClick={() => updateDraft({ previewSrc: null, previewData: null, previewChanged: true })}>
-                    <Icon name="close" size={11} />
-                  </button>
-                )}
-              </div>
-            </section>
-
-            <section className="sec">
-              <div className="sec-head"><span className="cn">行为摘要</span><span className="line" /></div>
-              <div className="tre-behavior">
-                <div className="tre-behavior-row"><span className="k">连通性</span><span className="v">{CONNECTIVITY_OPTIONS.find((entry) => entry.value === draft.logic.connectivity)?.label} · {CONNECTIVITY_OPTIONS.find((entry) => entry.value === draft.logic.connectivity)?.sub}</span></div>
-                <div className="tre-behavior-row"><span className="k">据点</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '不可设据点' : draft.logic.is_stronghold ? '据点' : '非据点'}</span></div>
-                <div className="tre-behavior-row"><span className="k">反击</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '0（固定）' : draft.logic.counter >= ASSET_COUNTER_MAX ? '∞' : `${draft.logic.counter} 次`}</span></div>
-                <div className="tre-behavior-row"><span className="k">移动</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '不可进入' : `出 ${draft.logic.reach_out.length} · 入 ${draft.logic.reach_in.length} · 最远 ${maxDist}`}</span></div>
-                <div className="tre-behavior-row"><span className="k">视野</span><span className="v">标准六邻 + 出集合</span></div>
-                <div className="tre-behavior-row"><span className="k">失活</span><span className="v">进入 {baseLabel(draft.logic.inactivity.enter)} / 接触 {baseLabel(draft.logic.inactivity.contact)} / 视同 {baseLabel(draft.logic.like)}</span></div>
-                <div className="tre-behavior-row"><span className="k">外观</span><span className="v">{draft.textureSrc ? (draft.logic.style.transparent ? '已上传 · 透明' : '已上传') : draft.logic.style.transparent ? '无贴图 · 透明' : `无贴图 · ${draft.logic.style.color.toUpperCase()}`}</span></div>
-              </div>
-            </section>
-
-            <section className="sec">
+            <section className="sec tre-check-sec">
               <div className="sec-head"><span className="cn">发布检查</span><span className="line" /><span className="panel-count">{status.errors.length + status.warnings.length ? `${status.errors.length + status.warnings.length} 问题` : '全部通过'}</span></div>
-              <div className="tre-check-list">
-                <div className={`tre-check-item`} data-goto="name" onClick={() => document.getElementById('tre-name')?.focus()}>
-                  <span className={`tre-check-dot ${status.nameOk ? 'ok' : 'err'}`}><Icon name={status.nameOk ? 'check' : 'close'} size={10} /></span>
-                  <span className="ct"><b>地形名</b><span>{name} · {Array.from(name).length} 字符</span></span>
+              <div className="tre-check-body">
+                <div className="tre-check-list">
+                  <div className={`tre-check-item`} data-goto="name" onClick={() => document.getElementById('tre-name')?.focus()}>
+                    <span className={`tre-check-dot ${status.nameOk ? 'ok' : 'err'}`}><Icon name={status.nameOk ? 'check' : 'close'} size={10} /></span>
+                    <span className="ct"><b>地形名</b><span>{name} · {Array.from(name).length} 字符</span></span>
+                  </div>
+                  <div className="tre-check-item" data-goto="id" onClick={() => document.getElementById('tre-id-suffix')?.focus()}>
+                    <span className={`tre-check-dot ${idOk ? 'ok' : 'err'}`}><Icon name={idOk ? 'check' : 'close'} size={10} /></span>
+                    <span className="ct"><b>地形 ID</b><span>{fullId} · {lockedId ? '已锁定' : '发布后锁定'}</span></span>
+                  </div>
+                  <div className="tre-check-item" data-goto="texture" onClick={() => { if (!formDisabled) setTextureTarget('texture'); }}>
+                    <span className={`tre-check-dot ${status.textureOk ? 'ok' : 'err'}`}><Icon name={status.textureOk ? 'check' : 'close'} size={10} /></span>
+                    <span className="ct"><b>贴图</b><span>{status.textureOk ? '192×216 · 已上传' : '发布前必须上传贴图'}</span></span>
+                  </div>
+                  <div className="tre-check-item" data-goto="reach" onClick={() => setActiveTab('neighbor')}>
+                    <span className={`tre-check-dot ${status.reachIn && status.reachOut ? 'ok' : 'warn'}`}><Icon name={status.reachIn && status.reachOut ? 'check' : 'warn'} size={10} /></span>
+                    <span className="ct"><b>邻接关系</b><span>入 {status.reachIn} · 出 {status.reachOut}{status.reachIn === 0 || status.reachOut === 0 ? ' · 有空集合' : ''}</span></span>
+                  </div>
+                  <div className="tre-check-item" data-goto="rules" onClick={() => setActiveTab('rules')}>
+                    <span className={`tre-check-dot ${status.ruleErrors ? 'err' : 'ok'}`}><Icon name={status.ruleErrors ? 'close' : 'check'} size={10} /></span>
+                    <span className="ct"><b>触发规则</b><span>{draft.logic.rules.length} 条规则 · {status.ruleErrors} 错误 / {status.ruleWarnings} 警告</span></span>
+                  </div>
                 </div>
-                <div className="tre-check-item" data-goto="id" onClick={() => document.getElementById('tre-id-suffix')?.focus()}>
-                  <span className={`tre-check-dot ${idOk ? 'ok' : 'err'}`}><Icon name={idOk ? 'check' : 'close'} size={10} /></span>
-                  <span className="ct"><b>地形 ID</b><span>{fullId} · {lockedId ? '已锁定' : '发布后锁定'}</span></span>
-                </div>
-                <div className="tre-check-item" data-goto="texture" onClick={() => { if (!formDisabled) setTextureTarget('texture'); }}>
-                  <span className={`tre-check-dot ${status.textureOk ? 'ok' : 'err'}`}><Icon name={status.textureOk ? 'check' : 'close'} size={10} /></span>
-                  <span className="ct"><b>贴图</b><span>{status.textureOk ? '192×216 · 已上传' : '发布前必须上传贴图'}</span></span>
-                </div>
-                <div className="tre-check-item" data-goto="reach" onClick={() => setActiveTab('neighbor')}>
-                  <span className={`tre-check-dot ${status.reachIn && status.reachOut ? 'ok' : 'warn'}`}><Icon name={status.reachIn && status.reachOut ? 'check' : 'warn'} size={10} /></span>
-                  <span className="ct"><b>邻接关系</b><span>入 {status.reachIn} · 出 {status.reachOut}{status.reachIn === 0 || status.reachOut === 0 ? ' · 有空集合' : ''}</span></span>
-                </div>
-                <div className="tre-check-item" data-goto="rules" onClick={() => setActiveTab('rules')}>
-                  <span className={`tre-check-dot ${status.ruleErrors ? 'err' : 'ok'}`}><Icon name={status.ruleErrors ? 'close' : 'check'} size={10} /></span>
-                  <span className="ct"><b>触发规则</b><span>{draft.logic.rules.length} 条规则 · {status.ruleErrors} 错误 / {status.ruleWarnings} 警告</span></span>
-                </div>
-              </div>
-              <div className="tre-publish-box">
-                <div className="row">
-                  {!formDisabled && <button type="button" className="btn" disabled={saving} onClick={() => void onSave()}><Icon name="save" size={12} />保存版本</button>}
-                  {!formDisabled && <button type="button" className="btn primary" disabled={saving || !canPublish} onClick={() => void onPublish()}><Icon name="up" size={12} />{savedAsset?.published ? '已发布' : '发布'}</button>}
-                </div>
-                <div className="note">
-                  {formDisabled ? '当前为只读版本。' : savedAsset?.published ? `已发布 v${savedAsset.version}；继续编辑并保存会生成新草稿。` : !status.textureOk ? '发布前需上传地形贴图。' : dirty ? '有未保存修改，请先保存版本。' : status.errors.length ? `发布前需处理：${status.errors[0]}` : '就绪：可以发布当前版本；发布后不可修改。'}
+                <div className="tre-publish-box">
+                  <div className="note">
+                    {formDisabled ? '当前为只读版本。' : savedAsset?.published ? `已发布 v${savedAsset.version}；继续编辑并保存会生成新草稿。` : !status.textureOk ? '发布前需上传地形贴图。' : dirty ? '有未保存修改，请先保存版本。' : status.errors.length ? `发布前需处理：${status.errors[0]}` : '就绪：可以发布当前版本；发布后不可修改。'}
+                  </div>
                 </div>
               </div>
-            </section>
-
-            <section className="sec">
-              <div className="sec-head"><span className="cn">版本</span><span className="line" /></div>
-              <div className="tre-version-line"><span>当前草稿</span><b>{savedAsset ? `v${savedAsset.version}` : '—'}</b></div>
-              <div className="tre-version-line"><span>线上版本</span><b>{latestPublished ? `v${latestPublished}` : '无'}</b></div>
-              <button type="button" className="btn sm ghost" onClick={() => setNotice('版本历史暂未展开')}><Icon name="book" size={12} />查看版本历史</button>
             </section>
           </div>
         </aside>
