@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { MapFullData, UserMapSort } from '@dl/shared';
 import { getCommunityMap, getCommunityMapPreview, listCommunityMaps } from '../api/userMaps';
+import { Dialog } from './Dialog';
 import { MapGallery, type MapGallerySort } from './MapGallery';
 
 const SORTS: MapGallerySort[] = [
@@ -28,60 +29,37 @@ export function CommunityMapBrowser({ onPick, onClose }: Props) {
   const loadPreview = useCallback((id: string) => getCommunityMapPreview(id), []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-slate-800 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-slate-700 px-5 py-3">
-          <h2 className="text-base font-semibold text-slate-100">社区地图</h2>
+    <Dialog ariaLabel="社区地图" title="社区地图" width="5xl" onClose={onClose}>
+      {error ? (
+        <div className="mb-3 rounded bg-red-900/50 px-3 py-2 text-sm text-red-200">{error}</div>
+      ) : null}
+      <MapGallery
+        fetchPage={fetchPage}
+        loadPreview={loadPreview}
+        sorts={SORTS}
+        defaultSort="recent"
+        showLikes
+        emptyText="还没有已发布的社区地图"
+        renderActions={(meta, { close }) => (
           <button
             type="button"
-            onClick={onClose}
-            className="rounded bg-slate-700 px-2.5 py-1 text-sm text-slate-300 hover:bg-slate-600"
-            aria-label="关闭"
+            className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+            onClick={async () => {
+              setError('');
+              try {
+                const full = await getCommunityMap(meta.id);
+                onPick(full);
+                close();
+                onClose();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : '地图加载失败');
+              }
+            }}
           >
-            ✕
+            立即游玩
           </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-          {error ? (
-            <div className="mb-3 rounded bg-red-900/50 px-3 py-2 text-sm text-red-200">{error}</div>
-          ) : null}
-          <MapGallery
-            fetchPage={fetchPage}
-            loadPreview={loadPreview}
-            sorts={SORTS}
-            defaultSort="recent"
-            showLikes
-            emptyText="还没有已发布的社区地图"
-            renderActions={(meta, { close }) => (
-              <button
-                type="button"
-                className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
-                onClick={async () => {
-                  setError('');
-                  try {
-                    const full = await getCommunityMap(meta.id);
-                    onPick(full);
-                    close();
-                    onClose();
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : '地图加载失败');
-                  }
-                }}
-              >
-                立即游玩
-              </button>
-            )}
-          />
-        </div>
-      </div>
-    </div>
+        )}
+      />
+    </Dialog>
   );
 }
