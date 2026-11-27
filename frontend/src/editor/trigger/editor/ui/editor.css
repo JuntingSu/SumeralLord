@@ -18,6 +18,13 @@
   --tge-radius: 10px;
   --tge-radius-sm: 8px;
   --tge-radius-xs: 6px;
+  --tge-line-strong: #324055;
+  --tge-surface-2: #121722;
+  --tge-accent-line: rgba(141,185,234,.45);
+  --tge-val-line: rgba(220,176,105,.4);
+  --tge-eff-line: rgba(102,199,149,.4);
+  --tge-eff-soft: rgba(102,199,149,.11);
+  --tge-danger: #ef8080;
 }
 .tge-root {
   box-sizing: border-box;
@@ -1458,4 +1465,142 @@
 }
 .tge-slot-entry .tge-mini:hover {
   opacity: 1;
+}
+
+/* ---------- 句子内联参数控件（ParamSlot variant="inline"） ----------
+   ParamSlot 属于本层，样式原先误放在 macro-editor.css，已迁回。 */
+/* 句子内的参数控件：由 ParamControl variant="inline" 输出。 */
+.tge-param-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  vertical-align: baseline;
+}
+.tge-param-inline > .tge-param-label {
+  display: none;
+}
+.tge-param-inline .tge-input,
+.tge-param-inline .tge-pick {
+  height: 24px;
+  min-width: 0;
+  padding: 0 5px;
+  border: 1px solid var(--tge-line-strong);
+  border-radius: 5px;
+  background: var(--tge-surface-2);
+  color: #f0e2c4;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tge-param-inline .tge-input:hover,
+.tge-param-inline .tge-pick:hover {
+  border-color: #43526b;
+}
+.tge-param-inline .tge-input:focus,
+.tge-param-inline .tge-pick:focus {
+  border-color: var(--tge-accent-line);
+  background: var(--tge-card);
+}
+.tge-param-inline .tge-select {
+  max-width: 190px;
+  min-width: 94px;
+  padding-right: 16px;
+}
+.tge-param-inline > .tge-input:not(.tge-select),
+.tge-param-inline > .tge-pick {
+  min-width: 56px;
+}
+.tge-param-inline > .tge-hole-input {
+  min-width: 72px;
+}
+.tge-param-inline .tge-check {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--tge-line-strong);
+  border-radius: 5px;
+  background: var(--tge-surface-2);
+}
+.tge-param-inline .tge-value-chip {
+  height: 24px;
+  border-color: var(--tge-val-line);
+  background: rgba(220, 176, 105, 0.14);
+  border-radius: 5px;
+}
+.tge-param-inline .tge-value-chip-main {
+  padding: 0 6px;
+  font-size: 12.5px;
+  color: #f0d49b;
+}
+.tge-param-inline .tge-value-chip-x {
+  border-left-color: var(--tge-val-line);
+  color: #b39561;
+}
+.tge-param-inline .tge-list {
+  gap: 3px;
+  vertical-align: baseline;
+}
+.tge-param-inline .tge-list-row {
+  height: 22px;
+  padding: 0 4px;
+  border-color: var(--tge-line-strong);
+  background: var(--tge-surface-2);
+}
+.tge-param-inline .tge-list-row .tge-input,
+.tge-param-inline .tge-list-row .tge-pick {
+  height: 18px;
+}
+.tge-param-inline .tge-list-row .tge-mini {
+  height: 16px;
+  min-width: 16px;
+  border: 0;
+  background: none;
+  color: var(--tge-dim);
+}
+.tge-param-inline .tge-list-row .tge-mini:hover {
+  color: var(--tge-danger);
+}
+.tge-param-inline .tge-path-arg {
+  gap: 4px;
+}
+.tge-param-inline .tge-arg-key {
+  font-size: 10px;
+  color: var(--tge-dim);
+}
+.tge-param-inline .tge-sentinel {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px dashed var(--tge-line-strong);
+  border-radius: 5px;
+  color: var(--tge-muted);
+  font-size: 12px;
+}
+.tge-param-inline .tge-sentinel-slot {
+  border-color: var(--tge-eff-line);
+  background: var(--tge-eff-soft);
+  color: #bfe9d2;
+}
+.tge-param-inline .tge-text-vars {
+  flex-wrap: nowrap;
+  width: auto;
+}
+.tge-param-inline .tge-mini {
+  height: 20px;
+  border-color: var(--tge-line-strong);
+  background: var(--tge-surface-2);
+}
+.tge-param-inline .tge-drop-on {
+  border-radius: 5px;
+}
+
+@media (max-width: 640px) {
+  .tge-param-inline .tge-select {
+    max-width: 128px;
+  }
 }
