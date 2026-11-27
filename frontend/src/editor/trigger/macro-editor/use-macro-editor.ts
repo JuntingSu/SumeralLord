@@ -78,22 +78,16 @@ export function useMacroEditor(init: MacroEditorInit): MacroEditorApi {
     [sharedIssues, state.doc, meta, holes, slots, values],
   );
 
-  const macro = useMemo(() => {
+  // 一次 build 同时产出结果与错误信息：序列化较重，避免每次 doc 变化跑两遍
+  const built = useMemo(() => {
     try {
-      return buildMacroDef(state.doc, meta);
-    } catch {
-      return null;
-    }
-  }, [state.doc, meta]);
-
-  const buildError = useMemo(() => {
-    try {
-      buildMacroDef(state.doc, meta);
-      return '';
+      return { macro: buildMacroDef(state.doc, meta), buildError: '' };
     } catch (error) {
-      return error instanceof Error ? error.message : String(error);
+      return { macro: null, buildError: error instanceof Error ? error.message : String(error) };
     }
   }, [state.doc, meta]);
+  const macro = built.macro;
+  const buildError = built.buildError;
 
   const setMeta = (updater: (current: MacroMeta) => MacroMeta): void => {
     setMetaState((current) => updater(current));
