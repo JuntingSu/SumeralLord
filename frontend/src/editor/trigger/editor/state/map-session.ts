@@ -9,7 +9,7 @@ import type {
 } from '@dl/shared';
 import { isTriggerMacroInstance, walkComponent } from '@dl/shared';
 import { useEditorStore } from '../../../store/editorStore';
-import { createTriggerFolders } from '../../model/folders';
+import { createTriggerFolders } from '../model/folders';
 import { buildEditorMapView } from '../model/map-view';
 import { fromTriggerDef } from '../model/from-shared';
 import { fromComboInstance } from '../model/combo-instance';
