@@ -498,8 +498,8 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
     if (!idOk) errors.add('地形 ID 需为 terrain_ 前缀且总长不超过 32');
     if (!nameOk && !draftError) errors.add('地形名需为 1..32 个字符');
     for (const issue of ruleErrors) errors.add(issue.message);
-    if (reachIn === 0) warnings.add('入集合为空：其他地块无法进入本地形');
-    if (reachOut === 0) warnings.add('出集合为空：本地形无法离开');
+    if (reachIn === 0) warnings.add('进入集合为空：其他地块无法进入本地形');
+    if (reachOut === 0) warnings.add('离开集合为空：本地形无法离开');
     for (const issue of ruleWarnings) warnings.add(issue.message);
     if (!textureOk) warnings.add('发布前需上传地形贴图');
     return {
@@ -649,14 +649,9 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
     updateLogic({ reach_in: sortReachOffsets(reach_in), reach_out: sortReachOffsets(reach_out) });
   };
 
-  const toggleSide = (side: Side) => {
-    if (activeSides.includes(side)) {
-      if (activeSides.length === 1) return;
-      setActiveSides(activeSides.filter((entry) => entry !== side));
-    } else {
-      setActiveSides([...activeSides, side]);
-    }
-  };
+  // 侧别在界面上是三选一：只进入 / 只离开 / 同时（= 两个集合一起画）
+  const sideMode: Side | 'both' = activeSides.length > 1 ? 'both' : activeSides[0];
+  const setSideMode = (mode: Side | 'both') => setActiveSides(mode === 'both' ? ['in', 'out'] : [mode]);
 
   const setActiveStandard = () => {
     const nextIn = activeSides.includes('in') ? standardReachOffsets() : draft.logic.reach_in;
@@ -984,8 +979,8 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
                 <div className="tre-behavior-row"><span className="k">连通性</span><span className="v">{CONNECTIVITY_OPTIONS.find((entry) => entry.value === draft.logic.connectivity)?.label} · {CONNECTIVITY_OPTIONS.find((entry) => entry.value === draft.logic.connectivity)?.sub}</span></div>
                 <div className="tre-behavior-row"><span className="k">据点</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '不可设据点' : draft.logic.is_stronghold ? '据点' : '非据点'}</span></div>
                 <div className="tre-behavior-row"><span className="k">反击</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '0（固定）' : draft.logic.counter >= ASSET_COUNTER_MAX ? '∞' : `${draft.logic.counter} 次`}</span></div>
-                <div className="tre-behavior-row"><span className="k">移动</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '不可进入' : `出 ${draft.logic.reach_out.length} · 入 ${draft.logic.reach_in.length} · 最远 ${maxDist}`}</span></div>
-                <div className="tre-behavior-row"><span className="k">视野</span><span className="v">标准六邻 + 出集合</span></div>
+                <div className="tre-behavior-row"><span className="k">移动</span><span className="v">{draft.logic.connectivity === 'FULL_BREAK' ? '不可进入' : `离开 ${draft.logic.reach_out.length} · 进入 ${draft.logic.reach_in.length} · 最远 ${maxDist}`}</span></div>
+                <div className="tre-behavior-row"><span className="k">视野</span><span className="v">标准六邻 + 离开集合</span></div>
                 <div className="tre-behavior-row"><span className="k">失活</span><span className="v">进入 {baseLabel(draft.logic.inactivity.enter)} / 接触 {baseLabel(draft.logic.inactivity.contact)} / 视同 {baseLabel(draft.logic.like)}</span></div>
                 <div className="tre-behavior-row"><span className="k">外观</span><span className="v">{draft.textureSrc ? (draft.logic.style.transparent ? '已上传 · 透明' : '已上传') : draft.logic.style.transparent ? '无贴图 · 透明' : `无贴图 · ${draft.logic.style.color.toUpperCase()}`}</span></div>
               </div>
@@ -1248,14 +1243,41 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
             <section className="tre-neighbor" role="tabpanel">
               <div className="tre-toolbar">
                 <div className="tre-toolbar-row">
-                  <button type="button" className="tre-side-toggle" data-side="in" aria-pressed={activeSides.includes('in')} onClick={() => toggleSide('in')}>
-                    <span className="sw" />入 <span className="n">{draft.logic.reach_in.length}</span>
-                  </button>
-                  <button type="button" className="tre-side-toggle" data-side="out" aria-pressed={activeSides.includes('out')} onClick={() => toggleSide('out')}>
-                    <span className="sw" />出 <span className="n">{draft.logic.reach_out.length}</span>
-                  </button>
-                  <span className="tre-tool-sep" />
-                  <span className="hint">同时 {bothCount}</span>
+                  <div className="tre-side-seg" role="radiogroup" aria-label="邻接关系绘制方向">
+                    <button
+                      type="button"
+                      className="tre-side-opt"
+                      data-side="in"
+                      role="radio"
+                      aria-checked={sideMode === 'in'}
+                      disabled={formDisabled}
+                      onClick={() => setSideMode('in')}
+                    >
+                      <span className="sw" />进入 <span className="n">{draft.logic.reach_in.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="tre-side-opt"
+                      data-side="out"
+                      role="radio"
+                      aria-checked={sideMode === 'out'}
+                      disabled={formDisabled}
+                      onClick={() => setSideMode('out')}
+                    >
+                      <span className="sw" />离开 <span className="n">{draft.logic.reach_out.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="tre-side-opt"
+                      data-side="both"
+                      role="radio"
+                      aria-checked={sideMode === 'both'}
+                      disabled={formDisabled}
+                      onClick={() => setSideMode('both')}
+                    >
+                      <span className="sw" />同时 <span className="n">{bothCount}</span>
+                    </button>
+                  </div>
                   <span className="spacer" />
                   <button type="button" className="tre-chip-btn" aria-pressed={showCoords} onClick={() => setShowCoords((value) => !value)}>
                     <Icon name="ruler" size={12} />坐标
@@ -1275,7 +1297,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
                   </span>
                   <button type="button" className="tre-chip-btn" disabled={formDisabled} onClick={clearActive}><Icon name="close" size={12} />清空</button>
                   <button type="button" className="tre-chip-btn" disabled={formDisabled} onClick={invertActive}><Icon name="swap" size={12} />反转</button>
-                  <button type="button" className="tre-chip-btn" disabled={formDisabled} onClick={copyInToOut}><Icon name="down" size={12} />入→出</button>
+                  <button type="button" className="tre-chip-btn" disabled={formDisabled} onClick={copyInToOut}><Icon name="down" size={12} />进入→离开</button>
                 </div>
               </div>
               <div className="tre-board-stage">
@@ -1296,15 +1318,15 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
                   <span className="d">{hover ? `dq ${hover.dq > 0 ? `+${hover.dq}` : hover.dq}, dr ${hover.dr > 0 ? `+${hover.dr}` : hover.dr} · 距离 ${hover.dist}` : '悬停地块查看相对坐标'}</span>
                 </div>
                 <div className="tre-board-legend" aria-hidden="true">
-                  <span className="tre-legend-item"><i className="tre-legend-swatch" style={{ background: 'var(--tre-in)' }} />入</span>
-                  <span className="tre-legend-item"><i className="tre-legend-swatch" style={{ background: 'var(--tre-out)' }} />出</span>
+                  <span className="tre-legend-item"><i className="tre-legend-swatch" style={{ background: 'var(--tre-in)' }} />进入</span>
+                  <span className="tre-legend-item"><i className="tre-legend-swatch" style={{ background: 'var(--tre-out)' }} />离开</span>
                   <span className="tre-legend-item"><i className="tre-legend-swatch" style={{ background: 'var(--tre-both)' }} />同时</span>
                 </div>
               </div>
               <div className="tre-board-foot">
                 <div className="tre-sel-chips">
                   <div className="tre-sel-group">
-                    <span className="g-label"><i className="sw" style={{ background: 'var(--tre-in)' }} />入</span>
+                    <span className="g-label"><i className="sw" style={{ background: 'var(--tre-in)' }} />进入</span>
                     {draft.logic.reach_in.slice(0, 4).map((offset) => (
                       <span className="tre-sel-chip" key={`in-${offsetKey(offset)}`} title={`距离 ${axialOffsetDistance(offset)}`}>
                         {offsetText(offset)}
@@ -1315,7 +1337,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
                     {draft.logic.reach_in.length > 4 && <span className="tre-sel-more">+{draft.logic.reach_in.length - 4}</span>}
                   </div>
                   <div className="tre-sel-group">
-                    <span className="g-label"><i className="sw" style={{ background: 'var(--tre-out)' }} />出</span>
+                    <span className="g-label"><i className="sw" style={{ background: 'var(--tre-out)' }} />离开</span>
                     {draft.logic.reach_out.slice(0, 4).map((offset) => (
                       <span className="tre-sel-chip" key={`out-${offsetKey(offset)}`} title={`距离 ${axialOffsetDistance(offset)}`}>
                         {offsetText(offset)}
@@ -1328,9 +1350,9 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
                 </div>
                 <div className={`tre-board-warning${status.reachIn === 0 || status.reachOut === 0 ? ' on' : ''}`}>
                   <Icon name="warn" size={12} />
-                  {status.reachIn === 0 ? '入集合为空：其他地块无法进入本地形' : ''}
+                  {status.reachIn === 0 ? '进入集合为空：其他地块无法进入本地形' : ''}
                   {status.reachIn === 0 && status.reachOut === 0 ? '；' : ''}
-                  {status.reachOut === 0 ? '出集合为空：本地形无法离开' : ''}
+                  {status.reachOut === 0 ? '离开集合为空：本地形无法离开' : ''}
                 </div>
               </div>
             </section>
@@ -1391,7 +1413,7 @@ export default function TerrainEditor({ readOnly = false }: { readOnly?: boolean
                   </div>
                   <div className="tre-check-item" data-goto="reach" onClick={() => setActiveTab('neighbor')}>
                     <span className={`tre-check-dot ${status.reachIn && status.reachOut ? 'ok' : 'warn'}`}><Icon name={status.reachIn && status.reachOut ? 'check' : 'warn'} size={10} /></span>
-                    <span className="ct"><b>邻接关系</b><span>入 {status.reachIn} · 出 {status.reachOut}{status.reachIn === 0 || status.reachOut === 0 ? ' · 有空集合' : ''}</span></span>
+                    <span className="ct"><b>邻接关系</b><span>进入 {status.reachIn} · 离开 {status.reachOut}{status.reachIn === 0 || status.reachOut === 0 ? ' · 有空集合' : ''}</span></span>
                   </div>
                   <div className="tre-check-item" data-goto="rules" onClick={() => setActiveTab('rules')}>
                     <span className={`tre-check-dot ${status.ruleErrors ? 'err' : 'ok'}`}><Icon name={status.ruleErrors ? 'close' : 'check'} size={10} /></span>
