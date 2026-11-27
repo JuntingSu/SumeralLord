@@ -19,10 +19,6 @@ export function getWidget(key: string): WidgetDescriptor | undefined {
   return REGISTRY.get(key);
 }
 
-export function listWidgets(): WidgetDescriptor[] {
-  return [...REGISTRY.values()];
-}
-
 const DEFAULTS: WidgetDescriptor[] = [
   { key: 'toggle', label: '开关', control: 'toggle' },
   { key: 'number', label: '数字', control: 'number' },

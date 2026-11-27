@@ -72,15 +72,6 @@ export function registerPicker(descriptor: PickerDescriptor): void {
   else REGISTRY.push(descriptor);
 }
 
-export function listPickers(): PickerDescriptor[] {
-  return [...REGISTRY];
-}
-
-/** 测试隔离用。 */
-export function clearPickers(): void {
-  REGISTRY.length = 0;
-}
-
 function inScope(descriptor: PickerDescriptor, context: EditorContext): boolean {
   return descriptor.scopes === 'any' || descriptor.scopes.includes(context);
 }
@@ -116,9 +107,4 @@ export function resolvePickers(env: PickerEnv): PickerDescriptor[] {
   return REGISTRY.filter((descriptor) => matches(descriptor, env)).sort(
     (left, right) => (right.priority ?? 0) - (left.priority ?? 0),
   );
-}
-
-/** 按 id 取某候选（选择器回传 id 后使用）。 */
-export function findPicker(id: string): PickerDescriptor | undefined {
-  return REGISTRY.find((descriptor) => descriptor.id === id);
 }

@@ -59,11 +59,6 @@ export function getPickerStack(): readonly PickerEntry[] {
   return stack.map(({ id, request }) => ({ id, request }));
 }
 
-/** 栈顶请求；没有时为 null。 */
-export function getPickerRequest(): PickerRequest | null {
-  return stack.length > 0 ? stack[stack.length - 1].request : null;
-}
-
 /** 关闭栈顶请求，下层请求自动恢复（嵌套拾取器）。 */
 export function resolvePicker(value: unknown): void {
   const entry = stack.pop();

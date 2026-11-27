@@ -82,11 +82,6 @@ export function effectNodes(doc: EditorDoc): EditorNode[] {
   return doc.effects.filter((entry): entry is EditorNode => !isSlotEntry(entry));
 }
 
-/** 效果区里所有条目，含插槽占位，按显示顺序。 */
-export function effectEntries(doc: EditorDoc) {
-  return doc.effects;
-}
-
 export function docIds(doc: EditorDoc): { uids: string[]; cids: string[] } {
   const uids: string[] = [];
   const cids: string[] = [];
@@ -155,17 +150,6 @@ export function setParamAt(node: EditorNode, path: string, value: EditorParam | 
   else delete (group as { fields: Record<string, EditorParam> }).fields[field];
 }
 
-/** 参数路径是否指向 patch 组字段。 */
-export function isPatchPath(path: string): boolean {
-  return path.startsWith('patch.');
-}
-
-/** 参数路径对应的 ParamDef key（用于标签/类型）。 */
-export function paramKeyOf(path: string): string {
-  const parts = path.split('.');
-  return parts.length > 1 ? parts[1] : parts[0];
-}
-
 // ---------- 值引用统计 ----------
 
 /** 所有被参数引用的值库 uid（自由值/嵌套值都算“已附加”）。 */
@@ -198,50 +182,6 @@ export function collectAttachedValueUids(doc: EditorDoc): Set<string> {
   doc.free.forEach(visit);
   doc.values.forEach(visit);
   return attached;
-}
-
-/** 结构区（when/effects）可达的值库 uid；free 不参与序列化。 */
-export function collectSerializableValueUids(doc: EditorDoc): Set<string> {
-  const masters = collectValueMasters(doc);
-  const out = new Set<string>();
-  const visit = (node: EditorNode, seen: Set<string>): void => {
-    if (seen.has(node.uid)) return;
-    seen.add(node.uid);
-    for (const param of Object.values(node.params)) {
-      if (param.kind === 'value') {
-        const target = masters.get(param.node.uid);
-        if (target) {
-          if (!out.has(target.uid)) {
-            out.add(target.uid);
-            visit(target, seen);
-          }
-        } else {
-          visit(param.node, seen);
-        }
-      } else if (param.kind === 'patch' || param.kind === 'args') {
-        for (const inner of Object.values(param.fields)) {
-          if (inner.kind === 'value') {
-            const target = masters.get(inner.node.uid);
-            if (target) {
-              if (!out.has(target.uid)) {
-                out.add(target.uid);
-                visit(target, seen);
-              }
-            } else {
-              visit(inner.node, seen);
-            }
-          }
-        }
-      }
-    }
-    for (const slot of Object.values(node.slots ?? {})) {
-      walkSlot(slot, (child) => visit(child, seen));
-    }
-  };
-  const seen = new Set<string>();
-  if (doc.condition) visit(doc.condition, seen);
-  effectNodes(doc).forEach((node) => visit(node, seen));
-  return out;
 }
 
 /** 结构区里 ref_value 引用的 cid 集合。 */
@@ -281,41 +221,6 @@ export function collectReferencedCids(doc: EditorDoc): Set<string> {
 /** 值是否被任何参数引用（删除保护）。 */
 export function isValueReferenced(doc: EditorDoc, uid: string): boolean {
   return collectAttachedValueUids(doc).has(uid);
-}
-
-export interface ValueReference {
-  ownerUid: string;
-  path: string;
-}
-
-/** 找到第一个引用该值的参数位置。 */
-export function findValueReference(doc: EditorDoc, uid: string): ValueReference | undefined {
-  let found: ValueReference | undefined;
-  const visit = (node: EditorNode): void => {
-    if (found) return;
-    for (const [key, param] of Object.entries(node.params)) {
-      if (param.kind === 'value' && param.node.uid === uid) {
-        found = { ownerUid: node.uid, path: key };
-        return;
-      }
-      if (param.kind === 'patch' || param.kind === 'args') {
-        for (const [field, inner] of Object.entries(param.fields)) {
-          if (inner.kind === 'value' && inner.node.uid === uid) {
-            found = { ownerUid: node.uid, path: `${key}.${field}` };
-            return;
-          }
-        }
-      }
-    }
-    for (const slot of Object.values(node.slots ?? {})) {
-      walkSlot(slot, visit);
-    }
-  };
-  if (doc.condition) visit(doc.condition);
-  effectNodes(doc).forEach(visit);
-  doc.free.forEach(visit);
-  doc.values.forEach(visit);
-  return found;
 }
 
 /** 值被几次参数引用（值行“已引用 ×N”）。 */

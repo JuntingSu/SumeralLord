@@ -87,20 +87,3 @@ export function resolveAddTarget(
   if (family === 'value') return { target: { kind: 'values' } };
   return { target: { kind: 'free' } };
 }
-
-export function addTargetLabel(target: AddTarget): string {
-  switch (target.kind) {
-    case 'conditionRoot':
-      return '条件区';
-    case 'slot':
-      return '槽位';
-    case 'effect':
-      return '效果区';
-    case 'param':
-      return '参数槽';
-    case 'values':
-      return '值列表';
-    case 'free':
-      return '游离区';
-  }
-}

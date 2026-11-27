@@ -26,16 +26,12 @@ import {
   validateTriggerList,
 } from '@dl/shared';
 import { convertNode } from './to-shared';
-import { isMacroNode, isSlotRef, walkDoc } from './nodes';
+import { isMacroNode, isSlotRef } from './nodes';
 import type { EditorDoc, EditorIssue, EditorNode, EditorParam, EditorSlotValue, UidAllocator } from './types';
 
 /** 虚拟宿主节点 uid；只在实例编辑会话里存在，不序列化。 */
 export const COMBO_INSTANCE_UID = 'combo_instance';
 export const COMBO_INSTANCE_OP = '__combo_instance__';
-
-export function isComboMacro(macro: MacroDef | null | undefined): macro is TriggerMacroDef {
-  return !!macro && macro.kind === 'trigger';
-}
 
 /** 组合实例的展示模板：拆成条件区 / 效果区两个 ComponentDisplay。 */
 export function comboDisplay(macro: TriggerMacroDef): {
@@ -304,12 +300,6 @@ export function validateComboInstanceDoc(
     }
     return { ...base, global: true };
   });
-}
-
-export function walkComboDocNodes(doc: EditorDoc): EditorNode[] {
-  const nodes: EditorNode[] = [];
-  walkDoc(doc, (node) => nodes.push(node));
-  return nodes;
 }
 
 export type { ComponentNodeObject, ComponentMacroDef };

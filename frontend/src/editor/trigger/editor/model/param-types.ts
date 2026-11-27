@@ -1,7 +1,7 @@
 // 参数类型解析：静态 accepted、动态 pathType。
 // 单一事实来源：state path 的 kind/arg → 类型全部来自 shared 的 state-paths，这里不再保留副本。
 import type { LiteralValue, MapView, ParamDef, TypeId } from '@dl/shared';
-import { getTypeDef, paramSelectedType, statePathValueType, typeDefault } from '@dl/shared';
+import { paramSelectedType, statePathValueType, typeDefault } from '@dl/shared';
 import { isMacroNode } from './nodes';
 import type { EditorContext, EditorNode, EditorParam } from './types';
 
@@ -34,17 +34,6 @@ export function defaultValueFor(typeId: TypeId | undefined, mapView: MapView | n
   if (!typeId) return 0;
   const value = typeDefault(typeId, { map: mapView ?? undefined, context: 'map' });
   return value ?? 0;
-}
-
-export function parseLiteral(typeId: TypeId, raw: string): LiteralValue {
-  if (raw === 'null') return null;
-  const type = getTypeDef(typeId);
-  if (type?.runtimeType === 'number') {
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : 0;
-  }
-  if (type?.runtimeType === 'boolean') return raw === 'true';
-  return raw;
 }
 
 /** 编辑器侧默认值上下文（按宿主 context 区分 map/terrain）。 */

@@ -58,21 +58,6 @@ export function formatZone(target: DropTarget): string {
   }
 }
 
-export function parseZone(zone: string): DropTarget | null {
-  if (zone === 'condition:root') return { kind: 'conditionRoot' };
-  if (zone === 'free') return { kind: 'free' };
-  if (zone === 'value-list') return { kind: 'valueList' };
-  const conditionSlot = /^condition:slot:([^:]+):(.+)$/.exec(zone);
-  if (conditionSlot) return { kind: 'conditionSlot', nodeUid: conditionSlot[1], slot: conditionSlot[2] };
-  const effectSlot = /^effect:slot:([^:]+):(.+)$/.exec(zone);
-  if (effectSlot) return { kind: 'effectSlot', nodeUid: effectSlot[1], slot: effectSlot[2] };
-  const gap = /^effect:gap:(\d+)$/.exec(zone);
-  if (gap) return { kind: 'effectGap', index: Number(gap[1]) };
-  const param = /^value-param:([^:]+):(.+)$/.exec(zone);
-  if (param) return { kind: 'valueParam', nodeUid: param[1], path: param[2], accepted: [] };
-  return null;
-}
-
 function payloadIsMacro(payload: DragPayload, ctx: DropContext): boolean {
   if (payload.kind !== 'node') return false;
   const node = findNode(ctx.doc, payload.uid);

@@ -1,6 +1,5 @@
 // EditorDoc → shared v4：序列化、校验与 issue 路径映射。
 import type {
-  ComponentFamily,
   ComponentMacroDef,
   ComponentNode,
   ComponentNodeObject,
@@ -483,20 +482,4 @@ function buildErrorIssue(error: unknown): EditorIssue {
     message: error instanceof Error ? error.message : String(error),
     global: true,
   };
-}
-
-/** 供 UI 判断组件族（宏节点需要宏表）。 */
-export function effectiveFamily(node: EditorNode, macros: readonly MacroDef[]): ComponentFamily {
-  if (isComponentNode(node)) return node.family;
-  const def = macros.find((macro) => macro.id === node.macroId && macro.version === node.version);
-  return def && def.kind !== 'trigger' ? def.family : 'effect';
-}
-
-/** 值库 master 的 cid → 节点。 */
-export function valueMastersByCid(doc: EditorDoc): Map<string, EditorNode> {
-  const out = new Map<string, EditorNode>();
-  for (const node of doc.values) {
-    if (isComponentNode(node) && node.cid) out.set(node.cid, node);
-  }
-  return out;
 }
