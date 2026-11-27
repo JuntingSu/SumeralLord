@@ -11,7 +11,6 @@ import {
 } from 'react';
 import {
   HEX_OUTPUT_HEIGHT,
-  HEX_OUTPUT_RADIUS,
   HEX_OUTPUT_WIDTH,
   RECT_OUTPUT_ASPECT,
   RECT_OUTPUT_HEIGHT,
@@ -33,15 +32,12 @@ interface Props {
   onConfirm: (dataUrl: string) => void;
   onCancel?: () => void;
   confirmLabel?: string;
-  /** 皮肤工坊用 true；地形贴图默认 false */
-  innerStroke?: boolean;
-  /** 默认 hex（地形/皮肤）；rect = 4:3 矩形（组合附图） */
+  /** 默认 hex（地形贴图）；rect = 4:3 矩形（组合附图） */
   shape?: 'hex' | 'rect';
   /** 矩形裁切比例，默认 4:3 */
   aspect?: number;
   outputWidth?: number;
   outputHeight?: number;
-  outputHexRadius?: number;
   className?: string;
 }
 
@@ -56,12 +52,10 @@ export function HexCropEditor({
   onConfirm,
   onCancel,
   confirmLabel = '确认裁剪',
-  innerStroke = false,
   shape = 'hex',
   aspect = RECT_OUTPUT_ASPECT,
   outputWidth,
   outputHeight,
-  outputHexRadius = HEX_OUTPUT_RADIUS,
   className = '',
 }: Props) {
   const rectMode = shape === 'rect';
@@ -336,8 +330,6 @@ export function HexCropEditor({
         {
           width: resolvedOutputWidth,
           height: resolvedOutputHeight,
-          hexRadius: outputHexRadius,
-          innerStroke,
         },
       );
     }
