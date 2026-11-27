@@ -11,7 +11,7 @@ import type {
 } from '@dl/shared';
 
 /** 回放一律使用无限加点 + 无自动胜负，即使文件里的初态没带 demo 字段 */
-export const DEMO_RULES: DemoRules = { infinitePoints: true, noVictory: true };
+const DEMO_RULES: DemoRules = { infinitePoints: true, noVictory: true };
 
 /** 检查点间隔（步）；定位时最多重放这么多步 */
 const CHECKPOINT_EVERY = 20;
