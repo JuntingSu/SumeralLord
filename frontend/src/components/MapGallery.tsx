@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { MapPreview, UserMapListResult, UserMapSort } from '@dl/shared';
 import { MapCard, type GalleryMapMeta } from './MapCard';
 import { MapPreviewDialog } from './MapPreviewDialog';
+import { usePagedList } from '../lib/usePagedList';
 import { PaginationBar } from './PaginationBar';
 
 export interface MapGallerySort {
@@ -23,15 +24,11 @@ interface Props {
   /** 弹窗底部动作按钮；close 用于操作完成后关闭弹窗 */
   renderActions: (meta: GalleryMapMeta, helpers: { close: () => void }) => ReactNode;
   showLikes?: boolean;
+  /** 创意工坊：按 id 取热度，取到则卡片/弹窗显示热度而非点赞数 */
+  heatOf?: (id: string) => number | undefined;
   emptyText?: string;
   /** 父级数据变化时递增以刷新 */
   refreshKey?: number;
-}
-
-function columnsForWidth(width: number): number {
-  if (width >= 1000) return 3;
-  if (width >= 640) return 2;
-  return 1;
 }
 
 export function MapGallery({
@@ -41,69 +38,29 @@ export function MapGallery({
   defaultSort = 'recent',
   renderActions,
   showLikes,
+  heatOf,
   emptyText = '还没有地图',
   refreshKey = 0,
 }: Props) {
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
   const [sort, setSort] = useState<UserMapSort>(defaultSort);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(12);
-  const [result, setResult] = useState<UserMapListResult | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [selected, setSelected] = useState<GalleryMapMeta | null>(null);
-  const gridRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(searchInput.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
-  useEffect(() => {
-    const el = gridRef.current;
-    if (!el) return;
-    const update = () => {
-      const cols = columnsForWidth(el.clientWidth);
-      const next = cols * 4;
-      setPageSize((prev) => (prev === next ? prev : next));
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    setError('');
-    fetchPage({ search, sort, page, pageSize })
-      .then((r) => {
-        if (!alive) return;
-        setResult(r);
-        const totalPages = Math.max(1, Math.ceil(r.total / r.pageSize));
-        if (r.page > totalPages) setPage(totalPages);
-      })
-      .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : '地图加载失败');
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [fetchPage, search, sort, page, pageSize, refreshKey]);
-
-  const totalPages = useMemo(
-    () => Math.max(1, Math.ceil((result?.total ?? 0) / Math.max(1, result?.pageSize ?? pageSize))),
-    [result, pageSize],
+  const fetchPaged = useCallback(
+    (q: { search: string; page: number; pageSize: number }) => fetchPage({ ...q, sort }),
+    [fetchPage, sort],
   );
-  const columns = Math.max(1, Math.round(pageSize / 4));
+  const {
+    searchInput,
+    setSearchInput,
+    page,
+    setPage,
+    result,
+    loading,
+    error,
+    totalPages,
+    columns,
+    gridRef,
+  } = usePagedList({ fetchPage: fetchPaged, refreshKey });
+
 
   return (
     <div className="flex flex-col gap-4">
@@ -144,6 +101,7 @@ export function MapGallery({
             meta={m}
             loadPreview={loadPreview}
             showLikes={showLikes}
+            heat={heatOf?.(m.id)}
             onClick={() => setSelected(m)}
           />
         ))}
@@ -171,6 +129,7 @@ export function MapGallery({
           meta={selected}
           loadPreview={loadPreview}
           showLikes={showLikes}
+          heat={heatOf?.(selected.id)}
           onClose={() => setSelected(null)}
           actions={renderActions(selected, { close: () => setSelected(null) })}
         />

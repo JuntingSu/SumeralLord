@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { AssetKind, AssetListResult, AssetMeta, AssetScope, AssetSort } from '@dl/shared';
 import { ASSET_KIND_LABEL } from '../lib/assetKind';
 import { AssetCard } from './AssetCard';
 import { AssetDetailDialog } from './AssetDetailDialog';
+import { usePagedList } from '../lib/usePagedList';
 import { PaginationBar } from './PaginationBar';
 
 export interface AssetGallerySort {
@@ -33,12 +34,6 @@ interface Props {
   showKindFilter?: boolean;
 }
 
-function columnsForWidth(width: number): number {
-  if (width >= 1000) return 3;
-  if (width >= 640) return 2;
-  return 1;
-}
-
 export function AssetGallery({
   scope,
   fetchPage,
@@ -49,72 +44,28 @@ export function AssetGallery({
   emptyText = '还没有素材',
   showKindFilter = true,
 }: Props) {
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
   const [sort, setSort] = useState<AssetSort>(defaultSort);
   const [kind, setKind] = useState<AssetKind | 'all'>('all');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(12);
-  const [result, setResult] = useState<AssetListResult | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [selected, setSelected] = useState<AssetMeta | null>(null);
   const [localRefresh, setLocalRefresh] = useState(0);
-  const gridRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(searchInput.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [scope]);
-
-  useEffect(() => {
-    const el = gridRef.current;
-    if (!el) return;
-    const update = () => {
-      const cols = columnsForWidth(el.clientWidth);
-      const next = cols * 4;
-      setPageSize((prev) => (prev === next ? prev : next));
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    setError('');
-    fetchPage({ scope, search, sort, kind, page, pageSize })
-      .then((r) => {
-        if (!alive) return;
-        setResult(r);
-        const totalPages = Math.max(1, Math.ceil(r.total / r.pageSize));
-        if (r.page > totalPages) setPage(totalPages);
-      })
-      .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : '素材加载失败');
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [fetchPage, scope, search, sort, kind, page, pageSize, localRefresh]);
-
-  const totalPages = useMemo(
-    () => Math.max(1, Math.ceil((result?.total ?? 0) / Math.max(1, result?.pageSize ?? pageSize))),
-    [result, pageSize],
+  const fetchPaged = useCallback(
+    (q: { search: string; page: number; pageSize: number }) =>
+      fetchPage({ ...q, scope, sort, kind }),
+    [fetchPage, scope, sort, kind],
   );
-  const columns = Math.max(1, Math.round(pageSize / 4));
+  const {
+    searchInput,
+    setSearchInput,
+    page,
+    setPage,
+    result,
+    loading,
+    error,
+    totalPages,
+    columns,
+    gridRef,
+  } = usePagedList({ fetchPage: fetchPaged, refreshKey: localRefresh, resetKey: scope });
+
 
   return (
     <div className="flex flex-col gap-4">
