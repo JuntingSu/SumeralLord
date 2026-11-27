@@ -20,7 +20,8 @@ export type StateValueKind = GamestateKind;
 export type StatePathGroup = GamestateFieldDef['group'];
 export type StatePathDef = GamestateFieldDef;
 
-const PHASE_LABELS: Record<string, string> = {
+/** 阶段英文枚举 → 中文名；编辑器/对局页共用一处 */
+export const PHASE_LABELS: Record<string, string> = {
   PREPARE: '准备阶段',
   ACTION: '行动阶段',
   ADD_POINT: '加点阶段',

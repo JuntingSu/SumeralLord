@@ -47,7 +47,7 @@ export const OWNER_ORDER = [TILE_OWNER.EMPTY, TILE_OWNER.WILD, TILE_OWNER.BLOCKE
 export const AI_LEVELS = [1, 2, 3, 255];
 export const AI_LABELS: Record<number, string> = AI_LEVEL_LABEL;
 
-export const SEAT_COLORS = ['#e63946', '#457b9d', '#2a9d8f', '#e9c46a'];
+export { SEAT_COLORS, seatColor } from '../../lib/seatColors';
 
 /** 全断地形：不可存在兵、不可通过 */
 export const NO_SOLDIER_TERRAIN = new Set<number>([TERRAIN.MOUNTAIN, TERRAIN.VOID]);
@@ -86,9 +86,6 @@ export function flagColor(flag: number): string {
   return `hsl(${hue.toFixed(1)}, ${sat}%, ${light}%)`;
 }
 
-export function seatColor(seat: number): string {
-  return SEAT_COLORS[(seat - 1) % SEAT_COLORS.length];
-}
 
 export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) =>

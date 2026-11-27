@@ -28,6 +28,7 @@ export * from './validate/context.js';
 export * from './validate/instance.js';
 // 编辑器与文本展示只需要路径选项/格式化与类型推导；其余 state-paths 符号暂不导出，避免包根膨胀。
 export {
+  PHASE_LABELS,
   statePathOptions,
   stateArgTypeId,
   statePathArgTypes,

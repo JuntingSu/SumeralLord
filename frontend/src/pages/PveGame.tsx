@@ -1,7 +1,7 @@
 // PVE 对局：复用棋盘/交互/动画，但使用本地 PveTransport；无计时、无聊天、无系统通知。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { applyIntent, formatStateText, hasTerrainRules, initState, reducerVersion } from '@dl/shared';
+import { PHASE_LABELS, formatStateText, hasTerrainRules, initState, reducerVersion } from '@dl/shared';
 import type {
   GameOverMsg,
   GameState,
@@ -23,18 +23,14 @@ import { ApiError } from '../api/client';
 import { computeFog, type FogLevel } from '../game/fog';
 import { EventAnimator } from '../canvas/animator';
 import { flagImgUrl } from '../lib/flags';
+import { seatColor } from '../lib/seatColors';
+import { nextSelectedTile } from '../lib/nextSelectedTile';
 import { useNarrowScreen } from '../lib/useNarrowScreen';
 import { shouldAutoSkipPhase } from '../game/dim';
 import BoardCanvas, { INITIAL_TILE_WIDTH_PX, type BoardCanvasHandle } from '../components/BoardCanvas';
 import { TriggerScreenTexts, TriggerTileBubbles } from '../components/TriggerTextOverlay';
 import PveResultModal from '../components/PveResultModal';
 
-const PHASE_LABEL: Record<string, string> = {
-  PREPARE: '准备阶段',
-  ACTION: '行动阶段',
-  ADD_POINT: '加点阶段',
-  END: '结束阶段',
-};
 
 function randomToken(len: number): string {
   const bytes = new Uint8Array(Math.ceil(len / 2));
@@ -42,22 +38,6 @@ function randomToken(len: number): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, len);
 }
 
-function seatColor(seat: number | undefined): string {
-  const COLORS = ['#e63946', '#457b9d', '#2a9d8f', '#e9c46a', '#8e44ad', '#d35400', '#16a085', '#c0392b'];
-  return seat === undefined ? '#94a3b8' : COLORS[(seat - 1) % COLORS.length];
-}
-
-/** MOVE/ATTACK 提交后的自动续选（与 reducer 同源本地模拟） */
-function nextSelectedTile(board: GameState, intent: PlayerIntent): number | null {
-  if (intent.intentType !== 'MOVE' && intent.intentType !== 'ATTACK') return null;
-  const r = applyIntent(board, { actor: { kind: 'PLAYER', seat: board.currentSeat }, intent });
-  if (!r.ok) return null;
-  const s = r.state.tiles[intent.to].soldier;
-  if (!s || s.owner !== board.currentSeat) return null;
-  if (!s.hasMovement) return null;
-  if (s.isLinked && s.strength === 1) return null;
-  return intent.to;
-}
 
 export default function PveGame() {
   const navigate = useNavigate();
@@ -758,7 +738,7 @@ export default function PveGame() {
             <span className="font-medium" style={{ color: seatColor(currentForce?.seat) }}>
               {currentForce?.name ?? '—'}
             </span>
-            <span className="ml-2 text-xs text-slate-500">{PHASE_LABEL[phase]}</span>
+            <span className="ml-2 text-xs text-slate-500">{PHASE_LABELS[phase]}</span>
           </span>
           {aiThinking && <span className="text-xs text-sky-400">AI 思考中…</span>}
         </div>

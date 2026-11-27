@@ -5,7 +5,7 @@
 // - 观战：全图无迷雾、无操作按钮、灰禁提示
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { applyIntent } from '@dl/shared';
+import { PHASE_LABELS } from '@dl/shared';
 import type { GameEvent, GameState, MapFullData, PlayerIntent, RoomData, RoomServerMsg, TerrainRuntimeDef } from '@dl/shared';
 import { useAuth } from '../stores/auth';
 import { useGame, attachTransport } from '../stores/game';
@@ -19,6 +19,8 @@ import { computeFog, type FogLevel } from '../game/fog';
 import { formatClock } from '../game/timer';
 import { EventAnimator } from '../canvas/animator';
 import { flagImgUrl } from '../lib/flags';
+import { seatColor } from '../lib/seatColors';
+import { nextSelectedTile } from '../lib/nextSelectedTile';
 import { useNarrowScreen } from '../lib/useNarrowScreen';
 import { shouldAutoSkipPhase } from '../game/dim';
 import BoardCanvas, { INITIAL_TILE_WIDTH_PX, type BoardCanvasHandle } from '../components/BoardCanvas';
@@ -26,12 +28,6 @@ import GameChat from '../components/GameChat';
 import ResultModal from './Result';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
-const PHASE_LABEL: Record<string, string> = {
-  PREPARE: '准备阶段',
-  ACTION: '行动阶段',
-  ADD_POINT: '加点阶段',
-  END: '结束阶段',
-};
 
 export default function Game() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -506,7 +502,7 @@ export default function Game() {
             <span className="font-medium" style={{ color: seatColor(currentForce?.seat) }}>
               {currentForce?.name ?? '—'}
             </span>
-            <span className="ml-2 text-xs text-slate-500">{PHASE_LABEL[phase]}</span>
+            <span className="ml-2 text-xs text-slate-500">{PHASE_LABELS[phase]}</span>
           </span>
           {disconnectedSeats.length > 0 && (
             <span className="text-xs text-amber-400">⚠ 断线：{disconnectedSeats.map((x) => `#${x}`).join(', ')}</span>
@@ -916,21 +912,6 @@ export default function Game() {
 
 /** MOVE/ATTACK 提交后的自动续选（交互优化）：用与权威 reducer 同源的 applyIntent 本地模拟演算，
  *  目标地块的新兵仍有移动力 → 自动选中该地块，便于连续操作同一兵（无需每次重新点兵）。 */
-function nextSelectedTile(board: GameState, intent: PlayerIntent): number | null {
-  if (intent.intentType !== 'MOVE' && intent.intentType !== 'ATTACK') return null;
-  const r = applyIntent(board, { actor: { kind: 'PLAYER', seat: board.currentSeat }, intent });
-  if (!r.ok) return null;
-  const s = r.state.tiles[intent.to].soldier;
-  if (!s || s.owner !== board.currentSeat) return null;
-  if (!s.hasMovement) return null;
-  if (s.isLinked && s.strength === 1) return null; // 兵力 1 连兵不可行动（与 reducer 判定一致）
-  return intent.to;
-}
-
-function seatColor(seat: number | undefined): string {
-  const COLORS = ['#e63946', '#457b9d', '#2a9d8f', '#e9c46a', '#8e44ad', '#d35400', '#16a085', '#c0392b'];
-  return seat === undefined ? '#94a3b8' : COLORS[(seat - 1) % COLORS.length];
-}
 
 /** 皮肤内侧正六边形步时进度环：白色进度自顶端起顺时针，剩余不足 1/4 时变红 */
 function SkinStepRing({ flag, stepPct, low }: { flag: number; stepPct: number; low: boolean }) {

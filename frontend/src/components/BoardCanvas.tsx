@@ -20,6 +20,7 @@ import { computeDimTiles } from '../game/dim';
 import type { FogLevel } from '../game/fog';
 import type { EventAnimator } from '../canvas/animator';
 import { flagImgUrl } from '../lib/flags';
+import { SEAT_COLORS } from '../lib/seatColors';
 import { terrainImgUrl, TERRAIN_TEXTURE_KEYS } from '../lib/terrain';
 
 // 地形贴图加载前的兜底色（与 static/terrain 主色一致；虚空不填色）
@@ -33,7 +34,6 @@ const TERRAIN_COLORS: Record<number, string> = {
 const TILE_STROKE = 'rgba(10, 15, 24, 0.85)';
 /** 据点金环（旗面上沿地块轮廓描一圈纯色金） */
 const CITY_RING = '#f2c14a';
-const SEAT_COLORS = ['#e63946', '#457b9d', '#2a9d8f', '#e9c46a', '#8e44ad', '#d35400'];
 /** 中立势力专属旗号：直接沿用 owner 值（0 野生 / 255 阻挡），URL 由 lib/flags 派生为 flag_wild / flag_blocker */
 const NEUTRAL_FLAG_NUMS: Record<number, number> = { [TILE_OWNER.WILD]: 0, [TILE_OWNER.BLOCKER]: 255 };
 /** 中立势力 sprite 未就绪时的兜底色（取中立旗主色） */
