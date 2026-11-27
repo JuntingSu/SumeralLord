@@ -8,10 +8,8 @@ import { TILE_OWNER } from '../core/constants';
 import {
   addPlayer as mapAddPlayer,
   cloneMap,
-  createDefaultMap,
   defaultAuthor,
   movePlayerSeat,
-  randomId,
   removePlayer as mapRemovePlayer,
   resizeMap,
   serialize,
@@ -366,12 +364,3 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 }));
 
 /** 新建空地图（供页面启动兜底） */
-export function createFallbackMap(author?: string | null): MapFileData {
-  const map = createDefaultMap(7, 10, 2);
-  map.author = author || 'Unknown';
-  return map;
-}
-
-export function newMapId(): string {
-  return randomId();
-}

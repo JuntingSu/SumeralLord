@@ -8,11 +8,6 @@ export function terrainLabel(terrain: number, meta: TerrainMetaMap): string {
   return meta[terrain]?.name ?? TERRAIN_LABELS[terrain] ?? String(terrain);
 }
 
-export function terrainThumbUrl(terrain: number, meta: TerrainMetaMap): string | null {
-  const asset = meta[terrain];
-  return asset ? (asset.previewUrl ?? asset.iconUrl) : null;
-}
-
 export function terrainTextureUrl(terrain: number, meta: TerrainMetaMap): string | null {
   const asset = meta[terrain];
   if (asset) return asset.iconUrl ?? asset.previewUrl;

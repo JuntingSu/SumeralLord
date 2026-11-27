@@ -67,18 +67,3 @@ export function writePveHandoff(
   }
 }
 
-/** 读取并清空 PVE → 编辑器的回传地图 */
-export function consumeEditorReturn(): ReturnPayload | null {
-  const raw = sessionStorage.getItem(EDITOR_RETURN_KEY);
-  if (!raw) return null;
-  sessionStorage.removeItem(EDITOR_RETURN_KEY);
-  try {
-    const parsed = JSON.parse(raw) as ReturnPayload | MapFileData;
-    if (parsed && typeof parsed === 'object' && 'map' in parsed) {
-      return parsed as ReturnPayload;
-    }
-    return { map: parsed as MapFileData };
-  } catch {
-    return null;
-  }
-}

@@ -15,7 +15,12 @@ import { OpenDialog } from './studio/OpenDialog';
 import { TerrainLibraryDialog } from './studio/TerrainLibraryDialog';
 import { SizeDialog } from './studio/SizeDialog';
 import { ConfirmDialog, LeaveDialog, MobileSheet, Resizer } from './studio/ui';
-import { consumeEditorSnapshot, stashEditorSnapshot, writePveHandoff } from './core/handoff';
+import {
+  consumeEditorSnapshot,
+  EDITOR_RETURN_KEY,
+  stashEditorSnapshot,
+  writePveHandoff,
+} from './core/handoff';
 import {
   decodeMapCodeToMap,
   downloadMap,
@@ -201,9 +206,9 @@ export default function NewMapEditorPage() {
           const [meta, serverMap] = await Promise.all([loadUserMapMeta(workId), loadUserMap(workId)]);
           let mapData: MapFileData = serverMap;
           let fromPve = false;
-          const raw = sessionStorage.getItem('dl_editor_map_v1');
+          const raw = sessionStorage.getItem(EDITOR_RETURN_KEY);
           if (raw) {
-            sessionStorage.removeItem('dl_editor_map_v1');
+            sessionStorage.removeItem(EDITOR_RETURN_KEY);
             try {
               const parsed = JSON.parse(raw) as { map?: MapFileData } | MapFileData;
               const returned = parsed && typeof parsed === 'object' && 'map' in parsed ? parsed.map : parsed;
@@ -228,9 +233,9 @@ export default function NewMapEditorPage() {
         }
       }
 
-      const raw = sessionStorage.getItem('dl_editor_map_v1');
+      const raw = sessionStorage.getItem(EDITOR_RETURN_KEY);
       if (raw) {
-        sessionStorage.removeItem('dl_editor_map_v1');
+        sessionStorage.removeItem(EDITOR_RETURN_KEY);
         try {
           const parsed = JSON.parse(raw) as { id?: string; map?: MapFileData } | MapFileData;
           const returned = parsed && typeof parsed === 'object' && 'map' in parsed ? parsed.map : (parsed as MapFileData);

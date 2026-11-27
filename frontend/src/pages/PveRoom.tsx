@@ -20,6 +20,14 @@ import { CommunityMapBrowser } from '../components/CommunityMapBrowser';
 import { flagImgUrl } from '../lib/flags';
 import { decodeMapCode } from '../lib/mapcode';
 import { normalizeImportedMap, readMapFile, PVE_MAP_MAX_COLUMNS, PVE_MAP_MAX_ROWS } from '../lib/mapJson';
+import {
+  EDITOR_RETURN_KEY,
+  PVE_MAP_KEY,
+  PVE_TEST_MODE_KEY,
+  PVE_TEST_ORIGIN_KEY,
+  PVE_TEST_ROUTE_KEY,
+  PVE_WORK_KEY,
+} from '../editor/core/handoff';
 
 const PHASE_LABEL: Record<string, string> = {
   PREPARE: '准备阶段',
@@ -69,7 +77,7 @@ export default function PveRoom() {
   const isEditorTest = (() => {
     const fromQuery = new URLSearchParams(window.location.search).get('test') === '1';
     try {
-      return fromQuery || sessionStorage.getItem('dl_pve_test_mode') === '1';
+      return fromQuery || sessionStorage.getItem(PVE_TEST_MODE_KEY) === '1';
     } catch {
       return fromQuery;
     }
@@ -78,22 +86,22 @@ export default function PveRoom() {
   const backToMapEditor = () => {
     let workId: string | null = null;
     try {
-      const originId = sessionStorage.getItem('dl_pve_test_origin');
+      const originId = sessionStorage.getItem(PVE_TEST_ORIGIN_KEY);
       // 测试期间若在 PVE 房间换了图，返回的已不是原个人作品，不能继续关联覆盖它
       const sameMap = !room.mapId || room.mapId === originId;
       if (room.map) {
         sessionStorage.setItem(
-          'dl_editor_map_v1',
+          EDITOR_RETURN_KEY,
           JSON.stringify({ id: room.mapId || originId || room.map.id, map: room.map }),
         );
       } else {
-        sessionStorage.removeItem('dl_editor_map_v1');
+        sessionStorage.removeItem(EDITOR_RETURN_KEY);
       }
-      workId = sameMap ? sessionStorage.getItem('dl_pve_work_v1') : null;
-      sessionStorage.removeItem('dl_pve_test_mode');
-      sessionStorage.removeItem('dl_pve_test_origin');
-      sessionStorage.removeItem('dl_pve_work_v1');
-      sessionStorage.removeItem('dl_pve_test_route');
+      workId = sameMap ? sessionStorage.getItem(PVE_WORK_KEY) : null;
+      sessionStorage.removeItem(PVE_TEST_MODE_KEY);
+      sessionStorage.removeItem(PVE_TEST_ORIGIN_KEY);
+      sessionStorage.removeItem(PVE_WORK_KEY);
+      sessionStorage.removeItem(PVE_TEST_ROUTE_KEY);
     } catch {
       // 本地存储不可用时仍返回编辑器（编辑器会加载服务器默认地图）
     }
@@ -125,9 +133,9 @@ export default function PveRoom() {
       });
     void loadSaveMeta();
 
-    const raw = sessionStorage.getItem('dl_pve_map_v1');
+    const raw = sessionStorage.getItem(PVE_MAP_KEY);
     if (raw) {
-      sessionStorage.removeItem('dl_pve_map_v1');
+      sessionStorage.removeItem(PVE_MAP_KEY);
       try {
         const parsed = JSON.parse(raw) as { map?: unknown };
         const res = normalizeImportedMap(parsed.map ?? parsed, 'mapeditor');

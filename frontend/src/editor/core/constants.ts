@@ -102,8 +102,6 @@ export function seatColor(seat: number): string {
   return SEAT_COLORS[(seat - 1) % SEAT_COLORS.length];
 }
 
-export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
-
 export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../stores/auth';
+import { PVE_TEST_MODE_KEY, PVE_TEST_ORIGIN_KEY } from '../editor/core/handoff';
 import { avatarUrl } from '../lib/flags';
 
 const CARD = 'group flex h-40 flex-col justify-between rounded-2xl border border-slate-700 bg-slate-800 p-5 text-left transition-colors';
@@ -67,8 +68,8 @@ export default function ModeSelect() {
             to="/pve"
             onClick={() => {
               try {
-                sessionStorage.removeItem('dl_pve_test_mode');
-                sessionStorage.removeItem('dl_pve_test_origin');
+                sessionStorage.removeItem(PVE_TEST_MODE_KEY);
+                sessionStorage.removeItem(PVE_TEST_ORIGIN_KEY);
               } catch {
                 // ignore
               }
