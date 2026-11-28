@@ -131,6 +131,7 @@
 
 /* ---------- 通用控件 ---------- */
 .tge-input {
+  box-sizing: border-box;
   height: 24px;
   max-width: 100%;
   padding: 0 6px;
@@ -420,10 +421,16 @@
   padding: 0 4px;
   background: #161b25;
   border-color: #2a3446;
+  /* 字号必须与 use-fit-width 的 DEFAULT_FONT 一致（12.5px），否则测宽比实际窄会裁字。 */
+  font-size: 12.5px;
 }
 .tge-param .tge-select {
   min-width: 46px;
   padding-right: 16px;
+  font-size: 12.5px;
+}
+.tge-param .tge-value-chip-main {
+  font-size: 12.5px;
 }
 .tge-path-arg {
   display: inline-flex;
@@ -458,7 +465,7 @@
   background: #1e1a12;
 }
 .tge-value-chip-main {
-  max-width: 24ch;
+  /* 宽度只由 ParamSlot 的 useFitWidth 决定，CSS 不再叠加第二个上限，否则会在 JS 上限之内再裁一次。 */
   padding: 1px 6px;
   overflow: hidden;
   text-overflow: ellipsis;

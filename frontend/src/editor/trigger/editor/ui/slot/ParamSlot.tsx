@@ -11,7 +11,7 @@ import {
   statePathArgTypes,
   statePathValueType,
 } from '@dl/shared';
-import { useFitWidth } from '../use-fit-width';
+import { CHIP_CHROME, INPUT_CHROME, SELECT_CHROME, useFitWidth } from '../use-fit-width';
 import { DropZone } from '../DragLayer';
 import { useEditorUi, useParamIssues } from '../context';
 import { isComponentNode, resolveValueNode } from '../../model/nodes';
@@ -218,7 +218,7 @@ function SlotBody({
   if (value?.kind === 'value') {
     const master = resolveValueNode(state.doc, value.node);
     const text = nodeSummary(state.doc, master);
-    const width = useFitWidth(text, { minCh: 3, maxCh: 18, extra: 10 });
+    const width = useFitWidth(text, { minCh: 3, maxCh: 24, chrome: CHIP_CHROME });
     return (
       <span className="tge-slot">
         <span className="tge-value-chip">
@@ -324,7 +324,7 @@ function TypeSelect({
   onChange(next: TypeId): void;
 }) {
   const label = slotTypeLabel(value);
-  const width = useFitWidth(label, { minCh: 4, maxCh: 14, extra: 22 });
+  const width = useFitWidth(label, { minCh: 4, maxCh: 14, chrome: SELECT_CHROME });
   return (
     <select
       className="tge-input tge-select"
@@ -399,7 +399,8 @@ function SelectBox({
 }) {
   const current = options.find((option) => String(option.value) === String(value));
   const label = current?.label ?? formatSlotValue(slot, value);
-  const width = useFitWidth(label, { minCh: 4, maxCh: 20, extra: 22 });
+  // 句子内下拉有 max-width: 190px；上限 19ch + chrome 仍在其内，避免 CSS 再裁一次。
+  const width = useFitWidth(label, { minCh: 4, maxCh: 19, chrome: SELECT_CHROME });
   const groups = new Map<string, SlotOption[]>();
   for (const option of options) {
     const key = option.group ?? '';
@@ -494,7 +495,7 @@ function DraftInput({
   const width = useFitWidth(draft || text || '—', {
     minCh: 3,
     maxCh: numeric ? 10 : 28,
-    extra: 12,
+    chrome: INPUT_CHROME,
   });
 
   const input = (
@@ -798,7 +799,7 @@ function HoleInput({
     <>
       <input
         className="tge-input tge-hole-input"
-        style={{ width: useFitWidth(draft || name, { minCh: 4, maxCh: 14, extra: 10 }) }}
+        style={{ width: useFitWidth(draft || name, { minCh: 4, maxCh: 14, chrome: INPUT_CHROME }) }}
         value={draft}
         list={options.length > 0 ? listId : undefined}
         disabled={disabled}
