@@ -1,5 +1,6 @@
 // 编辑器 reducer：文档变更、选择/焦点、拖拽语义、undo/redo（快照最多 50 步）。
 import type { AddTarget } from '../model/focus';
+import { focusForDropTarget } from '../model/focus';
 import type { DragPayload, DropTarget } from '../model/dnd';
 import {
   cloneNode,
@@ -159,28 +160,11 @@ function focusForTarget(target: AddTarget): EditorFocus {
   }
 }
 
-function focusForDropTarget(target: DropTarget): EditorFocus {
-  switch (target.kind) {
-    case 'conditionRoot':
-      return { kind: 'conditionArea' };
-    case 'conditionSlot':
-      return { kind: 'conditionSlot', nodeUid: target.nodeUid, slot: target.slot };
-    case 'effectGap':
-      return { kind: 'effectArea', index: target.index };
-    case 'effectSlot':
-      return { kind: 'effectSlot', nodeUid: target.nodeUid, slot: target.slot };
-    case 'valueParam':
-      return { kind: 'valueParam', nodeUid: target.nodeUid, paramPath: target.path, accepted: target.accepted };
-    case 'free':
-      return { kind: 'free' };
-    case 'valueList':
-      return { kind: 'valueList' };
-  }
-}
-
 function insertNodeAt(doc: EditorDoc, node: EditorNode, target: AddTarget, ids: UidAllocator): string | null {
   switch (target.kind) {
     case 'conditionRoot':
+      // 条件区被条件插槽占位时，放入条件即接管该区，清掉占位避免两份同时存在。
+      doc.conditionSlot = null;
       doc.condition = node;
       return null;
     case 'effect':

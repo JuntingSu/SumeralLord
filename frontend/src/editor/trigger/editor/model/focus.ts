@@ -1,6 +1,7 @@
 // `+` 目标解析：唯一由显式 EditorFocus 决定，不读 DOM 焦点。
 import type { ComponentDef, ComponentFamily, TypeId } from '@dl/shared';
 import { canFill } from '../../registry/cascade';
+import type { DropTarget } from './dnd';
 import type { EditorFocus } from './types';
 
 export type AddTarget =
@@ -18,6 +19,8 @@ export interface AddResolution {
   /** + 不可用 */
   disabled?: boolean;
   reason?: string;
+  /** reason 只是说明，不是错误（提示不标红） */
+  notice?: boolean;
 }
 
 export interface AddProfile {
@@ -25,6 +28,8 @@ export interface AddProfile {
   allowMacros: boolean;
   maxEffects?: number;
   effectCount?: number;
+  /** 条件区已经有一个条件：新增条件不再替换它，改落游离区 */
+  hasCondition?: boolean;
 }
 
 function blocked(reason: string): AddResolution {
@@ -73,7 +78,13 @@ export function resolveAddTarget(
 
   if (focus?.kind === 'conditionArea' || focus?.kind === 'conditionSlot') {
     if (family !== 'condition') return blocked('当前焦点是条件区，只能新建条件');
-    if (focus.kind === 'conditionArea') return { target: { kind: 'conditionRoot' } };
+    if (focus.kind === 'conditionArea') {
+      // 条件区只能有一个条件：已经有条件时不静默替换，改放游离区。
+      if (profile?.hasCondition) {
+        return { target: { kind: 'free' }, reason: '条件区已有条件，新条件放入游离区', notice: true };
+      }
+      return { target: { kind: 'conditionRoot' } };
+    }
     return { target: { kind: 'slot', nodeUid: focus.nodeUid, slot: focus.slot, slotKind: 'condition' } };
   }
 
@@ -86,4 +97,41 @@ export function resolveAddTarget(
   // free / valueList / null
   if (family === 'value') return { target: { kind: 'values' } };
   return { target: { kind: 'free' } };
+}
+
+/** 点选/拖到某个区域时写入的焦点；DropZone 用它判断自己是不是当前插入位。 */
+export function focusForDropTarget(target: DropTarget): EditorFocus {
+  switch (target.kind) {
+    case 'conditionRoot':
+      return { kind: 'conditionArea' };
+    case 'conditionSlot':
+      return { kind: 'conditionSlot', nodeUid: target.nodeUid, slot: target.slot };
+    case 'effectGap':
+      return { kind: 'effectArea', index: target.index };
+    case 'effectSlot':
+      return { kind: 'effectSlot', nodeUid: target.nodeUid, slot: target.slot };
+    case 'valueParam':
+      return { kind: 'valueParam', nodeUid: target.nodeUid, paramPath: target.path, accepted: target.accepted };
+    case 'free':
+      return { kind: 'free' };
+    case 'valueList':
+      return { kind: 'valueList' };
+  }
+}
+
+/** 两个焦点是否指向同一处（用于插入位高亮）。 */
+export function sameFocus(a: EditorFocus, b: EditorFocus): boolean {
+  if (!a || !b || a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'conditionSlot':
+      return b.kind === 'conditionSlot' && a.nodeUid === b.nodeUid && a.slot === b.slot;
+    case 'effectSlot':
+      return b.kind === 'effectSlot' && a.nodeUid === b.nodeUid && a.slot === b.slot;
+    case 'effectArea':
+      return b.kind === 'effectArea' && a.index === b.index;
+    case 'valueParam':
+      return b.kind === 'valueParam' && a.nodeUid === b.nodeUid && a.paramPath === b.paramPath;
+    default:
+      return true;
+  }
 }

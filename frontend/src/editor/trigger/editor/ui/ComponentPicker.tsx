@@ -104,7 +104,13 @@ export function ComponentPicker() {
       selected.family,
       def,
       accepted,
-      { families: profile.families, allowMacros: profile.allowMacros, maxEffects: profile.maxEffects, effectCount: state.doc.effects.length },
+      {
+        families: profile.families,
+        allowMacros: profile.allowMacros,
+        maxEffects: profile.maxEffects,
+        effectCount: state.doc.effects.length,
+        hasCondition: !!(state.doc.condition || state.doc.conditionSlot),
+      },
     );
     if (resolution.disabled) {
       dispatch({ type: 'setHint', text: resolution.reason ?? '当前焦点不能新建该类别', error: true });
@@ -124,6 +130,8 @@ export function ComponentPicker() {
       });
       if (resolution.mismatch && resolution.reason) {
         dispatch({ type: 'setHint', text: resolution.reason, error: true });
+      } else if (resolution.notice && resolution.reason) {
+        dispatch({ type: 'setHint', text: resolution.reason, error: false });
       }
       return;
     }

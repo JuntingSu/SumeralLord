@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { canDrop, formatZone, type DragPayload, type DropTarget } from '../model/dnd';
+import { focusForDropTarget, sameFocus } from '../model/focus';
 import { useEditorUi } from './context';
 
 const MIME = 'application/x-trigger-editor';
@@ -139,8 +140,17 @@ export function DropZone({
       allowMacros: profile.allowMacros,
     });
 
+  // 点选的插入位：蓝色虚线提示“新组件会加到这里”。值参数有自己的焦点描边；
+  // 条件区根位置在已有条件时 + 会改落游离区，所以不再高亮。
+  const insertTarget =
+    target.kind === 'conditionRoot'
+      ? !(state.doc.condition || state.doc.conditionSlot)
+      : target.kind === 'conditionSlot' || target.kind === 'effectGap' || target.kind === 'effectSlot';
+  const focused = !disabled && drops && insertTarget && sameFocus(state.focus, focusForDropTarget(target));
+
   const classes = [
     className,
+    focused ? 'tge-insert-focus' : '',
     over && allowed ? 'tge-drop-on' : '',
     drag && !allowed ? 'tge-drop-blocked' : '',
     disabled ? 'tge-disabled' : '',

@@ -153,6 +153,28 @@ describe('reducer drop / attach / undo', () => {
     expect(next.hintError).toBe(true);
   });
 
+  it('条件根卡片可以删除（清空条件区）', () => {
+    const doc = makeDoc();
+    const state = createEditorState(doc, createAllocator(['v1', 'v2']));
+    const next = editorReducer(state, { type: 'removeNode', uid: 'c1' });
+    expect(next.doc.condition).toBeNull();
+    expect(next.hintError).toBe(false);
+  });
+
+  it('条件区被插槽占位时，放入条件会接管条件区', () => {
+    const doc = makeDoc();
+    doc.condition = null;
+    doc.conditionSlot = 'cond';
+    const state = createEditorState(doc, createAllocator([]));
+    const next = editorReducer(state, {
+      type: 'insertNode',
+      node: component('c9', 'condition', 'turn_start', {}),
+      target: { kind: 'conditionRoot' },
+    });
+    expect(next.doc.condition?.uid).toBe('c9');
+    expect(next.doc.conditionSlot).toBeNull();
+  });
+
   it('新增节点后可 undo/redo', () => {
     const doc = makeDoc();
     let state = createEditorState(doc, createAllocator(['v1', 'v2']));

@@ -24,7 +24,6 @@ export function ConditionArea() {
             node={condition}
             dragSource="condition"
             focusTarget={{ kind: 'conditionArea' }}
-            allowRemove={false}
           />
         ) : slot ? (
           <SlotEntryRow

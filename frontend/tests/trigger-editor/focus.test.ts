@@ -1,7 +1,7 @@
 // `+` 焦点目标解析：规范 3.3 六种优先级。
 import { describe, expect, it } from 'vitest';
 import { getComponent } from '@dl/shared';
-import { resolveAddTarget, type AddProfile } from '../../src/editor/trigger/editor/model/focus';
+import { resolveAddTarget, sameFocus, type AddProfile } from '../../src/editor/trigger/editor/model/focus';
 import type { EditorFocus } from '../../src/editor/trigger/editor/model/types';
 
 const condition = getComponent('condition', 'turn_start');
@@ -31,6 +31,15 @@ describe('resolveAddTarget', () => {
     });
     expect(resolveAddTarget(focus, 'effect', defOrThrow(effect), [], profile).disabled).toBe(true);
     expect(resolveAddTarget(focus, 'value', defOrThrow(valueCurrentPlayer), [], profile).disabled).toBe(true);
+  });
+
+  it('条件区已有条件时，新增条件不替换而是放入游离区', () => {
+    const focus: EditorFocus = { kind: 'conditionArea' };
+    const filled: AddProfile = { ...profile, hasCondition: true };
+    const result = resolveAddTarget(focus, 'condition', defOrThrow(condition), [], filled);
+    expect(result.target).toEqual({ kind: 'free' });
+    expect(result.notice).toBe(true);
+    expect(result.reason).toBeTruthy();
   });
 
   it('条件 slot 焦点落到该 slot', () => {
@@ -96,5 +105,31 @@ describe('resolveAddTarget', () => {
     expect(resolveAddTarget(null, 'effect', defOrThrow(effect), [], single).disabled).toBe(true);
     const empty: AddProfile = { ...profile, maxEffects: 1, effectCount: 0 };
     expect(resolveAddTarget(null, 'effect', defOrThrow(effect), [], empty).disabled).toBeUndefined();
+  });
+});
+
+describe('sameFocus', () => {
+  it('同类同位置视为同一焦点', () => {
+    expect(sameFocus({ kind: 'conditionArea' }, { kind: 'conditionArea' })).toBe(true);
+    expect(sameFocus({ kind: 'free' }, { kind: 'free' })).toBe(true);
+    expect(sameFocus({ kind: 'effectArea', index: 1 }, { kind: 'effectArea', index: 1 })).toBe(true);
+    expect(
+      sameFocus(
+        { kind: 'conditionSlot', nodeUid: 'n1', slot: 'items' },
+        { kind: 'conditionSlot', nodeUid: 'n1', slot: 'items' },
+      ),
+    ).toBe(true);
+  });
+
+  it('位置或类别不同则不是同一焦点', () => {
+    expect(sameFocus({ kind: 'effectArea', index: 1 }, { kind: 'effectArea', index: 2 })).toBe(false);
+    expect(
+      sameFocus(
+        { kind: 'conditionSlot', nodeUid: 'n1', slot: 'items' },
+        { kind: 'conditionSlot', nodeUid: 'n2', slot: 'items' },
+      ),
+    ).toBe(false);
+    expect(sameFocus({ kind: 'free' }, { kind: 'valueList' })).toBe(false);
+    expect(sameFocus(null, { kind: 'free' })).toBe(false);
   });
 });

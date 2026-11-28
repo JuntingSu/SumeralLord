@@ -547,6 +547,19 @@
 .tge-drop-blocked {
   opacity: 0.6;
 }
+/* 点选的插入位：蓝色虚线，明确“新组件会加到这里”，与拖拽悬停的实线蓝区分。 */
+.tge-insert-focus {
+  border: 1px dashed var(--tge-condition) !important;
+  background: rgba(93, 156, 236, 0.08);
+}
+.tge-insert-focus .tge-gap-plus {
+  color: var(--tge-condition);
+}
+/* 效果条目之间的缝隙默认只有 6px，选中时撑开才看得见。 */
+.tge-effect-gap.tge-insert-focus {
+  height: 14px;
+  margin: 0;
+}
 .tge-drag-ghost {
   position: fixed;
   z-index: 9999;
