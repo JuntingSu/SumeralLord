@@ -535,6 +535,8 @@ function ValueInspector({
   const { dispatch, profile } = useEditorUi();
   const node = info.node;
   const def = node.kind === 'macro' ? undefined : getComponent(node.family, node.op);
+  // 动态组（路径参数等）由 path 控件本身就地渲染（StatePathControl），这里再列一行是重复的空壳。
+  const params = (def?.params ?? []).filter((param) => !param.dynamicGroup);
   return (
     <div className="insp">
       <div className="insp-head">
@@ -556,11 +558,11 @@ function ValueInspector({
           </button>
         )}
       </div>
-      {def && def.params.length > 0 && (
+      {params.length > 0 && (
         <div className="insp-sec">
           <div className="insp-sec-head"><span className="cn">参数</span><span className="line" /></div>
           <div className="value-params">
-            {def.params.map((param: ParamDef) => {
+            {params.map((param: ParamDef) => {
               const accepted = param.type.kind === 'static' ? param.type.accepted : [];
               return (
                 <div className="value-param" key={param.key}>
