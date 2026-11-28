@@ -253,11 +253,13 @@
 }
 
 /* ---------- 卡片 ---------- */
+/* 单行式卡片：左侧操作条 + 正文；正文换行后仍与首行文本左对齐（网格第二列）。 */
 .tge-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 9px 11px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: start;
+  column-gap: 6px;
+  padding: 7px 10px;
   background: var(--tge-card);
   border: 1px solid var(--tge-line-2);
   border-radius: var(--tge-radius-sm);
@@ -266,11 +268,18 @@
 .tge-card + .tge-card {
   margin-top: 8px;
 }
-.tge-card-head {
+.tge-card-rail {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 20px;
+  gap: 2px;
+  min-height: 22px;
+}
+.tge-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  justify-self: end;
 }
 .tge-drag-handle {
   color: #59657a;
@@ -291,11 +300,6 @@
   color: #bfa66b;
   border-color: #4a3f2a;
   background: #1e1a12;
-}
-.tge-card-actions {
-  display: inline-flex;
-  gap: 4px;
-  margin-left: auto;
 }
 .tge-error-count {
   padding: 0 5px;

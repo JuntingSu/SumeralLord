@@ -30,6 +30,8 @@ export function ComponentCard({
   const family: ComponentFamily = familyOf(node, state.doc.macros);
   const inValues = !isMacroNode(node) && state.doc.values.some((entry) => entry.uid === node.uid);
   const focusId = isFocusWithin(focusTarget, node.uid);
+  /** 右侧角标：值引用 cid / 宏版本 / 错误数；没有内容时不占列。 */
+  const showMeta = isMacroNode(node) || !!node.cid || errorCount > 0;
 
   const title = isMacroNode(node)
     ? macro
@@ -78,42 +80,38 @@ export function ComponentCard({
       onClick={() => dispatch({ type: 'setFocus', focus: focusTarget })}
       title={isMacroNode(node) ? title : `${title}（${node.op}）`}
     >
-      <div className="tge-card-head">
+      {/* 操作条与句子同排：拖动 / 复制 / 删除在最左，正文紧跟其后，换行后仍与首行文本左对齐。 */}
+      <span className="tge-card-rail">
         <span className="tge-drag-handle" aria-hidden>
           ⠿
         </span>
-        {!isMacroNode(node) && node.cid && <span className="tge-cid">{node.cid}</span>}
-        {isMacroNode(node) && <span className="tge-macro-badge">{`${node.macroId}@${node.version}`}</span>}
-        {errorCount > 0 && <span className="tge-error-count">{errorCount}</span>}
-        <span className="tge-card-actions">
+        <button
+          type="button"
+          className="tge-mini"
+          title="复制"
+          disabled={readOnly}
+          onClick={(event) => {
+            event.stopPropagation();
+            dispatch({ type: 'copyNode', uid: node.uid });
+          }}
+        >
+          ⧉
+        </button>
+        {allowRemove && (
           <button
             type="button"
             className="tge-mini"
-            title="复制"
+            title="删除"
             disabled={readOnly}
             onClick={(event) => {
               event.stopPropagation();
-              dispatch({ type: 'copyNode', uid: node.uid });
+              dispatch({ type: 'removeNode', uid: node.uid });
             }}
           >
-            ⧉
+            ×
           </button>
-          {allowRemove && (
-            <button
-              type="button"
-              className="tge-mini"
-              title="删除"
-              disabled={readOnly}
-              onClick={(event) => {
-                event.stopPropagation();
-                dispatch({ type: 'removeNode', uid: node.uid });
-              }}
-            >
-              ×
-            </button>
-          )}
-        </span>
-      </div>
+        )}
+      </span>
 
       <Sentence
         node={node}
@@ -124,6 +122,14 @@ export function ComponentCard({
         allowRemove={allowRemove}
         fallback={isMacroNode(node) ? `宏 ${node.macroId}@${node.version}` : node.op}
       />
+
+      {showMeta ? (
+        <span className="tge-card-meta">
+          {!isMacroNode(node) && node.cid && <span className="tge-cid">{node.cid}</span>}
+          {isMacroNode(node) && <span className="tge-macro-badge">{`${node.macroId}@${node.version}`}</span>}
+          {errorCount > 0 && <span className="tge-error-count">{errorCount}</span>}
+        </span>
+      ) : null}
     </Draggable>
   );
 }
