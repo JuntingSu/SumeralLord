@@ -1,6 +1,6 @@
 // 参数槽的"…"菜单：所有 picker + 所有可用值组件 + 宏参数洞/槽引用。
 // 入口不随值组件绑定而消失；选择后直接写入参数。
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isComponentNode } from '../../model/nodes';
 import { defaultContextOf } from '../../model/param-types';
 import type { ComponentDef, TypeId } from '@dl/shared';
@@ -106,19 +106,54 @@ export function hasSlotMenuContent(
 export interface SlotMenuProps {
   slot: SlotModel;
   value: EditorParam | undefined;
-  left: number;
-  top: number;
+  /** "…" 按钮：菜单以它为锚，按自身真实尺寸决定贴下方还是翻到上方。 */
+  anchor: HTMLElement;
   /** 列表元素等位置不允许绑定值组件/参数洞。 */
   allowComponents?: boolean;
   onChange(next: EditorParam): void;
   onClose(): void;
 }
 
+/** 菜单与"…"之间的间隙。 */
+const MENU_GAP = 4;
+/** 菜单与视口边缘的最小留白。 */
+const MENU_MARGIN = 8;
+
+export interface SlotMenuRect {
+  left: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * "…"菜单落位：默认贴在按钮下方；下方放不下就翻到上方；两侧越界则平移回视口内。
+ * 高度必须用菜单真实尺寸——早先按固定 300px 估算，短菜单会离按钮很远。
+ */
+export function placeSlotMenu(
+  anchor: Pick<SlotMenuRect, 'left' | 'top' | 'bottom'>,
+  size: Pick<SlotMenuRect, 'width' | 'height'>,
+  viewport: Pick<SlotMenuRect, 'width' | 'height'>,
+  gap = MENU_GAP,
+  margin = MENU_MARGIN,
+): { left: number; top: number } {
+  let left = anchor.left;
+  if (left + size.width > viewport.width - margin) left = viewport.width - margin - size.width;
+  left = Math.max(margin, left);
+
+  let top = anchor.bottom + gap;
+  if (top + size.height > viewport.height - margin) {
+    const above = anchor.top - size.height - gap;
+    top = above >= margin ? above : Math.max(margin, viewport.height - margin - size.height);
+  }
+  return { left, top };
+}
+
 export function SlotMenu({
   slot,
   value,
-  left,
-  top,
+  anchor,
   allowComponents = true,
   onChange,
   onClose,
@@ -126,6 +161,33 @@ export function SlotMenu({
   const { state, dispatch, profile, mapView, holeOptions, holeTypes, slotRefs, slotLabels, createHole } =
     useEditorUi();
   const ref = useRef<HTMLDivElement | null>(null);
+  // 位置由菜单自身尺寸决定（高度随内容变化），先隐藏渲染，量完再落位；渲染后同步定位，不会闪烁。
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const place = (): void => {
+      const box = ref.current;
+      if (!box) return;
+      const a = anchor.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      const next = placeSlotMenu(
+        { left: a.left, top: a.top, bottom: a.bottom },
+        { width: b.width, height: b.height },
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      setPos((current) =>
+        current && current.left === next.left && current.top === next.top ? current : next,
+      );
+    };
+    place();
+    // 面板滚动/窗口缩放时保持贴着按钮。
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [anchor]);
 
   useEffect(() => {
     const onDown = (event: MouseEvent): void => {
@@ -229,7 +291,7 @@ export function SlotMenu({
     <div
       ref={ref}
       className="tge-slot-menu"
-      style={{ left, top }}
+      style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: 'hidden' }}
       role="dialog"
       onMouseDown={(event) => event.stopPropagation()}
     >

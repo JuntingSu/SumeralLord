@@ -723,17 +723,8 @@ function SlotMenuButton({
   onChange(next: EditorParam): void;
   allowComponents?: boolean;
 }) {
-  const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const ref = useRef<HTMLButtonElement | null>(null);
-
-  const open = (): void => {
-    const rect = ref.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = 280;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    const top = rect.bottom + 300 > window.innerHeight ? Math.max(8, rect.top - 310) : rect.bottom + 4;
-    setMenu({ left, top });
-  };
 
   return (
     <>
@@ -747,20 +738,19 @@ function SlotMenuButton({
         onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => {
           event.stopPropagation();
-          open();
+          setAnchor(ref.current);
         }}
       >
         …
       </button>
-      {menu && (
+      {anchor && (
         <SlotMenu
           slot={slot}
           value={value}
-          left={menu.left}
-          top={menu.top}
+          anchor={anchor}
           allowComponents={allowComponents}
           onChange={onChange}
-          onClose={() => setMenu(null)}
+          onClose={() => setAnchor(null)}
         />
       )}
     </>
