@@ -32,6 +32,7 @@ import {
   META_PHASE,
   META_SEAT,
   META_GAE_CUT,
+  CAND_CAP,
   encodeHeader,
 } from '../env/format.js';
 
@@ -171,12 +172,15 @@ function extractGame(text: string, writer: CacheWriter): GameStats | null {
   let inSegment = false;
 
   // 产一拍样本（决策点：观察 + 标签 + meta + applyIntent）
-  const emit = (intent: PlayerIntent, fromSeat: number, phase: 'ACTION' | 'ADD_POINT', isSwitch: boolean, usedBins?: Map<number, number[]>): void => {
+  const emit = (intent: PlayerIntent, fromSeat: number, _phase: 'ACTION' | 'ADD_POINT', isSwitch: boolean, usedBins?: Map<number, number[]>): void => {
     if (env.state.turn > TURN_CUTOFF) {
       stats.turnedCut++;
       env.step(intent, fromSeat);
       return;
     }
+    // 阶段必须以「产观测这一刻的真实状态」为准：flushAdd 回放加点操作时，点数用尽会让 reducer 自动切到
+    // ACTION，而调用方在循环顶部捕获的 phase 已经过期（曾把 14.5 万拍标成加点，其观测/候选/标签实为行动池）
+    const phase: 'ACTION' | 'ADD_POINT' = env.state.phase === 'ADD_POINT' ? 'ADD_POINT' : 'ACTION';
     const all = enumCandidates(env.state, env.geo, usedBins);
     let labelIdx = -1;
     if (!isSwitch) {
@@ -205,7 +209,8 @@ function extractGame(text: string, writer: CacheWriter): GameStats | null {
     meta[META_SEG_BOUNDARY] = segBoundary ? 1 : 0;
     meta[META_GAE_CUT] = 0; // IL 无事件切口（§5.2 切口仅 PPO 阶段）
     if (isSwitch) {
-      meta[META_CAND_IDX] = all.length - 1; // SWITCH 槽（池末尾）
+      // SWITCH 槽固定在截断窗口末尾：池 > 容量时其下标为 CAND_CAP-1（否则 cand_idx 越界，CE 报错）
+      meta[META_CAND_IDX] = Math.min(all.length - 1, CAND_CAP - 1);
       meta[META_VALID] = 1;
       stats.label.sw++;
     } else {

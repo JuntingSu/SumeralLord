@@ -1,10 +1,10 @@
 # data.py — IL cache 加载与段批处理
 #
 # 二进制格式（env/format.ts）：header(64B) + N×record + 拍数(u32)
-# 每拍：uint8 特征（scalar/force/net/spatial/events/prev/cand 按序）+ int16 meta×8
-#   meta: gate, candIdx, amountBin, valid, segBoundary, phase, seat, gaeCut
+# 每拍：uint8 特征（scalar/force/net/spatial/events/prev/cand 按序）+ int16 meta×6
+#   meta v3（8 维 → 6 维，删除 gate/amountBin）：candIdx, valid, segBoundary, phase, seat, gaeCut
 #
-# 切段：按 segBoundary（阶段边界）分组；短段保留不丢弃（min{阶段意图数,3}，§2.3/§5.2）。
+# 切段：按 segBoundary（meta[2]，阶段边界）分组；短段保留不丢弃（与 ppo.py load_game 同构）。
 import os
 import random
 import struct
@@ -117,7 +117,7 @@ def cache_files(cache_dir: str) -> list[str]:
 
 
 def load_segments_file(cache_dir: str, fname: str) -> list[Segment]:
-    """加载单个 cache 文件并按 segBoundary 切段（短段保留：min{阶段意图数,3}，§2.3）"""
+    """加载单个 cache 文件并按 segBoundary（meta[2]，阶段边界）切段（短段保留，与 ppo.py 同构）"""
     feats, meta = read_cache_file(os.path.join(cache_dir, fname))
     n = feats.shape[0]
     segments: list[Segment] = []
@@ -125,7 +125,7 @@ def load_segments_file(cache_dir: str, fname: str) -> list[Segment]:
         return segments
     cur: Segment | None = None
     for i in range(n):
-        if meta[i, 4] == 1:
+        if meta[i, 2] == 1:  # META_SEG_BOUNDARY（v3 下标；v2 为 4，重排后须同步）
             if cur is not None:
                 segments.append(cur)
             cur = None
@@ -159,10 +159,15 @@ def load_segments(cache_dir: str, max_games: int = 0, seed: int = 0) -> list[Seg
 
 
 def is_val_segment(seg: Segment, val_ratio: float, seed: int) -> bool:
-    """按段内容确定性 hash 划分验证集（跨 epoch 稳定；只用不含标签的字段——座次/相位/段长，
-    避免标签信息泄漏进划分；val 集全量入内存，train 集流式）"""
-    h = (seed * 1000003 + int(seg.seat[0]) * 101 + int(seg.phase[0]) * 503 + seg.cand_idx.shape[0] * 17) & 0x7FFFFFFF
-    return h % 100 < val_ratio * 100
+    """按段内容确定性 hash 划分验证集（跨 epoch 稳定、不含任何标签字段）；val 集全量入内存，train 集流式。
+    键只用观测内容（首拍 scalar 摘要 + 段长）：同一段长内也能打散，避免旧实现仅按
+    (座次/相位/段长) 分桶导致同长段整批同进同出、比例失控（v3 实测仅 2.3% 而非 --val-ratio 10%）。"""
+    h = (seed * 1000003) & 0x7FFFFFFF
+    for v in seg.scalar[0][:12]:  # turn/座次/阶段/锚势力摘要/候选数——纯观测，非标签
+        h = (h * 131 + int(v)) & 0x7FFFFFFF
+    h = (h * 131 + int(seg.cand_idx.shape[0])) & 0x7FFFFFFF  # 段长
+    h = ((h ^ (h >> 13)) * 0x9E3779B1) & 0x7FFFFFFF  # 高位混合，打散低位周期性
+    return (h % 1000) < val_ratio * 1000
 
 
 def split_segments(segments: list[Segment], val_ratio: float = 0.1, seed: int = 0) -> tuple[list[Segment], list[Segment]]:

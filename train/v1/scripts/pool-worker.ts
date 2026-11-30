@@ -16,6 +16,8 @@ export interface PoolJob {
   seatWeights: Record<number, TeWeights>;
   /** 各座次权重版本（溯源，随结果回传） */
   seatVersions: Record<number, number>;
+  /** 根决策模式：sample（温度采样，τ 生效）| argmax（确定性最优，τ=0 语义） */
+  mode: 'argmax' | 'sample';
   temperature: number;
   simulations: number;
   maxTurns: number;
@@ -40,7 +42,7 @@ process.on('message', (job: PoolJob) => {
     weights: job.seatWeights[1], // 占位（seatWeights 覆盖）；保证单权重回退时行为确定
     seatWeights: job.seatWeights,
     gameId: job.gameId,
-    mode: 'sample',
+    mode: job.mode,
     temperature: job.temperature,
     simulations: job.simulations,
     maxTurns: job.maxTurns,

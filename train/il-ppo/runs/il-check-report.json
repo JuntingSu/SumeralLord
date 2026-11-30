@@ -1,49 +1,49 @@
 {
-  "model": "il-ppo/runs/smoke-v3/il-model.onnx",
-  "games": 2,
-  "finishedGames": 1,
-  "actAccuracy": 0.48484848484848486,
-  "addAccuracy": 0.12138728323699421,
+  "model": "il-ppo/runs/weights/il-model.onnx",
+  "games": 30,
+  "finishedGames": 20,
+  "actAccuracy": 0.3800764452938366,
+  "addAccuracy": 0.2920396806194048,
   "modelActionDist": {
-    "MOVE": 0.21893491124260356,
-    "ATTACK": 0.23668639053254437,
-    "ADD_POINT": 0.5029585798816568,
-    "SWITCH": 0.04142011834319527
+    "MOVE": 0.3585767520134632,
+    "ATTACK": 0.12970308931361943,
+    "ADD_POINT": 0.5058300276475538,
+    "SWITCH": 0.005890131025363625
   },
   "v1ActionDist": {
-    "MOVE": 0.2455621301775148,
-    "ATTACK": 0.15976331360946747,
-    "ADD_POINT": 0.5,
-    "SWITCH": 0.09467455621301775
+    "MOVE": 0.30893136194254117,
+    "ATTACK": 0.14376727972112033,
+    "ADD_POINT": 0.4914052169731939,
+    "SWITCH": 0.05589614136314461
   },
   "rawCounts": {
     "model": {
-      "MOVE": 74,
-      "ATTACK": 80,
-      "ADD_POINT": 170,
-      "SWITCH": 14
+      "MOVE": 2983,
+      "ATTACK": 1079,
+      "ADD_POINT": 4208,
+      "SWITCH": 49
     },
     "v1": {
-      "MOVE": 83,
-      "ATTACK": 54,
-      "ADD_POINT": 169,
-      "SWITCH": 32
+      "MOVE": 2570,
+      "ATTACK": 1196,
+      "ADD_POINT": 4088,
+      "SWITCH": 465
     }
   },
   "criteria": {
     "act": {
-      "pass": true,
-      "value": 48.484848484848484,
+      "pass": false,
+      "value": 38.00764452938366,
       "thresh": 45
     },
     "add": {
       "pass": false,
-      "value": 12.138728323699421,
+      "value": 29.20396806194048,
       "thresh": 45
     },
     "finished": {
       "pass": false,
-      "value": 50,
+      "value": 66.66666666666666,
       "thresh": 80
     }
   },

@@ -88,8 +88,15 @@ async function runGame(sess: ort.InferenceSession, text: string, stats: Stats): 
   stats.games++;
   let seg: SegBuffer = newSeg();
 
-  const pushObs = (intent: PlayerIntent | null, isSwitch: boolean, phase: 'ACTION' | 'ADD_POINT'): void => {
-    const all = enumCandidates(env.state, env.geo);
+  const pushObs = (
+    intent: PlayerIntent | null,
+    isSwitch: boolean,
+    _phase: 'ACTION' | 'ADD_POINT',
+    usedBins?: Map<number, number[]>,
+  ): void => {
+    // 阶段以「产观测这一刻的真实状态」为准（同 il-extract：flush 回放可能触发自动切换，捕获值会过期）
+    const phase: 'ACTION' | 'ADD_POINT' = env.state.phase === 'ADD_POINT' ? 'ADD_POINT' : 'ACTION';
+    const all = enumCandidates(env.state, env.geo, usedBins);
     let labelIdx = -1;
     let valid = 1;
     if (!isSwitch && intent) {
@@ -103,7 +110,7 @@ async function runGame(sess: ort.InferenceSession, text: string, stats: Stats): 
         labelIdx = 0;
       }
     } else if (isSwitch) {
-      labelIdx = all.length - 1; // SWITCH 槽
+      labelIdx = Math.min(all.length - 1, CAND_CAP - 1); // SWITCH 槽（固定在截断窗口末尾）
     }
     const view = env.observe(all.slice(0, CAND_CAP));
     seg.scalar.push(Array.from(view.obs.scalar, (v) => v / 255));
@@ -178,14 +185,19 @@ async function runGame(sess: ort.InferenceSession, text: string, stats: Stats): 
       for (const v of parts) ops.push({ coordinate: coord, amount: v });
     }
     ops.sort((a, b) => a.coordinate - b.coordinate || a.amount - b.amount);
+    // 已用档位与 il-extract / 推理侧同口径（每兵每档至多一次）；不排除会让 check 的候选集大于模型实际面对的
+    const usedBins = new Map<number, number[]>();
     for (const op of ops) {
       if (env.state.turn > TURN_CUTOFF) {
         env.step({ intentType: 'ADD_POINT', coordinate: op.coordinate, amount: op.amount }, env.state.currentSeat);
         continue;
       }
       const intent: PlayerIntent = { intentType: 'ADD_POINT', coordinate: op.coordinate, amount: op.amount };
-      pushObs(intent, false, 'ADD_POINT');
+      pushObs(intent, false, 'ADD_POINT', usedBins);
       env.step(intent, env.state.currentSeat);
+      const arr = usedBins.get(op.coordinate) ?? [];
+      arr.push(Math.log2(op.amount));
+      usedBins.set(op.coordinate, arr);
       if (env.state.phase !== 'ADD_POINT') await flush();
       prevPhase = env.state.phase;
     }

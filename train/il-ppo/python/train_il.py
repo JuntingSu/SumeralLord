@@ -35,6 +35,7 @@ def get_args() -> argparse.Namespace:
     ap.add_argument('--cache-dir', default=os.path.join(script_dir, '..', 'runs', 'il-cache'))
     ap.add_argument('--out', default=os.path.join(script_dir, '..', 'runs', 'weights', 'il-checkpoint.pt'))
     ap.add_argument('--epochs', type=int, default=30)
+    ap.add_argument('--patience', type=int, default=3, help='验证损失连续 N 个 epoch 无改善即早停')
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--batch-segments', type=int, default=64)
     ap.add_argument('--val-ratio', type=float, default=0.1)
@@ -42,6 +43,12 @@ def get_args() -> argparse.Namespace:
     ap.add_argument('--resume', default='', help='从已有 checkpoint 加载权重续训（校验 d_model 与 state_dict 兼容性）')
     ap.add_argument('--seed', type=int, default=0)
     return ap.parse_args()
+
+
+def suffix_path(p: str, suf: str) -> str:
+    """在扩展名前插入后缀：a/b/c.pt + '-act' -> a/b/c-act.pt"""
+    base, ext = os.path.splitext(p)
+    return f'{base}{suf}{ext}'
 
 
 def compute_losses(model: nn.Module, batch: dict[str, torch.Tensor], device: torch.device) -> tuple:
@@ -159,10 +166,25 @@ def main() -> None:
         writer.writerow(['epoch', 'train_act', 'train_add', 'train_total',
                          'val_act', 'val_add', 'val_total'])
 
-    best_val = float('inf')
-    best_epoch = -1
-    patience = 3
-    no_improve = 0
+    # 两个候选池各自独立跟踪最优/停滞：val_total = val_act + val_add 会让任一池的噪声左右全局停止时机
+    # （实测 val_add 抖动 ±0.5 而每 epoch 真实改善仅 0.05~0.1，曾导致 val_act 仍在变好时就被早停）
+    best = {'act': float('inf'), 'add': float('inf'), 'total': float('inf')}
+    best_epoch = {'act': -1, 'add': -1, 'total': -1}
+    no_improve = {'act': 0, 'add': 0}
+    patience = args.patience
+
+    def save_ckpt(path: str, epoch: int, metrics: dict) -> None:
+        torch.save(
+            {
+                'config': {'d_model': model.d_model},
+                'state_dict': model.state_dict(),
+                'epoch': epoch,
+                'val_total': metrics['total'],
+                'val_act': metrics['act'],
+                'val_add': metrics['add'],
+            },
+            path,
+        )
 
     with open(log_path, 'w') as logf:
         logf.write(f'cache_files={len(files)} val_segments={len(val_segs)} val_records={n_val_records}\n')
@@ -217,29 +239,37 @@ def main() -> None:
         with open(log_path, 'a') as logf:
             logf.write(f'epoch={epoch} train={train_avg} val={val_avg}\n')
 
-        if val_avg['total'] < best_val - 1e-4:
-            best_val = val_avg['total']
-            best_epoch = epoch
-            no_improve = 0
-            torch.save(
-                {
-                    'config': {'d_model': model.d_model},
-                    'state_dict': model.state_dict(),
-                    'epoch': epoch,
-                    'val_total': val_avg['total'],
-                },
-                args.out,
-            )
+        improved = {k: val_avg[k] < best[k] - 1e-4 for k in ('act', 'add', 'total')}
+        for k in ('act', 'add', 'total'):
+            if improved[k]:
+                best[k] = val_avg[k]
+                best_epoch[k] = epoch
+        # 主 checkpoint 仍按 val_total 选（保持既有下游路径不变）
+        if improved['total']:
+            save_ckpt(args.out, epoch, val_avg)
             print(f'[il] 保存 checkpoint -> {args.out} (val_total={val_avg["total"]:.4f})')
-        else:
-            no_improve += 1
-            if no_improve >= patience:
-                print(f'[il] 早停：验证损失连续 {patience} epoch 未改善（best epoch={best_epoch} val={best_val:.4f}）')
-                break
+        # 分池最优 checkpoint：行动池 / 加点池各自的最优点可能不在同一 epoch
+        for k, suf in (('act', '-act'), ('add', '-add')):
+            if improved[k]:
+                p_k = suffix_path(args.out, suf)
+                save_ckpt(p_k, epoch, val_avg)
+                print(f'[il] 保存 val_{k} 最优 -> {p_k} (val_{k}={val_avg[k]:.4f})')
+        # 早停：行动池与加点池都停滞才算收敛；只有一边停滞时继续训练（另一边仍在变好）
+        for k in ('act', 'add'):
+            no_improve[k] = 0 if improved[k] else no_improve[k] + 1
+        if no_improve['act'] >= patience and no_improve['add'] >= patience:
+            print(
+                f'[il] 早停：val_act 与 val_add 均连续 {patience} epoch 未改善'
+                f'（act={best["act"]:.4f}@{best_epoch["act"]}  add={best["add"]:.4f}@{best_epoch["add"]}）'
+            )
+            break
 
     print('==================== IL 训练完成 ====================')
-    print(f'best val_total={best_val:.4f} @ epoch {best_epoch}')
-    print(f'checkpoint: {args.out}')
+    print(
+        f'best: act={best["act"]:.4f}@{best_epoch["act"]}  add={best["add"]:.4f}@{best_epoch["add"]}  '
+        f'total={best["total"]:.4f}@{best_epoch["total"]}'
+    )
+    print(f'checkpoint: {args.out}（按 val_total）；分池最优: {suffix_path(args.out, "-act")} / {suffix_path(args.out, "-add")}')
     print(f'曲线: {curve_path}')
 
 

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "昏晓",
-  "description": "This is map description.",
+  "description": "This is map description.（1v1 改造：删除原 seat3；原 3-seat 版本见 train/temp/map_gl2oah0g.3seat.json）",
   "author": "踏莎行",
   "timestamp": "2023-01-11 14:10:31.5246801",
   "row": 9,
@@ -15,7 +15,7 @@
     "time_bonus": 0
   },
   "tags": [],
-  "player_num": 3,
+  "player_num": 2,
   "player_list": [
     {
       "name": "电脑",
@@ -30,13 +30,6 @@
       "computer": 1,
       "seat": 2,
       "flag": 2
-    },
-    {
-      "name": "电脑",
-      "team": 1,
-      "computer": 1,
-      "seat": 3,
-      "flag": 3
     }
   ],
   "battlefield": [

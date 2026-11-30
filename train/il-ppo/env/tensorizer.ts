@@ -276,6 +276,17 @@ export function enumCandidates(
   return [];
 }
 
+/**
+ * 截断候选到容量：保留前 cap-1 个非 SWITCH 候选，SWITCH 槽固定在末尾。
+ * SWITCH 是"结束当前阶段"的兜底动作，必须始终可选（§5.2）；若按序 slice，池 > cap 时末尾的 SWITCH
+ * 会被截掉——模型在该拍无法选择切换阶段，且以 SWITCH 为标签的拍 cand_idx 会越界（v3 实测最大 606）。
+ */
+export function truncateCandidates(cands: Candidate[], cap = CAND_CAP): Candidate[] {
+  const out = cands.filter((c) => c.kind !== 'SWITCH').slice(0, Math.max(0, cap - 1));
+  out.push(switchSlot());
+  return out;
+}
+
 /** 标签动作 → 候选索引；MOVE/ATTACK 容忍互转（§8.1.1：目标有敌兵 MOVE 转进攻）；ADD_POINT 按 (坐标, 档位) 匹配 */
 export function matchCandidate(cands: Candidate[], intent: PlayerIntent): number {
   if (intent.intentType === 'MOVE' || intent.intentType === 'ATTACK') {

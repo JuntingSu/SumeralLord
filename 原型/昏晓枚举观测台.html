@@ -1,0 +1,1721 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>昏晓枚举观测台</title>
+<style>
+:root{
+  --bg:#07080a;
+  --surface:#101113;
+  --surface-2:#15171a;
+  --surface-3:#1b1d21;
+  --fg:#f4f5f6;
+  --fg-2:#d7d9dc;
+  --muted:#a0a2a7;
+  --dim:#7c7f85;
+  --border:rgba(255,255,255,.07);
+  --border-strong:rgba(255,255,255,.13);
+  --accent:#ff6363;
+  --info:#55b3ff;
+  --ok:#5fc992;
+  --warn:#ffbc33;
+  --crit:#ff6363;
+  --good:#5fc992;
+  --bad:#ff6b6b;
+  --hyp:#7aa2ff;
+  --unable:#ffbc33;
+  --rest:#33363b;
+  --radius:12px;
+  --radius-sm:8px;
+  --font-ui:"Segoe UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+  --font-display:"Bahnschrift","Segoe UI Semibold","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:"Cascadia Mono","Consolas","SFMono-Regular",ui-monospace,monospace;
+  --card-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 1px 2px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{background:var(--bg)}
+body{
+  margin:0;background:var(--bg);color:var(--fg);overflow-x:hidden;
+  font:14px/1.5 var(--font-ui);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+::selection{background:rgba(85,179,255,.28)}
+a{color:inherit}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip{
+  position:absolute;left:12px;top:12px;z-index:100;padding:8px 12px;border-radius:8px;
+  background:var(--fg);color:#0b0c0e;font-weight:600;text-decoration:none;
+  transform:translateY(-64px);transition:transform .15s ease;
+}
+.skip:focus{transform:none}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.rail{
+  position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:22px;
+  padding:20px 14px 16px;border-right:1px solid var(--border);
+  background:linear-gradient(180deg,#0a0b0d 0%,#07080a 70%);
+}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px}
+.brand-mark{flex:none;width:30px;height:30px;display:grid;place-items:center;color:var(--accent)}
+.brand-text{min-width:0}
+.brand-text .t1{font:600 15px/1.2 var(--font-display);letter-spacing:.02em}
+.brand-text .t2{font-size:12px;color:var(--dim);letter-spacing:.06em;margin-top:2px}
+.rail-block{padding:0 6px}
+.rail-label{font-size:12px;color:var(--dim);letter-spacing:.06em;margin:0 0 6px}
+.run-picker{width:100%;min-height:34px;padding:7px 9px;font-size:13px;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:8px;color:var(--fg)}
+.run-picker:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.run-meta{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+.run-meta b{color:var(--fg-2);font-weight:500}
+.nav{display:flex;flex-direction:column;gap:2px;margin-top:2px}
+.nav a{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:7px;
+  color:var(--muted);text-decoration:none;font-size:13px;
+}
+.nav a:hover{background:var(--surface-2);color:var(--fg)}
+.nav a:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.nav a .bar{width:2px;height:14px;border-radius:2px;background:transparent}
+.nav a.on{color:var(--fg);background:var(--surface-2)}
+.nav a.on .bar{background:var(--accent)}
+.rail-foot{margin-top:auto;padding:10px 8px 0;border-top:1px solid var(--border);font-size:12px;color:var(--dim);line-height:1.6}
+.rail-foot .path{font-family:var(--font-mono);font-size:12px;color:var(--muted);word-break:break-all}
+.workspace{min-width:0;display:flex;flex-direction:column}
+
+/* ---------- topbar ---------- */
+.topbar{
+  position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:13px 24px;border-bottom:1px solid var(--border);
+  background:rgba(7,8,10,.88);backdrop-filter:blur(12px);
+}
+.title-wrap{min-width:0;flex:1 1 auto}
+.topbar h1{margin:0;font:600 19px/1.25 var(--font-display);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar h1 span{color:var(--muted);font-weight:500}
+.topbar .sub{margin-top:3px;font-size:12px;color:var(--dim);display:flex;gap:10px;flex-wrap:wrap}
+.topbar .sub .mono{font-family:var(--font-mono)}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;justify-content:flex-end;flex:0 0 auto}
+.topbar-right .control,.topbar-right .status-pill{flex:0 0 auto;white-space:nowrap}
+.control{
+  display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:6px 10px;
+  font:inherit;font-size:12.5px;color:var(--fg-2);background:var(--surface-2);
+  border:1px solid var(--border);border-radius:8px;cursor:pointer;
+}
+.control:hover{background:var(--surface-3);border-color:var(--border-strong)}
+.control:disabled{opacity:.45;cursor:not-allowed}
+.control:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.control svg{width:14px;height:14px;flex:none}
+.control.primary{background:var(--fg);color:#0b0c0e;border-color:var(--fg);font-weight:600}
+.control.primary:hover{background:#fff}
+.control[aria-pressed="true"]{border-color:var(--border-strong);background:var(--surface-3);color:var(--fg)}
+select.control{appearance:none;padding-right:26px;background-image:
+  linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 14px) 13px,calc(100% - 10px) 13px;background-size:4px 4px;background-repeat:no-repeat}
+.status-pill{
+  display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 11px;
+  border-radius:999px;border:1px solid var(--border);background:var(--surface-2);
+  font-size:12px;color:var(--fg-2);white-space:nowrap;
+}
+.status-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.status-pill.ok .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(95,201,146,.14)}
+.status-pill.warn .dot{background:var(--warn);box-shadow:0 0 0 3px rgba(255,188,51,.14)}
+.status-pill.crit .dot{background:var(--crit);box-shadow:0 0 0 3px rgba(255,99,99,.16)}
+.status-pill.off .dot{background:var(--dim)}
+.status-pill.live .dot{animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.status-pill.live .dot{animation:none}}
+.freshness{font-size:12px;color:var(--dim);font-family:var(--font-mono);white-space:nowrap}
+.indexbar{height:2px;background:rgba(255,255,255,.05);overflow:hidden}
+.indexbar i{display:block;height:100%;width:100%;background:var(--info);transform:scaleX(0);transform-origin:left;transition:transform .4s ease}
+.indexbar.hide{visibility:hidden}
+
+/* ---------- main ---------- */
+main{display:flex;flex-direction:column;gap:16px;padding:20px 24px 44px}
+.banner{
+  display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;
+  border:1px solid var(--border);background:var(--surface-2);font-size:12.5px;color:var(--fg-2);
+}
+.banner .tag{
+  flex:none;font-size:12px;letter-spacing:.06em;padding:2px 7px;border-radius:999px;
+  border:1px solid var(--border-strong);color:var(--fg);background:var(--surface-3);
+}
+.banner.warn{border-color:rgba(255,188,51,.3);background:rgba(255,188,51,.06)}
+.banner.error{border-color:rgba(255,99,99,.32);background:rgba(255,99,99,.07)}
+.banner[hidden]{display:none}
+.banner .grow{flex:1;min-width:0}
+
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.kpi{
+  padding:13px 14px 12px;border:1px solid var(--border);border-radius:var(--radius);
+  background:linear-gradient(180deg,var(--surface),#0d0e10);box-shadow:var(--card-shadow);min-width:0;
+}
+.kpi .k{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);letter-spacing:.03em}
+.kpi .k .ico{width:14px;height:14px;color:var(--dim);flex:none}
+.kpi .v{margin-top:7px;font:600 26px/1.1 var(--font-display);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .v small{font:500 13px/1 var(--font-ui);color:var(--muted);margin-left:3px;letter-spacing:0}
+.kpi .s{margin-top:5px;font-size:12px;color:var(--dim);line-height:1.5;overflow-wrap:anywhere}
+.kpi .s b{color:var(--fg-2);font-weight:500;font-variant-numeric:tabular-nums}
+.kpi.root .v{font-size:19px;line-height:1.35}
+.kpi.root .v .q{color:var(--fg)}
+.kpi.root .v .st{display:block;font:500 12px/1.5 var(--font-ui);color:var(--dim);letter-spacing:.02em}
+
+.grid-main{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(330px,1fr);gap:16px;align-items:stretch}
+.grid-lower{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(330px,1fr);gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{
+  border:1px solid var(--border);border-radius:var(--radius);
+  background:linear-gradient(180deg,var(--surface),#0d0e10);box-shadow:var(--card-shadow);min-width:0;
+}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+#throughput{display:flex;flex-direction:column}
+#throughput .card-b{display:flex;flex-direction:column;flex:1;min-height:0}
+#throughput .chart-wrap{height:auto;flex:1;min-height:230px}
+.card-h h2{margin:0;font:600 13.5px/1.4 var(--font-ui);letter-spacing:.02em}
+.card-h .hint{font-size:12px;color:var(--dim);font-weight:400;letter-spacing:.02em}
+.card-h .tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.card-b{padding:14px 15px 15px}
+.card-b.flush{padding:0 15px 12px}
+
+/* legend */
+.legend{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.lg{
+  display:inline-flex;align-items:center;gap:6px;padding:3px 7px;border-radius:6px;
+  border:1px solid transparent;background:transparent;color:var(--muted);font-size:12px;cursor:pointer;
+}
+.lg:hover{background:var(--surface-2);color:var(--fg-2)}
+.lg:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.lg[aria-pressed="false"]{opacity:.38}
+.lg .sw{width:9px;height:9px;border-radius:2px;flex:none}
+.lg .sw.line{height:2px;border-radius:2px}
+
+/* chart */
+.chart-wrap{position:relative;height:256px;margin-top:2px}
+.chart-wrap canvas{display:block;width:100%;height:100%}
+.chart-empty{
+  position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+  color:var(--dim);font-size:12.5px;line-height:1.7;padding:16px;
+}
+.chart-empty[hidden]{display:none}
+.chart-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;flex-wrap:wrap}
+.chart-foot .rates{font-size:12px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.chart-foot .rates b{color:var(--fg);font-weight:500}
+.chart-foot .note{font-size:12px;color:var(--dim)}
+details.data-table{margin-top:4px}
+details.data-table summary{cursor:pointer;font-size:12px;color:var(--dim);list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.data-table summary::-webkit-details-marker{display:none}
+details.data-table summary:hover{color:var(--muted)}
+details.data-table summary:focus-visible{outline:2px solid var(--info);outline-offset:2px;border-radius:4px}
+details.data-table table{margin-top:8px}
+.tip{
+  position:fixed;z-index:60;pointer-events:none;display:none;max-width:240px;
+  padding:8px 10px;border-radius:8px;border:1px solid var(--border-strong);
+  background:#1b1d21;box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:12px;color:var(--fg-2);
+}
+.tip .t{font-family:var(--font-mono);font-size:12px;color:var(--dim);margin-bottom:5px}
+.tip .row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:1px 0}
+.tip .row b{font-family:var(--font-mono);font-weight:500;color:var(--fg)}
+
+/* health */
+.health-overall{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.badge{
+  display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:999px;
+  border:1px solid var(--border);font-size:12px;letter-spacing:.02em;color:var(--muted);white-space:nowrap;
+}
+.badge.ok{color:var(--ok);border-color:rgba(95,201,146,.28);background:rgba(95,201,146,.07)}
+.badge.warn{color:var(--warn);border-color:rgba(255,188,51,.3);background:rgba(255,188,51,.07)}
+.badge.crit{color:var(--crit);border-color:rgba(255,99,99,.32);background:rgba(255,99,99,.08)}
+.badge.info{color:var(--info);border-color:rgba(85,179,255,.28);background:rgba(85,179,255,.07)}
+.badge.off{color:var(--dim)}
+.badge .dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.health-list{display:flex;flex-direction:column}
+.health-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid rgba(255,255,255,.05)}
+.health-item:first-child{border-top:0;padding-top:2px}
+.health-item .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.health-item .hd .name{font-size:12.5px;color:var(--fg-2);font-weight:500}
+.health-item .hd .val{font-size:12.5px;color:var(--fg);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.health-item .dd{font-size:12px;color:var(--dim);line-height:1.55;margin-top:2px}
+.health-item.crit .name{color:var(--crit)}
+
+/* ladder */
+.ladder{display:flex;flex-direction:column;margin-top:2px}
+.ladder-head,.turn-row{display:grid;grid-template-columns:54px 62px minmax(120px,1fr) 92px 74px;gap:10px;align-items:center}
+.ladder-head{font-size:12px;color:var(--dim);letter-spacing:.03em;padding:0 0 7px;border-bottom:1px solid var(--border)}
+.ladder-head .r{text-align:right}
+.turn-row{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.035);min-height:34px}
+.turn-row:last-child{border-bottom:0}
+.turn-row .t{
+  font-family:var(--font-mono);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;
+}
+.turn-row .t .flag{font-size:12px;letter-spacing:.04em;color:var(--dim);border:1px solid var(--border);border-radius:3px;padding:0 3px;line-height:1.5}
+.turn-row .n{font-family:var(--font-mono);font-size:12px;color:var(--fg-2);text-align:right;font-variant-numeric:tabular-nums}
+.track{height:13px;border-radius:4px;background:rgba(255,255,255,.035);overflow:hidden;position:relative}
+.bar{display:flex;height:100%;border-radius:4px;overflow:hidden;min-width:1px}
+.bar i{height:100%;display:block}
+.bar .good{background:var(--good)}
+.bar .bad{background:var(--bad)}
+.bar .hyp{background:var(--hyp);opacity:.75}
+.bar .unable{background:var(--unable);opacity:.9}
+.bar .rest{background:var(--rest)}
+.turn-row .c{font-family:var(--font-mono);font-size:12px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.turn-row .c.good{color:var(--good)}
+.turn-row .c.bad{color:var(--bad)}
+.turn-row.limit{background:rgba(255,255,255,.025);box-shadow:inset 2px 0 0 var(--dim)}
+.turn-row.boundary{background:rgba(255,188,51,.05);box-shadow:inset 2px 0 0 var(--unable)}
+.turn-row.exempt{background:rgba(85,179,255,.035)}
+.ladder-note{display:flex;gap:12px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:var(--dim)}
+
+/* stacks */
+.stack{display:flex;height:15px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.05)}
+.stack i{height:100%;display:block}
+.stack .limit{background:var(--unable)}
+.stack .win{background:var(--good)}
+.stack .loss{background:var(--bad)}
+.stack .decided{background:var(--hyp)}
+.stack .other{background:var(--rest)}
+.outcome-rows{margin-top:11px;display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}
+.outcome-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.outcome-row .l{display:flex;align-items:center;gap:7px;min-width:0}
+.outcome-row .sw{width:8px;height:8px;border-radius:2px;flex:none}
+.outcome-row .v{font-family:var(--font-mono);font-variant-numeric:tabular-nums;color:var(--fg-2)}
+.outcome-row .v small{color:var(--dim);font-size:12px;margin-left:4px}
+
+.src-list{display:flex;flex-direction:column;gap:9px;margin-top:2px}
+.src-row{display:grid;grid-template-columns:74px minmax(0,1fr) 76px;gap:10px;align-items:center}
+.src-row .name{font-size:12px;color:var(--muted)}
+.src-row .num{font-family:var(--font-mono);font-size:12px;color:var(--fg-2);text-align:right;font-variant-numeric:tabular-nums}
+.src-track{height:8px;border-radius:999px;background:rgba(255,255,255,.04);overflow:hidden;display:flex}
+.src-track i{height:100%;display:block}
+.src-track .conf{background:var(--good)}
+.src-track .hyp{background:var(--hyp);opacity:.55}
+
+/* work */
+.recent-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.recent-grid>div{min-width:0}
+@media (max-width:900px){.recent-grid{grid-template-columns:1fr}}
+.work-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.work-cell{padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:rgba(255,255,255,.015)}
+.work-cell .k{font-size:12px;color:var(--dim)}
+.work-cell .v{font:600 18px/1.2 var(--font-display);margin-top:3px;font-variant-numeric:tabular-nums}
+.work-spark{height:44px;margin-top:10px}
+.work-spark canvas{display:block;width:100%;height:100%}
+
+/* tables + empty */
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{font-size:12px;color:var(--dim);font-weight:500;text-align:left;padding:7px 6px;border-bottom:1px solid var(--border);white-space:nowrap;letter-spacing:.03em}
+td{padding:7px 6px;border-bottom:1px solid rgba(255,255,255,.04);color:var(--fg-2);white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.mono{font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums;color:var(--fg)}
+th.r,td.r{text-align:right}
+.empty{padding:16px;border:1px dashed var(--border);border-radius:9px;color:var(--dim);font-size:12.5px;line-height:1.65}
+.foot{margin-top:2px;font-size:12px;color:var(--dim);line-height:1.7;display:flex;gap:14px;flex-wrap:wrap}
+.foot .mono{font-family:var(--font-mono)}
+.foot b{color:var(--muted);font-weight:500}
+
+@media (max-width:1400px){
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:1180px){
+  .grid-main,.grid-lower{grid-template-columns:1fr}
+  .rail{width:auto}
+}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .rail{position:static;height:auto;flex-direction:row;align-items:center;gap:14px;padding:12px 16px;border-right:0;border-bottom:1px solid var(--border);overflow-x:auto}
+  .brand{flex:none}
+  .rail-block{flex:1;min-width:200px;padding:0}
+  .rail-label{display:none}
+  .run-meta{display:none}
+  .nav,.rail-foot{display:none}
+  .topbar{position:static;padding:12px 16px;flex-wrap:wrap}
+  main{padding:16px}
+  .topbar-right{width:100%;justify-content:flex-start;flex-wrap:wrap}
+}
+@media (max-width:640px){
+  .rail{flex-wrap:wrap;overflow-x:visible;gap:10px}
+  .brand{flex:1 1 auto}
+  .rail-block{flex:1 1 100%;min-width:0}
+  .run-picker{width:100%}
+  .topbar-right{gap:6px}
+  .control{padding:6px 8px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .topbar h1{font-size:17px;white-space:normal}
+  .topbar .sub{display:none}
+  .chart-wrap{height:210px}
+  .ladder-head,.turn-row{grid-template-columns:32px 54px minmax(90px,1fr) 64px}
+  .ladder-head .c4,.turn-row .c4{display:none}
+  .outcome-rows{grid-template-columns:1fr}
+  .work-grid{grid-template-columns:1fr 1fr 1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<div class="app">
+  <aside class="rail" aria-label="运行与导航">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 30 30" aria-hidden="true" fill="none">
+        <path d="M15 2.6 25.5 8.6v12L15 26.6 4.5 20.6v-12L15 2.6Z" stroke="currentColor" stroke-width="1.4"/>
+        <circle cx="15" cy="9.6" r="1.9" fill="currentColor"/>
+        <circle cx="10.1" cy="18.4" r="1.9" fill="currentColor" opacity=".55"/>
+        <circle cx="19.9" cy="18.4" r="1.9" fill="currentColor" opacity=".55"/>
+        <path d="M15 11.5v3.2m0 0-3.2 2.2m3.2-2.2 3.2 2.2" stroke="currentColor" stroke-width="1.1" opacity=".7"/>
+      </svg>
+      <div class="brand-text">
+        <div class="t1">昏晓枚举观测台</div>
+        <div class="t2">ENUMERATION OBSERVATORY</div>
+      </div>
+    </div>
+
+    <div class="rail-block">
+      <div class="rail-label">运行目录</div>
+      <select class="run-picker" id="run-select" aria-label="选择运行目录"></select>
+      <div class="run-meta" id="run-meta">正在读取…</div>
+    </div>
+
+    <nav class="nav" aria-label="页内导航">
+      <a href="#overview" class="on"><span class="bar"></span>总览</a>
+      <a href="#throughput"><span class="bar"></span>吞吐</a>
+      <a href="#depth"><span class="bar"></span>深度阶梯</a>
+      <a href="#outcomes"><span class="bar"></span>收口构成</a>
+      <a href="#health"><span class="bar"></span>健康检查</a>
+    </nav>
+
+    <div class="rail-foot">
+      <div>只读观测 · 索引缓存</div>
+      <div class="path" id="foot-path">temp/exhaustive-viz/</div>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="title-wrap">
+        <h1>枚举观测 · <span id="title-run">—</span></h1>
+        <div class="sub">
+          <span id="title-params">N＝—</span>
+          <span class="mono" id="title-elapsed">—</span>
+          <span id="title-dir">—</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="status-pill off" id="status-pill"><span class="dot"></span><span id="status-text">连接中</span></span>
+        <span class="freshness" id="freshness">—</span>
+        <select class="control" id="window-select" aria-label="时间窗口">
+          <option value="300">5 分钟</option>
+          <option value="1800" selected>30 分钟</option>
+          <option value="7200">2 小时</option>
+          <option value="0">全部</option>
+        </select>
+        <select class="control" id="interval-select" aria-label="刷新间隔">
+          <option value="2000">2 秒</option>
+          <option value="3000" selected>3 秒</option>
+          <option value="5000">5 秒</option>
+          <option value="10000">10 秒</option>
+        </select>
+        <button class="control" id="pause-btn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span id="pause-text">暂停</span>
+        </button>
+        <button class="control" id="copy-btn" type="button">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.2" y="5.2" width="7.6" height="8.2" rx="1.3" stroke="currentColor" stroke-width="1.3"/><path d="M10.8 5.2V4.3c0-.7-.6-1.3-1.3-1.3H4.3c-.7 0-1.3.6-1.3 1.3v7.4c0 .7.6 1.3 1.3 1.3h1" stroke="currentColor" stroke-width="1.3"/></svg>
+          <span id="copy-text">复制诊断</span>
+        </button>
+      </div>
+    </header>
+    <div class="indexbar hide" id="indexbar" aria-hidden="true"><i></i></div>
+
+    <main id="main">
+      <div class="banner" id="banner" hidden>
+        <span class="tag" id="banner-tag">提示</span>
+        <span class="grow" id="banner-text"></span>
+        <button class="control" id="retry-btn" type="button" hidden>重试</button>
+      </div>
+
+      <section id="overview" aria-labelledby="kpi-h">
+        <h2 class="sr-only" id="kpi-h">总览指标</h2>
+        <div class="kpis" id="kpis">
+          <div class="kpi">
+            <div class="k"><span>唯一局面</span><svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.2" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/></svg></div>
+            <div class="v" id="k-nodes">—</div>
+            <div class="s" id="k-nodes-s">—</div>
+          </div>
+          <div class="kpi">
+            <div class="k"><span>有向边</span><svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 12 12.4 3.6M8.2 3.6h4.2v4.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="v" id="k-edges">—</div>
+            <div class="s" id="k-edges-s">—</div>
+          </div>
+          <div class="kpi">
+            <div class="k"><span>greedy 线</span><svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 11.5 6 8l2.6 2.2L13.5 4.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.8 4.5h3.7v3.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="v" id="k-lines">—</div>
+            <div class="s" id="k-lines-s">—</div>
+          </div>
+          <div class="kpi">
+            <div class="k"><span>标签</span><svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.8 2.8h5.1l5.3 5.3-5.1 5.1-5.3-5.3V2.8Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="5.6" cy="5.6" r="1" fill="currentColor"/></svg></div>
+            <div class="v" id="k-labels">—</div>
+            <div class="s" id="k-labels-s">—</div>
+          </div>
+          <div class="kpi">
+            <div class="k"><span>未定义收口</span><svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.4" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 8h5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+            <div class="v" id="k-unable">—</div>
+            <div class="s" id="k-unable-s">—</div>
+          </div>
+          <div class="kpi root" id="k-root">
+            <div class="k"><span>根节点结论</span><svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.8 13.6 5v6L8 14.2 2.4 11V5L8 1.8Z" stroke="currentColor" stroke-width="1.2"/><path d="M8 6v2.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="10.6" r=".9" fill="currentColor"/></svg></div>
+            <div class="v" id="k-root-v">—</div>
+            <div class="s" id="k-root-s">—</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid-main">
+        <section class="card" id="throughput" aria-labelledby="throughput-h">
+          <div class="card-h">
+            <h2 id="throughput-h">吞吐 <span class="hint">增量 / 分钟</span></h2>
+            <div class="legend" role="group" aria-label="切换曲线">
+              <button class="lg" type="button" data-series="nodes" aria-pressed="true"><span class="sw line" style="background:var(--info)"></span>局面</button>
+              <button class="lg" type="button" data-series="lines" aria-pressed="true"><span class="sw line" style="background:var(--fg-2)"></span>线</button>
+              <button class="lg" type="button" data-series="labels" aria-pressed="true"><span class="sw line" style="background:var(--ok)"></span>标签</button>
+              <button class="lg" type="button" data-series="unable" aria-pressed="true"><span class="sw line" style="background:var(--warn)"></span>未定义</button>
+            </div>
+          </div>
+          <div class="card-b">
+            <div class="chart-wrap">
+              <canvas id="chart-throughput" role="img" aria-label="吞吐曲线：等待数据"></canvas>
+              <div class="chart-empty" id="chart-empty">索引服务刚启动，采样每 10 秒一次；<br>出现两个采样点后这里会显示增量曲线。</div>
+            </div>
+            <div class="chart-foot">
+              <div class="rates" id="rates">—</div>
+              <div class="note" id="rates-note">—</div>
+            </div>
+            <details class="data-table">
+              <summary>查看数据表</summary>
+              <div class="table-scroll">
+                <table id="series-table"><thead><tr><th>时间</th><th class="r">局面</th><th class="r">线</th><th class="r">标签</th><th class="r">未定义</th><th class="r">开放工项</th></tr></thead><tbody></tbody></table>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <section class="card" id="health" aria-labelledby="health-h">
+          <div class="card-h">
+            <h2 id="health-h">健康检查</h2>
+            <span class="health-overall" id="health-overall"><span class="badge off"><span class="dot"></span>等待</span></span>
+          </div>
+          <div class="card-b">
+            <div class="health-list" id="health-list">
+              <div class="empty">正在读取运行状态…</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid-lower">
+        <section class="card" id="depth" aria-labelledby="depth-h">
+          <div class="card-h">
+            <h2 id="depth-h">深度阶梯 <span class="hint">结论按 turn 堆积</span></h2>
+            <div class="legend" aria-label="图例">
+              <span class="lg" style="cursor:default"><span class="sw" style="background:var(--good)"></span>confirmed 优</span>
+              <span class="lg" style="cursor:default"><span class="sw" style="background:var(--bad)"></span>confirmed 劣</span>
+              <span class="lg" style="cursor:default"><span class="sw" style="background:var(--hyp)"></span>假设</span>
+              <span class="lg" style="cursor:default"><span class="sw" style="background:var(--unable)"></span>未定义</span>
+              <span class="lg" style="cursor:default"><span class="sw" style="background:var(--rest)"></span>未判定</span>
+            </div>
+          </div>
+          <div class="card-b">
+            <div class="ladder" id="ladder">
+              <div class="ladder-head"><span>回合</span><span class="r">局面</span><span>标签 / 局面构成</span><span class="r c">优</span><span class="r c c4">劣</span></div>
+              <div id="ladder-body"><div class="empty">暂无局面</div></div>
+            </div>
+            <div class="ladder-note" id="ladder-note">—</div>
+          </div>
+        </section>
+
+        <div class="col">
+          <section class="card" id="outcomes" aria-labelledby="outcomes-h">
+            <div class="card-h">
+              <h2 id="outcomes-h">收口构成 <span class="hint">线结局</span></h2>
+              <span class="hint" id="outcomes-total">—</span>
+            </div>
+            <div class="card-b">
+              <div class="stack" id="outcome-stack" aria-hidden="true"></div>
+              <div class="outcome-rows" id="outcome-rows"></div>
+              <div style="height:14px"></div>
+              <h3 style="margin:0 0 2px;font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.03em">标签来源</h3>
+              <div class="src-list" id="src-list"></div>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="work-h">
+            <div class="card-h">
+              <h2 id="work-h">工作项队列</h2>
+              <span class="hint" id="work-hint">—</span>
+            </div>
+            <div class="card-b">
+              <div class="work-grid">
+                <div class="work-cell"><div class="k">开放</div><div class="v" id="w-open">—</div></div>
+                <div class="work-cell"><div class="k">完成</div><div class="v" id="w-done">—</div></div>
+                <div class="work-cell"><div class="k">丢弃</div><div class="v" id="w-dropped">—</div></div>
+              </div>
+              <div class="work-spark"><canvas id="chart-work" role="img" aria-label="开放工作项趋势"></canvas></div>
+              <div class="foot" style="margin-top:4px"><span id="work-note">—</span></div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section class="card" aria-labelledby="recent-h">
+        <div class="card-h">
+          <h2 id="recent-h">最近产出 <span class="hint">只显示尾部记录，不带时间戳</span></h2>
+        </div>
+        <div class="card-b recent-grid" id="recent-grid">
+          <div>
+            <h3 style="margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.03em">自然终局 / 打分代判</h3>
+            <div class="table-scroll">
+              <table id="recent-finished"><thead><tr><th>line</th><th class="r">turn</th><th>from → end</th><th>结局</th></tr></thead><tbody></tbody></table>
+            </div>
+          </div>
+          <div>
+            <h3 style="margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.03em">turn &lt; N 的 confirmed</h3>
+            <div class="table-scroll">
+              <table id="recent-deep"><thead><tr><th>node</th><th class="r">turn</th><th>结论</th><th>来源</th></tr></thead><tbody></tbody></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="foot">
+        <span>数据源 <b class="mono" id="foot-events">—</b></span>
+        <span>索引截至 <b class="mono" id="foot-offset">—</b></span>
+        <span>运行开始 <b class="mono" id="foot-start">—</b></span>
+        <span>本页只读，不写入运行目录</span>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="tip" id="tip" role="presentation"></div>
+<div class="sr-only" role="status" aria-live="polite" id="announcer"></div>
+<noscript><div style="padding:24px;color:#f4f5f6">这个页面需要 JavaScript 才能读取枚举统计。</div></noscript>
+
+<script id="demo-data" type="application/json">{"ok":true,"error":null,"run":"gl2oah0g-n12","name":"gl2oah0g-n12","dir":"D:\\DATA\\things\\NumeralLordEverything\\nl4ssh\\glmtest01\\本地数字领主\\train\\exhaustive\\runs\\gl2oah0g-n12","now":1795905930097,"runStart":1795903002518.3154,"elapsedSec":2928,"meta":{"N":12,"autoJudgeHigh":0.4,"autoJudgeLow":-0.3,"onLimit":"abandon","maxLines":1000000,"maxRssMB":6000,"hypothesisSkipTurns":4,"rows":9,"columns":9,"mapPath":"eval-maps/map_gl2oah0g.json","mapSha":"8c0388e372bbb290846f68abfd7638cb5c75b981c9ece9ccafbed5a1ffe2fbb2"},"files":{"nodes":{"bytes":48604080,"mtime":1795905927822.4675},"edges":{"bytes":83212056,"mtime":1795905927823.4675},"actions":{"bytes":102953815,"mtime":1795905927823.4675},"events":{"bytes":174607913,"mtime":1795905927823.4675}},"counts":{"nodes":2025170,"edges":3467169,"lines":374578,"labels":1190871,"labelConf":213645,"labelHyp":977226,"req":212,"close":71,"human":8,"unable":37135,"badLines":0,"pending":0},"lineOutcomes":{"limit":37214,"win":2519,"loss":2692,"decided":332153,"other":0},"labels":{"hypGood":539482,"hypBad":437744,"confGood":3010,"confBad":210635,"sources":[{"source":"prop","hyp":977226,"conf":3051},{"source":"score","hyp":0,"conf":207721},{"source":"terminal","hyp":0,"conf":2873}]},"closeReasons":[{"reason":"other","count":71}],"unableReasons":[{"reason":"auto-limit","count":37002},{"reason":"bulk","count":132},{"reason":"human","count":1}],"work":{"open":137820,"done":0,"dropped":6},"turns":{"maxTurn":14,"nodes":[0,4,709,66573,361400,448940,341619,241209,171520,124342,92496,70654,57155,48549],"confGood":[0,0,0,0,284,667,693,520,334,249,141,78,40,4],"confBad":[0,0,0,0,4269,35773,53123,36975,25368,17340,11884,8140,5728,12035],"hypGood":[0,0,0,0,0,179945,137526,90314,57733,35969,21542,11608,4845,0],"hypBad":[0,0,0,0,0,157598,108354,71224,45672,28248,16261,8048,2339,0],"unable":[0,0,0,0,0,0,0,0,0,0,0,0,0,37135],"lines":[0,0,0,0,6435,58248,87367,59584,41031,28046,19440,13124,9277,52026],"workOpen":[0,1,251,21230,116262,1,0,0,0,0,0,0,75,0]},"deep":{"confirmed":195838,"good":2966,"bad":192872},"root":{"node":0,"v":0,"st":0,"src":0},"rates":{"windowSec":300,"coveredSec":303,"nodesPerMin":84186.44816379805,"linesPerMin":9284.636022650115,"labelsPerMin":45276.567413100944,"unablePerMin":1044.1730004812161,"openDelta":33116},"series":{"bucketMs":10000,"points":[{"t":1795904376249,"nodes":685530,"edges":1288708,"lines":145855,"labels":408405,"unable":14265,"open":42276},{"t":1795904386294,"nodes":709327,"edges":1313320,"lines":148561,"labels":423338,"unable":14501,"open":43425},{"t":1795904396323,"nodes":729121,"edges":1333710,"lines":151185,"labels":436633,"unable":14679,"open":43860},{"t":1795904406374,"nodes":752215,"edges":1357663,"lines":153346,"labels":451243,"unable":14976,"open":44593},{"t":1795904416411,"nodes":775720,"edges":1381982,"lines":155871,"labels":466422,"unable":15188,"open":45713},{"t":1795904426467,"nodes":795430,"edges":1402165,"lines":157999,"labels":478763,"unable":15405,"open":46669},{"t":1795904436490,"nodes":814958,"edges":1422156,"lines":160177,"labels":491307,"unable":15605,"open":47450},{"t":1795904446519,"nodes":831840,"edges":1439959,"lines":162226,"labels":502076,"unable":15744,"open":48493},{"t":1795904456551,"nodes":860201,"edges":1470175,"lines":165495,"labels":521295,"unable":15949,"open":49782},{"t":1795904466579,"nodes":869963,"edges":1480058,"lines":166400,"labels":526670,"unable":16056,"open":50564},{"t":1795904476619,"nodes":883145,"edges":1493776,"lines":167450,"labels":533223,"unable":16293,"open":51264},{"t":1795904486662,"nodes":889553,"edges":1500498,"lines":168456,"labels":536325,"unable":16330,"open":52122},{"t":1795904496706,"nodes":909136,"edges":1521183,"lines":170423,"labels":545976,"unable":16630,"open":53712},{"t":1795904506734,"nodes":925597,"edges":1538340,"lines":171913,"labels":554489,"unable":16854,"open":54983},{"t":1795904516777,"nodes":939891,"edges":1553224,"lines":173225,"labels":561191,"unable":17173,"open":55594},{"t":1795904526815,"nodes":939891,"edges":1553224,"lines":173225,"labels":561191,"unable":17173,"open":55594},{"t":1795904536855,"nodes":939891,"edges":1570061,"lines":174593,"labels":561191,"unable":17351,"open":55594},{"t":1795904546890,"nodes":939891,"edges":1586761,"lines":176218,"labels":561191,"unable":17493,"open":55594},{"t":1795904556923,"nodes":939891,"edges":1603860,"lines":177880,"labels":561191,"unable":17646,"open":55594},{"t":1795904566955,"nodes":939891,"edges":1617816,"lines":179467,"labels":561191,"unable":17740,"open":55594},{"t":1795904576990,"nodes":939891,"edges":1643044,"lines":182296,"labels":561191,"unable":17908,"open":55594},{"t":1795904587022,"nodes":939891,"edges":1663572,"lines":184669,"labels":561191,"unable":18049,"open":55594},{"t":1795904597067,"nodes":939891,"edges":1685467,"lines":187186,"labels":561191,"unable":18185,"open":55594},{"t":1795904607106,"nodes":939891,"edges":1703065,"lines":189177,"labels":561191,"unable":18332,"open":55594},{"t":1795904617149,"nodes":939891,"edges":1718700,"lines":191046,"labels":561191,"unable":18437,"open":55594},{"t":1795904627176,"nodes":939891,"edges":1728190,"lines":191998,"labels":561191,"unable":18524,"open":55594},{"t":1795904637215,"nodes":939891,"edges":1750355,"lines":194279,"labels":561191,"unable":18711,"open":55594},{"t":1795904647242,"nodes":939891,"edges":1751659,"lines":194423,"labels":561191,"unable":18718,"open":55594},{"t":1795904657290,"nodes":939891,"edges":1772085,"lines":196582,"labels":561191,"unable":18885,"open":55594},{"t":1795904667319,"nodes":939891,"edges":1795215,"lines":198852,"labels":561191,"unable":19130,"open":55594},{"t":1795904677353,"nodes":939891,"edges":1813303,"lines":201164,"labels":561191,"unable":19231,"open":55594},{"t":1795904687384,"nodes":939891,"edges":1824877,"lines":202332,"labels":561191,"unable":19340,"open":55594},{"t":1795904697431,"nodes":939891,"edges":1832926,"lines":203239,"labels":561191,"unable":19439,"open":55594},{"t":1795904707473,"nodes":939891,"edges":1837024,"lines":203610,"labels":561191,"unable":19505,"open":55594},{"t":1795904717528,"nodes":939891,"edges":1851168,"lines":205033,"labels":561191,"unable":19668,"open":55594},{"t":1795904727562,"nodes":939891,"edges":1855953,"lines":205429,"labels":561191,"unable":19720,"open":55594},{"t":1795904737591,"nodes":939891,"edges":1864301,"lines":206507,"labels":561191,"unable":19793,"open":55594},{"t":1795904747638,"nodes":939891,"edges":1884071,"lines":208190,"labels":561191,"unable":20093,"open":55594},{"t":1795904757686,"nodes":939891,"edges":1905380,"lines":210222,"labels":561191,"unable":20338,"open":55594},{"t":1795904767713,"nodes":939891,"edges":1918383,"lines":211224,"labels":561191,"unable":20508,"open":55594},{"t":1795904777752,"nodes":939891,"edges":1945354,"lines":214318,"labels":561191,"unable":20707,"open":55594},{"t":1795904787781,"nodes":939891,"edges":1951904,"lines":214865,"labels":561191,"unable":20795,"open":55594},{"t":1795904797820,"nodes":939891,"edges":1969686,"lines":216804,"labels":561191,"unable":20988,"open":55594},{"t":1795904807843,"nodes":939891,"edges":1972358,"lines":217059,"labels":561191,"unable":21004,"open":55594},{"t":1795904817870,"nodes":939891,"edges":1985119,"lines":218221,"labels":561191,"unable":21104,"open":55594},{"t":1795904827893,"nodes":939891,"edges":2008565,"lines":220262,"labels":561191,"unable":21368,"open":55594},{"t":1795904837940,"nodes":939892,"edges":2024839,"lines":221701,"labels":561192,"unable":21532,"open":55594},{"t":1795904847970,"nodes":939892,"edges":2045458,"lines":224199,"labels":561192,"unable":21711,"open":55594},{"t":1795904857990,"nodes":939892,"edges":2045569,"lines":224211,"labels":561192,"unable":21712,"open":55594},{"t":1795904868010,"nodes":939892,"edges":2045588,"lines":224213,"labels":561192,"unable":21712,"open":55594},{"t":1795904878058,"nodes":939892,"edges":2067617,"lines":226194,"labels":561192,"unable":21917,"open":55594},{"t":1795904888097,"nodes":939892,"edges":2080371,"lines":227347,"labels":561192,"unable":22045,"open":55594},{"t":1795904898124,"nodes":939892,"edges":2096208,"lines":228867,"labels":561192,"unable":22185,"open":55594},{"t":1795904908174,"nodes":939892,"edges":2112566,"lines":230734,"labels":561192,"unable":22295,"open":55594},{"t":1795904918207,"nodes":939892,"edges":2145170,"lines":234282,"labels":561192,"unable":22524,"open":55594},{"t":1795904928244,"nodes":939892,"edges":2168266,"lines":237171,"labels":561192,"unable":22664,"open":55594},{"t":1795904938258,"nodes":939892,"edges":2188307,"lines":239299,"labels":561192,"unable":22813,"open":55594},{"t":1795904948279,"nodes":939892,"edges":2199555,"lines":240835,"labels":561192,"unable":22888,"open":55594},{"t":1795904958293,"nodes":939892,"edges":2213820,"lines":242354,"labels":561192,"unable":23009,"open":55594},{"t":1795904965063,"nodes":939892,"edges":2213924,"lines":242370,"labels":561192,"unable":23009,"open":55594},{"t":1795904975097,"nodes":939892,"edges":2234681,"lines":244264,"labels":561192,"unable":23214,"open":55594},{"t":1795904985157,"nodes":939892,"edges":2243957,"lines":245403,"labels":561192,"unable":23257,"open":55594},{"t":1795904995192,"nodes":939892,"edges":2254335,"lines":246567,"labels":561192,"unable":23353,"open":55594},{"t":1795905005211,"nodes":939892,"edges":2273042,"lines":248570,"labels":561192,"unable":23521,"open":55594},{"t":1795905015257,"nodes":939892,"edges":2287566,"lines":249839,"labels":561192,"unable":23669,"open":55594},{"t":1795905025295,"nodes":944492,"edges":2300109,"lines":251242,"labels":563272,"unable":23766,"open":56325},{"t":1795905035347,"nodes":959581,"edges":2317314,"lines":252813,"labels":572319,"unable":23912,"open":57800},{"t":1795905045379,"nodes":970747,"edges":2329826,"lines":253963,"labels":579567,"unable":24029,"open":58523},{"t":1795905055404,"nodes":986059,"edges":2346196,"lines":255546,"labels":590068,"unable":24174,"open":59087},{"t":1795905065431,"nodes":997380,"edges":2358929,"lines":256989,"labels":598567,"unable":24255,"open":59410},{"t":1795905075497,"nodes":1018092,"edges":2382017,"lines":259620,"labels":613051,"unable":24396,"open":60281},{"t":1795905085537,"nodes":1029162,"edges":2394604,"lines":260929,"labels":621570,"unable":24483,"open":60554},{"t":1795905095571,"nodes":1046004,"edges":2414259,"lines":263458,"labels":634220,"unable":24598,"open":60793},{"t":1795905105629,"nodes":1066294,"edges":2436932,"lines":265868,"labels":647507,"unable":24790,"open":62043},{"t":1795905115660,"nodes":1076370,"edges":2448031,"lines":267395,"labels":654658,"unable":24872,"open":62151},{"t":1795905125693,"nodes":1087628,"edges":2459889,"lines":268608,"labels":662624,"unable":24961,"open":62496},{"t":1795905135748,"nodes":1090200,"edges":2462770,"lines":268933,"labels":664309,"unable":24994,"open":62567},{"t":1795905145788,"nodes":1109772,"edges":2483417,"lines":270861,"labels":675900,"unable":25194,"open":64226},{"t":1795905155804,"nodes":1118779,"edges":2492992,"lines":272012,"labels":682293,"unable":25239,"open":64962},{"t":1795905165841,"nodes":1128416,"edges":2503804,"lines":273229,"labels":687209,"unable":25353,"open":66208},{"t":1795905175876,"nodes":1147660,"edges":2523975,"lines":275347,"labels":698745,"unable":25554,"open":67738},{"t":1795905185912,"nodes":1166408,"edges":2544589,"lines":277495,"labels":709716,"unable":25723,"open":69618},{"t":1795905195949,"nodes":1179416,"edges":2558184,"lines":279067,"labels":716400,"unable":25817,"open":71413},{"t":1795905205992,"nodes":1187328,"edges":2567385,"lines":279984,"labels":720789,"unable":25904,"open":72348},{"t":1795905216032,"nodes":1195252,"edges":2575875,"lines":280908,"labels":724559,"unable":26016,"open":73170},{"t":1795905226091,"nodes":1207873,"edges":2589149,"lines":282188,"labels":732116,"unable":26181,"open":73854},{"t":1795905236127,"nodes":1215904,"edges":2598075,"lines":283010,"labels":735593,"unable":26285,"open":75047},{"t":1795905246171,"nodes":1216644,"edges":2598815,"lines":283085,"labels":736105,"unable":26293,"open":75060},{"t":1795905256197,"nodes":1229915,"edges":2613709,"lines":284766,"labels":742979,"unable":26491,"open":76430},{"t":1795905266242,"nodes":1248487,"edges":2633945,"lines":286586,"labels":752664,"unable":26774,"open":77815},{"t":1795905274692,"nodes":1256508,"edges":2642820,"lines":287306,"labels":757081,"unable":26921,"open":78202},{"t":1795905284733,"nodes":1273554,"edges":2661793,"lines":288878,"labels":766763,"unable":27144,"open":79607},{"t":1795905294787,"nodes":1295322,"edges":2686929,"lines":291791,"labels":779185,"unable":27322,"open":82503},{"t":1795905304824,"nodes":1301093,"edges":2693390,"lines":292341,"labels":782482,"unable":27384,"open":83027},{"t":1795905314857,"nodes":1304170,"edges":2696822,"lines":292707,"labels":784669,"unable":27406,"open":83189},{"t":1795905324884,"nodes":1319080,"edges":2713171,"lines":294493,"labels":792755,"unable":27604,"open":84251},{"t":1795905334917,"nodes":1332031,"edges":2726799,"lines":295731,"labels":801754,"unable":27705,"open":85004},{"t":1795905344967,"nodes":1348969,"edges":2744885,"lines":297244,"labels":811160,"unable":27900,"open":86504},{"t":1795905354994,"nodes":1362974,"edges":2760502,"lines":298601,"labels":819066,"unable":28076,"open":87781},{"t":1795905365039,"nodes":1373727,"edges":2772332,"lines":299799,"labels":824766,"unable":28170,"open":89192},{"t":1795905375057,"nodes":1388334,"edges":2788272,"lines":301804,"labels":832671,"unable":28299,"open":90874},{"t":1795905385091,"nodes":1392230,"edges":2793149,"lines":302534,"labels":834974,"unable":28324,"open":91559},{"t":1795905395131,"nodes":1396671,"edges":2798068,"lines":302967,"labels":836876,"unable":28387,"open":92198},{"t":1795905405164,"nodes":1396777,"edges":2798178,"lines":303025,"labels":836929,"unable":28388,"open":92198},{"t":1795905415191,"nodes":1397131,"edges":2798628,"lines":303251,"labels":837082,"unable":28404,"open":92198},{"t":1795905425225,"nodes":1397138,"edges":2798636,"lines":303259,"labels":837089,"unable":28404,"open":92198},{"t":1795905435272,"nodes":1397495,"edges":2799008,"lines":303448,"labels":837259,"unable":28413,"open":92198},{"t":1795905445306,"nodes":1397503,"edges":2799016,"lines":303455,"labels":837266,"unable":28413,"open":92198},{"t":1795905455344,"nodes":1397510,"edges":2799024,"lines":303462,"labels":837272,"unable":28413,"open":92198},{"t":1795905465387,"nodes":1397518,"edges":2799032,"lines":303469,"labels":837279,"unable":28413,"open":92198},{"t":1795905475415,"nodes":1397531,"edges":2799046,"lines":303479,"labels":837288,"unable":28413,"open":92198},{"t":1795905485461,"nodes":1398658,"edges":2800249,"lines":303893,"labels":837318,"unable":28792,"open":92198},{"t":1795905495501,"nodes":1406975,"edges":2808978,"lines":305580,"labels":841584,"unable":29808,"open":92663},{"t":1795905505541,"nodes":1428256,"edges":2831884,"lines":307959,"labels":855613,"unable":29997,"open":93573},{"t":1795905515576,"nodes":1446322,"edges":2852112,"lines":309949,"labels":867422,"unable":30201,"open":94356},{"t":1795905525600,"nodes":1458529,"edges":2865410,"lines":311436,"labels":875065,"unable":30306,"open":95266},{"t":1795905535639,"nodes":1472212,"edges":2880452,"lines":313069,"labels":884080,"unable":30437,"open":96013},{"t":1795905545678,"nodes":1478488,"edges":2887345,"lines":313773,"labels":888398,"unable":30484,"open":96406},{"t":1795905555713,"nodes":1487872,"edges":2897334,"lines":314951,"labels":894069,"unable":30565,"open":97235},{"t":1795905565761,"nodes":1501978,"edges":2912647,"lines":316916,"labels":902479,"unable":30648,"open":98813},{"t":1795905575806,"nodes":1529587,"edges":2944495,"lines":320213,"labels":922523,"unable":30897,"open":99813},{"t":1795905585830,"nodes":1546732,"edges":2963494,"lines":322078,"labels":933950,"unable":31070,"open":100683},{"t":1795905595891,"nodes":1559593,"edges":2977430,"lines":323142,"labels":940812,"unable":31299,"open":101294},{"t":1795905605909,"nodes":1565427,"edges":2984050,"lines":324151,"labels":943802,"unable":31336,"open":102048},{"t":1795905615948,"nodes":1583897,"edges":3004718,"lines":326130,"labels":953438,"unable":31634,"open":103503},{"t":1795905626000,"nodes":1599470,"edges":3021832,"lines":327629,"labels":961924,"unable":31855,"open":104704},{"t":1795905636045,"nodes":1615879,"edges":3038805,"lines":329184,"labels":969835,"unable":32034,"open":106877},{"t":1795905646100,"nodes":1635742,"edges":3058972,"lines":331160,"labels":981462,"unable":32300,"open":107737},{"t":1795905656131,"nodes":1650608,"edges":3075572,"lines":333508,"labels":989646,"unable":32474,"open":108512},{"t":1795905666156,"nodes":1670841,"edges":3096283,"lines":335412,"labels":998474,"unable":32726,"open":111217},{"t":1795905676183,"nodes":1691050,"edges":3116775,"lines":337386,"labels":1009239,"unable":32990,"open":112790},{"t":1795905686225,"nodes":1706618,"edges":3132662,"lines":338833,"labels":1017422,"unable":33182,"open":114222},{"t":1795905696250,"nodes":1726503,"edges":3153593,"lines":340884,"labels":1028270,"unable":33481,"open":115217},{"t":1795905706297,"nodes":1743333,"edges":3170974,"lines":342663,"labels":1038087,"unable":33707,"open":115904},{"t":1795905716323,"nodes":1760207,"edges":3188261,"lines":344337,"labels":1046628,"unable":34015,"open":116691},{"t":1795905726369,"nodes":1776122,"edges":3204995,"lines":345864,"labels":1055249,"unable":34208,"open":117838},{"t":1795905736410,"nodes":1790405,"edges":3219688,"lines":347764,"labels":1062055,"unable":34362,"open":119892},{"t":1795905746461,"nodes":1805168,"edges":3235149,"lines":349665,"labels":1069467,"unable":34519,"open":121469},{"t":1795905756499,"nodes":1819987,"edges":3250903,"lines":351289,"labels":1076209,"unable":34831,"open":122111},{"t":1795905762148,"nodes":1820023,"edges":3250939,"lines":351293,"labels":1076235,"unable":34831,"open":122116},{"t":1795905772181,"nodes":1825333,"edges":3256701,"lines":352220,"labels":1079562,"unable":34900,"open":122124},{"t":1795905782228,"nodes":1839886,"edges":3272086,"lines":353597,"labels":1086723,"unable":35040,"open":123841},{"t":1795905792278,"nodes":1840921,"edges":3273135,"lines":353668,"labels":1087285,"unable":35053,"open":123921},{"t":1795905802316,"nodes":1862271,"edges":3296031,"lines":356520,"labels":1098592,"unable":35261,"open":125768},{"t":1795905812339,"nodes":1889788,"edges":3324588,"lines":359118,"labels":1115769,"unable":35573,"open":127134},{"t":1795905822379,"nodes":1901478,"edges":3336967,"lines":360672,"labels":1121835,"unable":35727,"open":128096},{"t":1795905832398,"nodes":1913440,"edges":3349950,"lines":361993,"labels":1128807,"unable":35864,"open":129051},{"t":1795905842431,"nodes":1920731,"edges":3357532,"lines":362691,"labels":1131820,"unable":35933,"open":130246},{"t":1795905879187,"nodes":1979129,"edges":3418841,"lines":368917,"labels":1165944,"unable":36577,"open":134061},{"t":1795905889241,"nodes":1994244,"edges":3434662,"lines":370449,"labels":1174141,"unable":36800,"open":134897},{"t":1795905899287,"nodes":2010523,"edges":3451733,"lines":372005,"labels":1182530,"unable":37042,"open":136152},{"t":1795905909325,"nodes":2018730,"edges":3460309,"lines":373518,"labels":1186871,"unable":37084,"open":137536},{"t":1795905919359,"nodes":2025057,"edges":3467056,"lines":374567,"labels":1190833,"unable":37132,"open":137812},{"t":1795905929398,"nodes":2025170,"edges":3467169,"lines":374578,"labels":1190871,"unable":37135,"open":137820}]},"health":[{"id":"run","title":"运行","value":"运行中","detail":"pid 26416 存活 · events 2s 前写入 · RSS 1448 / 6000MB","level":"ok"},{"id":"budget","title":"线预算","value":"37.5%","detail":"37.46 万 / 100.0 万 条 greedy 线 · 按当前速率约 1 小时 7 分 后触顶","level":"ok"},{"id":"work","title":"工作队列","value":"开放 13.78 万","detail":"done 0 · dropped 6 · 近 5 分钟 +33116","level":"warn"},{"id":"diversity","title":"局面多样性","value":"8.42 万 / 分","detail":"局面 +8.42 万/分 · 线 +9285/分 · 标签 +4.53 万/分","level":"ok"},{"id":"deep","title":"提前判定","value":"19.58 万 个","detail":"turn<12 confirmed：优 2966 / 劣 19.29 万","level":"ok"},{"id":"unable","title":"未定义收口","value":"9.9%","detail":"3.71 万 条 unable / 37.46 万 条线","level":"ok"},{"id":"root","title":"根节点","value":"未判定","detail":"枚举尚未对根局面产生任何标签","level":"info"}],"healthLevel":"warn","recent":{"finished":[{"id":"L2-123739","outcome":"decided","from":5606,"end":2025169,"turn":9},{"id":"L2-123737","outcome":"decided","from":5585,"end":2025138,"turn":7},{"id":"L2-123735","outcome":"decided","from":5551,"end":2025112,"turn":5},{"id":"L2-123733","outcome":"decided","from":5512,"end":2025088,"turn":6},{"id":"L2-123732","outcome":"decided","from":5510,"end":2025085,"turn":7},{"id":"L2-123731","outcome":"decided","from":5510,"end":2025077,"turn":9},{"id":"L2-123730","outcome":"decided","from":5508,"end":2025064,"turn":5},{"id":"L2-123729","outcome":"decided","from":5489,"end":2025059,"turn":6},{"id":"L2-123728","outcome":"decided","from":5487,"end":2025056,"turn":6},{"id":"L2-123727","outcome":"decided","from":5487,"end":2025050,"turn":7},{"id":"L2-123726","outcome":"decided","from":5487,"end":2025042,"turn":9},{"id":"L2-123725","outcome":"decided","from":5487,"end":2025030,"turn":8}],"deep":[{"node":2025169,"turn":9,"v":2,"src":"score"},{"node":2025138,"turn":7,"v":2,"src":"score"},{"node":2025112,"turn":5,"v":2,"src":"score"},{"node":2025088,"turn":6,"v":2,"src":"score"},{"node":2025085,"turn":7,"v":2,"src":"score"},{"node":2025077,"turn":9,"v":2,"src":"score"},{"node":2025064,"turn":5,"v":2,"src":"score"},{"node":2025059,"turn":6,"v":2,"src":"score"},{"node":2025056,"turn":6,"v":2,"src":"score"},{"node":2025050,"turn":7,"v":2,"src":"score"},{"node":2025042,"turn":9,"v":2,"src":"score"},{"node":2025030,"turn":8,"v":2,"src":"score"}],"unable":[{"node":2025156,"turn":13,"by":"auto-limit"},{"node":2025129,"turn":13,"by":"auto-limit"},{"node":2025109,"turn":13,"by":"auto-limit"},{"node":2024591,"turn":13,"by":"auto-limit"},{"node":2024502,"turn":13,"by":"auto-limit"},{"node":2024306,"turn":13,"by":"auto-limit"},{"node":2024070,"turn":13,"by":"auto-limit"},{"node":2024005,"turn":13,"by":"auto-limit"}]},"watch":{"lock":{"pid":26416,"at":"2026-11-28T22:30:18.219Z","by":null,"alive":true},"annotate":{"pid":3196,"at":"2026-11-28T22:08:44.540Z","by":"human","alive":false},"runLock":null,"idleSec":2},"rssMB":1448,"indexing":{"active":false,"phase":"done","bytesRead":47499096,"total":47499096,"elapsedSec":51,"linesPerSec":1561,"dataThrough":174607913,"eventsTotal":174607913}}</script>
+<script>
+(function () {
+  'use strict';
+
+  var OFFLINE = location.protocol === 'file:' || new URLSearchParams(location.search).has('demo');
+  var SAMPLE_MS = 10000;
+  var LEVEL_ORDER = { crit: 0, warn: 1, info: 2, ok: 3, off: 4 };
+  var LEVEL_TEXT = { crit: '严重', warn: '注意', info: '信息', ok: '正常', off: '未运行' };
+  var OUTCOME_TEXT = {
+    limit: '撞上限',
+    win: '自然终局·胜',
+    loss: '自然终局·负',
+    decided: '打分代判',
+    other: '其他'
+  };
+  var SOURCE_TEXT = {
+    terminal: '终局',
+    score: '打分',
+    prop: '递推',
+    human: '人工',
+    doom: '必死',
+    none: '无来源',
+    other: '其他'
+  };
+
+  var state = {
+    data: null,
+    run: null,
+    windowSec: 1800,
+    interval: 3000,
+    paused: false,
+    offline: OFFLINE,
+    inflight: false,
+    gen: 0,
+    lastOkAt: 0,
+    fetchError: null,
+    healthLevel: null,
+    seriesVisible: { nodes: true, lines: true, labels: true, unable: true },
+    chart: null,
+    hover: -1,
+    demoSeries: false
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  var nf = new Intl.NumberFormat('zh-CN');
+
+  function fmt(n) {
+    if (n == null || !isFinite(n)) return '—';
+    var abs = Math.abs(n);
+    if (abs >= 1e8) return (n / 1e8).toFixed(2) + ' 亿';
+    if (abs >= 1e4) return (n / 1e4).toFixed(abs >= 1e6 ? 1 : 2) + ' 万';
+    return nf.format(Math.round(n));
+  }
+
+  function fmtExact(n) {
+    if (n == null || !isFinite(n)) return '—';
+    return nf.format(Math.round(n));
+  }
+
+  function fmtRate(n) {
+    if (n == null || !isFinite(n)) return '—';
+    if (n >= 1000) return fmt(n);
+    if (n >= 100) return String(Math.round(n));
+    if (n >= 10) return n.toFixed(1);
+    return n.toFixed(2);
+  }
+
+  function fmtAxis(n) {
+    if (n == null || !isFinite(n)) return '—';
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'k';
+    return String(Math.round(n));
+  }
+
+  function tailPath(p, n) {
+    var s = String(p == null ? '' : p);
+    var parts = [];
+    var cur = '';
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (ch === '/' || ch === String.fromCharCode(92)) {
+        if (cur) { parts.push(cur); cur = ''; }
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) parts.push(cur);
+    return parts.slice(-n).join('/');
+  }
+
+  function pct(a, b) {
+    if (!b) return '0.0%';
+    return ((a / b) * 100).toFixed(1) + '%';
+  }
+
+  function hhmm(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function hhmmss(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    return hhmm(ts) + ':' + String(d.getSeconds()).padStart(2, '0');
+  }
+
+  function dur(sec) {
+    if (sec == null || !isFinite(sec)) return '—';
+    if (sec < 60) return Math.round(sec) + ' 秒';
+    if (sec < 3600) return Math.floor(sec / 60) + ' 分 ' + Math.round(sec % 60) + ' 秒';
+    return Math.floor(sec / 3600) + ' 小时 ' + Math.round((sec % 3600) / 60) + ' 分';
+  }
+
+  function ago(ts) {
+    if (!ts) return '—';
+    var s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 60) return s + ' 秒前';
+    if (s < 3600) return Math.floor(s / 60) + ' 分前';
+    return Math.floor(s / 3600) + ' 小时前';
+  }
+
+  function setText(id, text) {
+    var el = $(id);
+    if (el) el.textContent = text;
+  }
+
+  function setHTML(id, html) {
+    var el = $(id);
+    if (el) el.innerHTML = html;
+  }
+
+  function badge(level) {
+    var cls = level || 'off';
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + (LEVEL_TEXT[cls] || '信息') + '</span>';
+  }
+
+  function announce(text) {
+    var el = $('announcer');
+    if (el) el.textContent = text;
+  }
+
+  // ---------- 数据获取 ----------
+
+  function getJSON(url, timeoutMs) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, timeoutMs || 12000);
+    return fetch(url, { signal: ctl.signal, headers: { accept: 'application/json' } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  function refresh() {
+    if (state.offline) return Promise.resolve();
+    var gen = ++state.gen;
+    if (state.inflight) return Promise.resolve();
+    state.inflight = true;
+    var url = '/api/summary' + (state.run ? '?run=' + encodeURIComponent(state.run) : '');
+    return getJSON(url, 12000)
+      .then(function (data) {
+        if (gen !== state.gen) return;
+        if (!data || data.ok === false) throw new Error((data && data.error) || '索引未就绪');
+        state.data = data;
+        if (!state.run) state.run = data.name || data.run;
+        state.lastOkAt = Date.now();
+        state.fetchError = null;
+        render(data);
+      })
+      .catch(function (err) {
+        if (gen !== state.gen) return;
+        var msg = (err && err.message) || '';
+        if (err && err.name === 'AbortError') msg = '请求超时';
+        else if (!msg || /Failed to fetch|NetworkError|fetch failed/i.test(msg)) msg = '无法连接索引服务';
+        state.fetchError = msg;
+        renderStatusOnly();
+      })
+      .finally(function () {
+        state.inflight = false;
+      });
+  }
+
+  function schedule() {
+    clearTimeout(state.timer);
+    if (state.offline || state.paused) return;
+    state.timer = setTimeout(function () {
+      refresh().finally(schedule);
+    }, state.interval);
+  }
+
+  function loadRuns() {
+    if (state.offline) return Promise.resolve();
+    return getJSON('/api/runs', 8000)
+      .then(function (res) {
+        if (!res || !res.ok) return;
+        var sel = $('run-select');
+        var current = state.run || res.default;
+        sel.innerHTML = res.runs.map(function (r) {
+          var label = r.name + (r.name === res.default ? ' · 默认' : '') + (r.watchAlive ? ' · 运行中' : '');
+          return '<option value="' + esc(r.name) + '"' + (r.name === current ? ' selected' : '') + '>' + esc(label) + '</option>';
+        }).join('');
+        if (!res.runs.some(function (r) { return r.name === current; }) && res.default) {
+          sel.value = res.default;
+        }
+      })
+      .catch(function () { /* 列表失败不影响主视图 */ });
+  }
+
+  // ---------- 渲染入口 ----------
+
+  function render(data) {
+    renderHead(data);
+    renderIndexing(data);
+    renderKpis(data);
+    renderRates(data);
+    drawThroughput();
+    renderSeriesTable(data);
+    renderHealth(data);
+    renderLadder(data);
+    renderOutcomes(data);
+    renderWork(data);
+    renderRecent(data);
+    renderFooter(data);
+    renderBanner(data);
+    if (state.healthLevel !== data.healthLevel) {
+      state.healthLevel = data.healthLevel;
+      announce('健康状态：' + (LEVEL_TEXT[data.healthLevel] || '未知'));
+    }
+  }
+
+  function renderStatusOnly() {
+    var pill = $('status-pill');
+    if (state.fetchError) {
+      pill.className = 'status-pill crit';
+      setText('status-text', '连接失败');
+      setBanner('error', '连接失败', state.fetchError + '。页面保留最后一次数据，可重试。', true);
+      return;
+    }
+    if (state.data) {
+      renderHead(state.data);
+      renderBanner(state.data);
+    }
+  }
+
+  function renderHead(d) {
+    var m = d.meta || {};
+    setText('title-run', d.name || d.run);
+    setText('title-params', 'N＝' + m.N + ' · ' + (m.onLimit === 'request' ? '上限请求人工' : '上限放弃') +
+      ' · 代判 ' + m.autoJudgeHigh + ' / ' + m.autoJudgeLow);
+    setText('title-elapsed', '已运行 ' + dur(d.elapsedSec));
+    var shortDir = d.dir ? tailPath(d.dir, 2) : '';
+    setText('title-dir', shortDir);
+    $('title-dir').title = d.dir || '';
+    setText('run-meta', 'N＝' + m.N + ' · ' + (m.rows || 9) + '×' + (m.columns || 9) +
+      ' · 预算 ' + (m.maxLines ? fmt(m.maxLines) + ' 线' : '不限') +
+      ' · 假设豁免 ≤' + (m.hypothesisSkipTurns == null ? 4 : m.hypothesisSkipTurns) + ' 回合');
+
+    var w = d.watch || {};
+    var pill = $('status-pill');
+    var idle = w.idleSec;
+    if (state.offline) {
+      pill.className = 'status-pill off';
+      setText('status-text', '离线快照');
+    } else if (state.fetchError) {
+      pill.className = 'status-pill crit';
+      setText('status-text', '连接失败');
+    } else if (w.lock && w.lock.alive) {
+      if (idle == null || idle <= 60) {
+        pill.className = 'status-pill ok live';
+        setText('status-text', '运行中');
+      } else if (idle <= 300) {
+        pill.className = 'status-pill warn live';
+        setText('status-text', '疑似停滞');
+      } else {
+        pill.className = 'status-pill crit';
+        setText('status-text', '停滞');
+      }
+    } else if (idle != null && idle < 120) {
+      pill.className = 'status-pill off';
+      setText('status-text', '刚停止');
+    } else {
+      pill.className = 'status-pill off';
+      setText('status-text', '未运行');
+    }
+    var lag = state.lastOkAt ? Math.max(0, Math.round((Date.now() - state.lastOkAt) / 1000)) : null;
+    setText('freshness', lag == null ? '—' : lag <= 2 ? '刚刚更新' : ago(state.lastOkAt) + '更新');
+    setText('foot-path', d.dir ? '…' + tailPath(d.dir, 2) : '—');
+    $('foot-path').title = d.dir || '';
+  }
+
+  function renderIndexing(d) {
+    var idx = d.indexing || {};
+    var bar = $('indexbar');
+    if (idx.active) {
+      var pctv = idx.total ? Math.min(100, (idx.bytesRead / idx.total) * 100) : 0;
+      bar.classList.remove('hide');
+      bar.firstElementChild.style.transform = 'scaleX(' + (pctv / 100).toFixed(4) + ')';
+    } else {
+      bar.classList.add('hide');
+    }
+  }
+
+  function renderKpis(d) {
+    var c = d.counts || {};
+    var r = d.rates;
+    setText('k-nodes', fmt(c.nodes));
+    setText('k-nodes-s', r ? '+' + fmtRate(r.nodesPerMin) + ' / 分' : '等待采样');
+    setText('k-edges', fmt(c.edges));
+    setText('k-edges-s', c.nodes ? '边/局面 ' + (c.edges / c.nodes).toFixed(2) : '—');
+    setText('k-lines', fmt(c.lines));
+    var maxLines = (d.meta && d.meta.maxLines) || 0;
+    setText('k-lines-s', maxLines ? '预算 ' + pct(c.lines, maxLines) + ' · ' + fmt(maxLines) : '预算不限');
+    setText('k-labels', fmt(c.labels));
+    setText('k-labels-s', 'confirmed ' + fmt(c.labelConf) + ' · 假设 ' + fmt(c.labelHyp));
+    setText('k-unable', c.lines ? pct(c.unable, c.lines) : '—');
+    setText('k-unable-s', '未定义 ' + fmt(c.unable) + ' / 线 ' + fmt(c.lines));
+
+    var root = d.root || {};
+    var rootV = $('k-root-v');
+    if (root.v === 1 || root.v === 2) {
+      var srcName = SOURCE_TEXT[
+        ({ 1: 'terminal', 2: 'human', 3: 'prop', 4: 'doom', 5: 'score' })[root.src] || 'other'
+      ] || '其他';
+      rootV.innerHTML = '<span class="q">' + (root.v === 1 ? '优' : '劣') + '</span>' +
+        '<span class="st">' + (root.st === 2 ? 'confirmed' : 'hypothesis') + ' · ' + esc(srcName) + '</span>';
+      setText('k-root-s', 'node ' + fmtExact(root.node));
+      $('k-root').style.borderColor = root.st === 2
+        ? (root.v === 1 ? 'rgba(95,201,146,.32)' : 'rgba(255,99,99,.32)')
+        : '';
+    } else {
+      rootV.innerHTML = '<span class="q" style="color:var(--muted)">未判定</span>' +
+        '<span class="st">等待标签</span>';
+      setText('k-root-s', '根局面尚未收口');
+      $('k-root').style.borderColor = '';
+    }
+  }
+
+  function renderRates(d) {
+    var r = d.rates;
+    if (!r) {
+      setText('rates', '等待采样：指数服务启动后每 10 秒采一次。');
+      setText('rates-note', '采样间隔 10 秒');
+      return;
+    }
+    var items = [
+      ['局面', r.nodesPerMin],
+      ['线', r.linesPerMin],
+      ['标签', r.labelsPerMin],
+      ['未定义', r.unablePerMin]
+    ];
+    $('rates').innerHTML = '近 ' + Math.round(r.coveredSec / 60) + ' 分钟：' + items.map(function (it) {
+      return '<span>' + it[0] + ' <b>+' + fmtRate(it[1]) + '</b>/分</span>';
+    }).join('');
+    setText('rates-note', '窗口 ' + r.windowSec + 's · 覆盖 ' + r.coveredSec + 's · 采样 10s');
+  }
+
+  function windowedRates(d) {
+    var pts = (d.series && d.series.points) || [];
+    if (pts.length < 2) return { raw: pts, rates: [] };
+    var win = state.windowSec;
+    var end = pts[pts.length - 1].t;
+    var cut = win > 0 ? pts.filter(function (p) { return p.t >= end - win * 1000; }) : pts;
+    if (cut.length < 2) cut = pts.slice(-2);
+    var rates = [];
+    for (var i = 1; i < cut.length; i++) {
+      var j = i;
+      while (j > 0 && cut[i].t - cut[j].t < 60000) j--;
+      if (i - j < 1) j = i - 1;
+      var dt = (cut[i].t - cut[j].t) / 60000;
+      if (dt <= 0) continue;
+      rates.push({
+        t: cut[i].t,
+        gap: cut[i].t - cut[i - 1].t > SAMPLE_MS * 3,
+        nodes: Math.max(0, (cut[i].nodes - cut[j].nodes) / dt),
+        lines: Math.max(0, (cut[i].lines - cut[j].lines) / dt),
+        labels: Math.max(0, (cut[i].labels - cut[j].labels) / dt),
+        unable: Math.max(0, (cut[i].unable - cut[j].unable) / dt)
+      });
+    }
+    return { raw: cut, rates: rates };
+  }
+
+  var SERIES_DEF = [
+    { key: 'nodes', color: '#55b3ff', label: '局面' },
+    { key: 'lines', color: '#d7d9dc', label: '线' },
+    { key: 'labels', color: '#5fc992', label: '标签' },
+    { key: 'unable', color: '#ffbc33', label: '未定义' }
+  ];
+
+  function drawThroughput() {
+    var cv = $('chart-throughput');
+    var empty = $('chart-empty');
+    if (!cv || !empty) return;
+    var d = state.data;
+    if (!d) return;
+    var data = windowedRates(d);
+    var rates = data.rates;
+    if (rates.length < 1) {
+      empty.hidden = false;
+      var c0 = cv.getContext('2d');
+      c0.clearRect(0, 0, cv.width, cv.height);
+      cv.setAttribute('aria-label', '吞吐曲线：暂无采样点');
+      state.chart = null;
+      return;
+    }
+    empty.hidden = true;
+    var rect = cv.getBoundingClientRect();
+    var w = Math.max(280, rect.width);
+    var h = Math.max(160, rect.height);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var padL = 58, padR = 38, padT = 12, padB = 26;
+    var plotW = w - padL - padR;
+    var plotH = h - padT - padB;
+
+    var visible = SERIES_DEF.filter(function (s) { return state.seriesVisible[s.key]; });
+    var yMax = 1;
+    for (var i = 0; i < rates.length; i++) {
+      for (var j = 0; j < visible.length; j++) {
+        var v = rates[i][visible[j].key];
+        if (isFinite(v) && v > yMax) yMax = v;
+      }
+    }
+    yMax *= 1.18;
+    var t0 = rates[0].t, t1 = rates[rates.length - 1].t;
+    if (t1 <= t0) t1 = t0 + 1;
+
+    function xOf(t) { return padL + ((t - t0) / (t1 - t0)) * plotW; }
+    function yOf(v) { return padT + plotH - (v / yMax) * plotH; }
+
+    ctx.font = '10px "Cascadia Mono", Consolas, monospace';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillStyle = '#7c7f85';
+    ctx.lineWidth = 1;
+    for (var g = 0; g <= 4; g++) {
+      var gy = padT + (plotH / 4) * g;
+      ctx.beginPath();
+      ctx.moveTo(padL, gy + 0.5);
+      ctx.lineTo(padL + plotW, gy + 0.5);
+      ctx.stroke();
+      var gv = yMax * (1 - g / 4);
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtAxis(gv), padL - 8, gy);
+    }
+    ctx.textBaseline = 'top';
+    for (var x = 0; x <= 4; x++) {
+      var tx = padL + (plotW / 4) * x;
+      ctx.textAlign = x === 0 ? 'left' : x === 4 ? 'right' : 'center';
+      ctx.fillText(hhmm(t0 + ((t1 - t0) / 4) * x), tx, padT + plotH + 7);
+    }
+
+    visible.forEach(function (s) {
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 1.6;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      var started = false;
+      for (var k = 0; k < rates.length; k++) {
+        var p = rates[k];
+        if (p.gap) { started = false; continue; }
+        var px = xOf(p.t), py = yOf(p[s.key]);
+        if (!started) { ctx.moveTo(px, py); started = true; }
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      if (s.key === 'nodes') {
+        var grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+        grad.addColorStop(0, 'rgba(85,179,255,0.16)');
+        grad.addColorStop(1, 'rgba(85,179,255,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        var began = false;
+        for (var k2 = 0; k2 < rates.length; k2++) {
+          var p2 = rates[k2];
+          if (p2.gap) break;
+          var px2 = xOf(p2.t), py2 = yOf(p2.nodes);
+          if (!began) { ctx.moveTo(px2, padT + plotH); ctx.lineTo(px2, py2); began = true; }
+          else ctx.lineTo(px2, py2);
+        }
+        if (began) {
+          ctx.lineTo(xOf(rates[rates.length - 1].t), padT + plotH);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    });
+
+    if (state.hover >= 0 && state.hover < rates.length) {
+      var hp = rates[state.hover];
+      var hx = xOf(hp.t);
+      ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(hx, padT);
+      ctx.lineTo(hx, padT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      visible.forEach(function (s) {
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(hx, yOf(hp[s.key]), 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    state.chart = { rates: rates, padL: padL, plotW: plotW, t0: t0, t1: t1, visible: visible, yMax: yMax };
+    var latest = rates[rates.length - 1];
+    cv.setAttribute(
+      'aria-label',
+      '吞吐曲线，窗口内最新：局面 ' + fmtRate(latest.nodes) + ' 个/分，线 ' +
+        fmtRate(latest.lines) + ' 条/分，标签 ' + fmtRate(latest.labels) + ' 条/分，未定义 ' +
+        fmtRate(latest.unable) + ' 条/分'
+    );
+    renderSeriesTable(state.data);
+  }
+
+  function renderSeriesTable(d) {
+    var body = $('series-table').querySelector('tbody');
+    var pts = (d.series && d.series.points) || [];
+    if (!pts.length) {
+      body.innerHTML = '<tr><td colspan="6"><div class="empty">还没有采样点。</div></td></tr>';
+      return;
+    }
+    var win = state.windowSec;
+    var end = pts[pts.length - 1].t;
+    var cut = win > 0 ? pts.filter(function (p) { return p.t >= end - win * 1000; }) : pts;
+    if (cut.length < 2) cut = pts.slice(-2);
+    var step = Math.max(1, Math.ceil(cut.length / 24));
+    var rows = [];
+    for (var i = cut.length - 1; i >= 0; i -= step) {
+      var p = cut[i];
+      rows.push('<tr><td class="mono">' + hhmmss(p.t) + '</td><td class="r">' + fmt(p.nodes) +
+        '</td><td class="r">' + fmt(p.lines) + '</td><td class="r">' + fmt(p.labels) +
+        '</td><td class="r">' + fmt(p.unable) + '</td><td class="r">' + fmt(p.open) + '</td></tr>');
+    }
+    body.innerHTML = rows.join('');
+  }
+
+  function renderHealth(d) {
+    var list = (d.health || []).slice().sort(function (a, b) {
+      return (LEVEL_ORDER[a.level] == null ? 9 : LEVEL_ORDER[a.level]) -
+        (LEVEL_ORDER[b.level] == null ? 9 : LEVEL_ORDER[b.level]);
+    });
+    var overall = $('health-overall');
+    overall.innerHTML = badge(d.healthLevel || 'off') +
+      '<span style="margin-left:4px">' + (list.length ? list.length + ' 项' : '—') + '</span>';
+    if (!list.length) {
+      setHTML('health-list', '<div class="empty">没有健康检查项。</div>');
+      return;
+    }
+    setHTML('health-list', list.map(function (h) {
+      return '<div class="health-item ' + esc(h.level) + '">' +
+        '<div>' + badge(h.level) + '</div>' +
+        '<div><div class="hd"><span class="name">' + esc(h.title) + '</span>' +
+        '<span class="val">' + esc(h.value) + '</span></div>' +
+        '<div class="dd">' + esc(h.detail) + '</div></div></div>';
+    }).join(''));
+  }
+
+  function renderLadder(d) {
+    var t = d.turns || {};
+    var nodes = t.nodes || [];
+    var confGood = t.confGood || [];
+    var confBad = t.confBad || [];
+    var hypGood = t.hypGood || [];
+    var hypBad = t.hypBad || [];
+    var unable = t.unable || [];
+    var body = $('ladder-body');
+    var maxShow = Math.min(nodes.length || 0, 48);
+    if (!maxShow) {
+      body.innerHTML = '<div class="empty">还没有局面记录。</div>';
+      setText('ladder-note', '—');
+      return;
+    }
+    var maxTotal = 1;
+    for (var i = 0; i < maxShow; i++) {
+      var denom = Math.max(nodes[i] || 0, (confGood[i] || 0) + (confBad[i] || 0) +
+        (hypGood[i] || 0) + (hypBad[i] || 0) + (unable[i] || 0));
+      if (denom > maxTotal) maxTotal = denom;
+    }
+    var N = (d.meta && d.meta.N) || 12;
+    var skip = (d.meta && d.meta.hypothesisSkipTurns == null) ? 4 : d.meta.hypothesisSkipTurns;
+    var first = 0;
+    while (first < maxShow) {
+      var any = (nodes[first] || 0) + (confGood[first] || 0) + (confBad[first] || 0) +
+        (hypGood[first] || 0) + (hypBad[first] || 0) + (unable[first] || 0);
+      if (any > 0) break;
+      first++;
+    }
+    if (first >= maxShow) {
+      body.innerHTML = '<div class="empty">还没有按回合的标签记录。</div>';
+      setText('ladder-note', '—');
+      return;
+    }
+    var rows = [];
+    for (var k = first; k < maxShow; k++) {
+      var n = nodes[k] || 0;
+      var cg = confGood[k] || 0, cb = confBad[k] || 0;
+      var hg = hypGood[k] || 0, hb = hypBad[k] || 0;
+      var un = unable[k] || 0;
+      var lab = cg + cb + hg + hb + un;
+      var den = Math.max(n, lab, 1);
+      var rest = Math.max(0, den - (cg + cb + hg + hb + un));
+      var parts = [
+        ['good', cg], ['bad', cb], ['hyp', hg + hb], ['unable', un], ['rest', rest]
+      ].filter(function (p) { return p[1] > 0; });
+      var bar = parts.map(function (p) {
+        return '<i class="' + p[0] + '" style="width:' + ((p[1] / den) * 100).toFixed(3) + '%"></i>';
+      }).join('');
+      var width = Math.max(1, (den / maxTotal) * 100);
+      var title = 'turn ' + k + ' · 局面 ' + n + ' · confirmed 优 ' + cg + ' / 劣 ' + cb +
+        ' · 假设 优 ' + hg + ' / 劣 ' + hb + ' · 未定义 ' + un + ' · 未判定 ' + rest;
+      var cls = 'turn-row' + (k === N ? ' limit' : k === N + 1 ? ' boundary' : '') + (k > 0 && k <= skip ? ' exempt' : '');
+      var flag = k === N ? '<span class="flag">N</span>'
+        : k === N + 1 ? '<span class="flag">边</span>'
+        : k > 0 && k <= skip ? '<span class="flag">≤4</span>' : '';
+      rows.push('<div class="' + cls + '" title="' + esc(title) + '">' +
+        '<div class="t">' + k + flag + '</div>' +
+        '<div class="n">' + fmt(n) + '</div>' +
+        '<div class="track"><div class="bar" style="width:' + width.toFixed(2) + '%">' + bar + '</div></div>' +
+        '<div class="c good">' + (cg ? fmt(cg) : '·') + '</div>' +
+        '<div class="c bad c4">' + (cb ? fmt(cb) : '·') + '</div>' +
+        '</div>');
+    }
+    body.innerHTML = rows.join('');
+    setText('ladder-note',
+      'N=' + N + '：turn>' + N + ' 的边界局面按 onLimit 处理，abandon 模式记未定义；turn≤' + skip +
+      ' 的递推假设被豁免，只接受终局/打分等确定结论。' +
+      (nodes.length > maxShow ? ' 仅显示前 ' + maxShow + ' 个回合。' : ''));
+  }
+
+  function renderOutcomes(d) {
+    var o = d.lineOutcomes || {};
+    var order = ['limit', 'win', 'loss', 'decided', 'other'];
+    var total = order.reduce(function (a, k) { return a + (o[k] || 0); }, 0);
+    setText('outcomes-total', total ? '共 ' + fmt(total) + ' 条' : '暂无');
+    var stack = $('outcome-stack');
+    var rows = $('outcome-rows');
+    if (!total) {
+      stack.innerHTML = '';
+      rows.innerHTML = '<div class="empty" style="grid-column:1/-1">还没有 greedy 线。</div>';
+    } else {
+      stack.innerHTML = order.map(function (k) {
+        var v = o[k] || 0;
+        return v ? '<i class="' + k + '" style="width:' + ((v / total) * 100).toFixed(2) + '%"></i>' : '';
+      }).join('');
+      rows.innerHTML = order.map(function (k) {
+        var v = o[k] || 0;
+        return '<div class="outcome-row"><span class="l"><span class="sw" style="background:var(--' +
+          ({ limit: 'unable', win: 'good', loss: 'bad', decided: 'hyp', other: 'rest' })[k] +
+          ')"></span>' + OUTCOME_TEXT[k] + '</span><span class="v">' + fmt(v) +
+          ' <small>' + pct(v, total) + '</small></span></div>';
+      }).join('');
+    }
+
+    var sources = (d.labels && d.labels.sources) || [];
+    var srcList = $('src-list');
+    if (!sources.length) {
+      srcList.innerHTML = '<div class="empty">还没有标签。</div>';
+      return;
+    }
+    var max = 1;
+    sources.forEach(function (s) { max = Math.max(max, s.conf + s.hyp); });
+    srcList.innerHTML = sources.map(function (s) {
+      var conf = s.conf || 0, hyp = s.hyp || 0;
+      var title = (SOURCE_TEXT[s.source] || s.source) + '：confirmed ' + conf + ' · hypothesis ' + hyp;
+      return '<div class="src-row" title="' + esc(title) + '">' +
+        '<span class="name">' + esc(SOURCE_TEXT[s.source] || s.source) + '</span>' +
+        '<span class="src-track">' +
+        (conf ? '<i class="conf" style="width:' + ((conf / max) * 100).toFixed(2) + '%"></i>' : '') +
+        (hyp ? '<i class="hyp" style="width:' + ((hyp / max) * 100).toFixed(2) + '%"></i>' : '') +
+        '</span>' +
+        '<span class="num">' + fmt(conf) + ' / ' + fmt(hyp) + '</span></div>';
+    }).join('');
+  }
+
+  function renderWork(d) {
+    var w = d.work || {};
+    setText('w-open', fmt(w.open));
+    setText('w-done', fmt(w.done));
+    setText('w-dropped', fmt(w.dropped));
+    var r = d.rates;
+    setText('work-hint', r ? '近 ' + Math.round(r.coveredSec / 60) + ' 分钟 ' + (r.openDelta >= 0 ? '+' : '') + fmtExact(r.openDelta) : '—');
+    setText('work-note', '开放工作项会随判定线派生而增长；drop 表示被上层优结论剪掉，done 表示已收口。');
+    drawWorkSpark();
+  }
+
+  function drawWorkSpark() {
+    var cv = $('chart-work');
+    if (!cv || !state.data) return;
+    var pts = (state.data.series && state.data.series.points) || [];
+    if (pts.length < 2) {
+      cv.setAttribute('aria-label', '开放工作项趋势：暂无采样');
+      var c0 = cv.getContext('2d');
+      c0.clearRect(0, 0, cv.width, cv.height);
+      return;
+    }
+    var rect = cv.getBoundingClientRect();
+    var w = Math.max(100, rect.width);
+    var h = Math.max(30, rect.height);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var win = state.windowSec;
+    var end = pts[pts.length - 1].t;
+    var cut = win > 0 ? pts.filter(function (p) { return p.t >= end - win * 1000; }) : pts;
+    if (cut.length < 2) cut = pts.slice(-2);
+    var vals = cut.map(function (p) { return p.open; });
+    var min = Math.min.apply(null, vals);
+    var max = Math.max.apply(null, vals);
+    if (max === min) { max = min + 1; }
+    var pad = 3;
+    function x(i) { return pad + (i / (cut.length - 1)) * (w - pad * 2); }
+    function y(v) { return h - pad - ((v - min) / (max - min)) * (h - pad * 2); }
+    var grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(85,179,255,0.20)');
+    grad.addColorStop(1, 'rgba(85,179,255,0)');
+    ctx.beginPath();
+    ctx.moveTo(x(0), h - pad);
+    for (var i = 0; i < cut.length; i++) ctx.lineTo(x(i), y(cut[i].open));
+    ctx.lineTo(x(cut.length - 1), h - pad);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.beginPath();
+    for (var j = 0; j < cut.length; j++) {
+      if (j === 0) ctx.moveTo(x(j), y(cut[j].open));
+      else ctx.lineTo(x(j), y(cut[j].open));
+    }
+    ctx.strokeStyle = '#55b3ff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    cv.setAttribute('aria-label', '开放工作项趋势，最新 ' + fmt(cut[cut.length - 1].open));
+  }
+
+  function renderRecent(d) {
+    var fin = (d.recent && d.recent.finished) || [];
+    var finBody = $('recent-finished').querySelector('tbody');
+    if (!fin.length) {
+      finBody.innerHTML = '<tr><td colspan="4"><div class="empty">还没有自然终局或打分代判的线。上限收口的线不会出现在这里。</div></td></tr>';
+    } else {
+      finBody.innerHTML = fin.map(function (x) {
+        return '<tr><td class="mono">' + esc(x.id || '—') + '</td><td class="r mono">' + x.turn +
+          '</td><td class="mono">' + fmtExact(x.from) + ' → ' + fmtExact(x.end) + '</td><td>' +
+          esc(OUTCOME_TEXT[x.outcome] || x.outcome) + '</td></tr>';
+      }).join('');
+    }
+
+    var deep = (d.recent && d.recent.deep) || [];
+    var deepBody = $('recent-deep').querySelector('tbody');
+    if (!deep.length) {
+      deepBody.innerHTML = '<tr><td colspan="4"><div class="empty">turn &lt; N 还没有 confirmed 结论。若线数已多，检查是否只靠上限收口。</div></td></tr>';
+    } else {
+      deepBody.innerHTML = deep.map(function (x) {
+        return '<tr><td class="mono">' + fmtExact(x.node) + '</td><td class="r mono">' + x.turn +
+          '</td><td><span class="badge ' + (x.v === 1 ? 'ok' : 'crit') + '"><span class="dot"></span>' +
+          (x.v === 1 ? '优' : '劣') + '</span></td><td>' + esc(SOURCE_TEXT[x.src] || x.src) + '</td></tr>';
+      }).join('');
+    }
+  }
+
+  function renderFooter(d) {
+    var f = d.files || {};
+    setText('foot-events', 'events ' + bytes(f.events && f.events.bytes) + ' · nodes ' + bytes(f.nodes && f.nodes.bytes) +
+      ' · edges ' + bytes(f.edges && f.edges.bytes) + ' · actions ' + bytes(f.actions && f.actions.bytes));
+    var idx = d.indexing || {};
+    setText('foot-offset', bytes(idx.dataThrough) + ' / ' + bytes(idx.eventsTotal) +
+      (idx.eventsTotal ? '（' + pct(idx.dataThrough, idx.eventsTotal) + '）' : ''));
+    setText('foot-start', d.runStart ? hhmmss(d.runStart) : '—');
+  }
+
+  function bytes(n) {
+    if (!n || !isFinite(n)) return '0 B';
+    if (n >= 1 << 30) return (n / (1 << 30)).toFixed(2) + ' GB';
+    if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + ' MB';
+    if (n >= 1 << 10) return (n / (1 << 10)).toFixed(1) + ' KB';
+    return Math.round(n) + ' B';
+  }
+
+  function renderBanner(d) {
+    if (state.fetchError) {
+      setBanner('error', '连接失败', state.fetchError + '。页面保留最后一次数据，可重试。', true);
+      return;
+    }
+    if (state.offline) {
+      var note = state.demoSeries ? ' · 时间线为示意，不是实测增量' : ' · 时间线为快照内采集';
+      setBanner('info', '离线快照', '数据截至 ' + hhmmss(d.now) + '（' + d.run + '）' + note +
+        '。启动 viz.ts 后可用实时数据。', false);
+      return;
+    }
+    if (d.error) {
+      setBanner('error', '索引失败', d.error, false);
+      return;
+    }
+    var idx = d.indexing || {};
+    if (idx.active) {
+      var p = idx.total ? Math.min(100, (idx.bytesRead / idx.total) * 100) : 0;
+      var phase = idx.phase === 'nodes' ? '节点表' : idx.phase === 'events' ? '事件流' : '初始化';
+      setBanner('info', '索引中', phase + ' · ' + p.toFixed(1) + '% · ' + bytes(idx.bytesRead) + ' / ' +
+        bytes(idx.total) + ' · ' + fmt(idx.linesPerSec) + ' 行/秒', false);
+      return;
+    }
+    setBanner('hide', '', '', false);
+  }
+
+  function setBanner(kind, tag, text, retry) {
+    var b = $('banner');
+    if (kind === 'hide') { b.hidden = true; return; }
+    b.hidden = false;
+    b.className = 'banner' + (kind === 'error' ? ' error' : kind === 'warn' ? ' warn' : '');
+    setText('banner-tag', tag);
+    setText('banner-text', text);
+    $('retry-btn').hidden = !retry;
+  }
+
+  // ---------- 交互 ----------
+
+  function bind() {
+    $('run-select').addEventListener('change', function (e) {
+      var v = e.target.value;
+      if (!v || v === state.run) return;
+      state.run = v;
+      state.gen++;
+      var u = new URL(location.href);
+      u.searchParams.set('run', v);
+      history.replaceState(null, '', u.toString());
+      state.data = null;
+      state.hover = -1;
+      refresh().finally(schedule);
+      loadRuns();
+    });
+
+    $('window-select').addEventListener('change', function (e) {
+      state.windowSec = Number(e.target.value);
+      state.hover = -1;
+      drawThroughput();
+      drawWorkSpark();
+      if (state.data) renderSeriesTable(state.data);
+    });
+
+    $('interval-select').addEventListener('change', function (e) {
+      state.interval = Number(e.target.value);
+      if (!state.paused) { clearTimeout(state.timer); refresh().finally(schedule); }
+    });
+
+    $('pause-btn').addEventListener('click', function () {
+      state.paused = !state.paused;
+      $('pause-btn').setAttribute('aria-pressed', state.paused ? 'true' : 'false');
+      setText('pause-text', state.paused ? '继续' : '暂停');
+      clearTimeout(state.timer);
+      if (!state.paused) refresh().finally(schedule);
+    });
+
+    $('retry-btn').addEventListener('click', function () { refresh().finally(schedule); });
+
+    $('copy-btn').addEventListener('click', function () {
+      if (!state.data) return;
+      var text = diagnosis(state.data);
+      var done = function () {
+        setText('copy-text', '已复制');
+        setTimeout(function () { setText('copy-text', '复制诊断'); }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
+      } else {
+        fallbackCopy(text, done);
+      }
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('.lg[data-series]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var key = btn.getAttribute('data-series');
+        state.seriesVisible[key] = !state.seriesVisible[key];
+        btn.setAttribute('aria-pressed', state.seriesVisible[key] ? 'true' : 'false');
+        drawThroughput();
+      });
+    });
+
+    var cv = $('chart-throughput');
+    cv.addEventListener('mousemove', function (e) {
+      var g = state.chart;
+      if (!g) return;
+      var rect = cv.getBoundingClientRect();
+      var x = e.clientX - rect.left;
+      var best = -1;
+      var bestD = Infinity;
+      for (var i = 0; i < g.rates.length; i++) {
+        var px = g.padL + ((g.rates[i].t - g.t0) / (g.t1 - g.t0)) * g.plotW;
+        var d = Math.abs(px - x);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      if (best >= 0 && bestD <= 24) {
+        if (state.hover !== best) {
+          state.hover = best;
+          drawThroughput();
+        }
+        showTip(e.clientX, e.clientY, best);
+      } else if (state.hover !== -1) {
+        state.hover = -1;
+        drawThroughput();
+        hideTip();
+      }
+    });
+    cv.addEventListener('mouseleave', function () {
+      state.hover = -1;
+      hideTip();
+      drawThroughput();
+    });
+
+    var ro = new ResizeObserver(function () {
+      drawThroughput();
+      drawWorkSpark();
+    });
+    ro.observe($('chart-throughput').parentElement);
+    ro.observe($('chart-work').parentElement);
+
+    var navLinks = document.querySelectorAll('.nav a');
+    var navSectionIds = ['overview', 'throughput', 'depth', 'outcomes', 'health'];
+    var navTicking = false;
+    function updateNav() {
+      navTicking = false;
+      var best = null;
+      var bestD = Infinity;
+      navSectionIds.forEach(function (id) {
+        var el = $(id);
+        if (!el) return;
+        var d = Math.abs(el.getBoundingClientRect().top - 140);
+        if (d < bestD) { bestD = d; best = id; }
+      });
+      Array.prototype.forEach.call(navLinks, function (a) {
+        a.classList.toggle('on', a.getAttribute('href') === '#' + best);
+      });
+    }
+    window.addEventListener('scroll', function () {
+      if (navTicking) return;
+      navTicking = true;
+      requestAnimationFrame(updateNav);
+    }, { passive: true });
+    window.addEventListener('resize', updateNav);
+    updateNav();
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && !state.paused && !state.offline) refresh().finally(schedule);
+    });
+  }
+
+  function showTip(cx, cy, idx) {
+    var g = state.chart;
+    if (!g) return;
+    var p = g.rates[idx];
+    var tip = $('tip');
+    var rows = g.visible.map(function (s) {
+      return '<div class="row"><span><span style="display:inline-block;width:8px;height:2px;background:' +
+        s.color + ';vertical-align:middle;margin-right:6px"></span>' + s.label + '</span><b>' +
+        fmtRate(p[s.key]) + '/分</b></div>';
+    }).join('');
+    tip.innerHTML = '<div class="t">' + hhmmss(p.t) + '</div>' + rows;
+    tip.style.display = 'block';
+    var rect = tip.getBoundingClientRect();
+    var left = Math.min(window.innerWidth - rect.width - 12, Math.max(12, cx + 14));
+    var top = Math.max(12, cy - rect.height - 12);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+
+  function hideTip() {
+    $('tip').style.display = 'none';
+  }
+
+  function fallbackCopy(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { /* 忽略 */ }
+    document.body.removeChild(ta);
+  }
+
+  function diagnosis(d) {
+    var c = d.counts || {};
+    var m = d.meta || {};
+    var w = d.watch || {};
+    var lines = [];
+    lines.push('== ' + d.run + ' @ ' + hhmmss(d.now) + ' ==');
+    lines.push('【运行】' + (w.lock && w.lock.alive ? 'watch pid ' + w.lock.pid + ' 存活' : 'watch 未运行') +
+      ' · events 最后写入 ' + (w.idleSec == null ? '—' : w.idleSec + 's 前') + ' · 已运行 ' + dur(d.elapsedSec));
+    lines.push('【参数】N=' + m.N + ' autoHigh=' + m.autoJudgeHigh + ' autoLow=' + m.autoJudgeLow +
+      ' onLimit=' + m.onLimit + ' maxLines=' + m.maxLines + ' maxRssMB=' + m.maxRssMB +
+      ' 假设豁免≤' + m.hypothesisSkipTurns);
+    lines.push('【枚举】局面 ' + fmtExact(c.nodes) + ' · 边 ' + fmtExact(c.edges) + ' · 线 ' + fmtExact(c.lines) +
+      ' · 标签 ' + fmtExact(c.labels) + '（confirmed ' + fmtExact(c.labelConf) + ' / 假设 ' + fmtExact(c.labelHyp) + '）');
+    var o = d.lineOutcomes || {};
+    var total = (o.limit || 0) + (o.win || 0) + (o.loss || 0) + (o.decided || 0) + (o.other || 0);
+    lines.push('【收口】撞上限 ' + fmtExact(o.limit) + ' / 终局胜 ' + fmtExact(o.win) + ' / 终局负 ' +
+      fmtExact(o.loss) + ' / 打分代判 ' + fmtExact(o.decided) + ' · 共 ' + fmtExact(total));
+    lines.push('【深度】turn<' + m.N + ' confirmed ' + fmtExact(d.deep.confirmed) + '（优 ' +
+      fmtExact(d.deep.good) + ' / 劣 ' + fmtExact(d.deep.bad) + '）');
+    lines.push('【工作项】开放 ' + fmtExact(d.work.open) + ' · 完成 ' + fmtExact(d.work.done) +
+      ' · 丢弃 ' + fmtExact(d.work.dropped));
+    var root = d.root || {};
+    lines.push('【根节点】' + (root.v ? (root.st === 2 ? 'confirmed' : 'hypothesis') + (root.v === 1 ? ' 优' : ' 劣') : '未判定'));
+    lines.push('【健康】');
+    (d.health || []).forEach(function (h) {
+      lines.push('  [' + (LEVEL_TEXT[h.level] || h.level) + '] ' + h.title + '：' + h.value + ' — ' + h.detail);
+    });
+    return lines.join('\n');
+  }
+
+  // ---------- 离线快照 ----------
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function ensureDemoSeries(d) {
+    if (d.series && d.series.points && d.series.points.length >= 2) return;
+    var n = 180;
+    var bucket = SAMPLE_MS;
+    var rng = mulberry32(20261129);
+    var totals = {
+      nodes: d.counts.nodes, edges: d.counts.edges, lines: d.counts.lines,
+      labels: d.counts.labels, unable: d.counts.unable, open: d.work.open
+    };
+    var pts = [];
+    for (var i = 0; i < n; i++) {
+      var f = (i + 1) / n;
+      var wobble = 0.92 + rng() * 0.16;
+      pts.push({
+        t: d.now - (n - 1 - i) * bucket,
+        nodes: Math.round(totals.nodes * f * wobble),
+        edges: Math.round(totals.edges * f * wobble),
+        lines: Math.round(totals.lines * f * wobble),
+        labels: Math.round(totals.labels * f * wobble),
+        unable: Math.round(totals.unable * f * wobble),
+        open: Math.round(totals.open * (0.55 + 0.45 * f) * (0.95 + rng() * 0.1))
+      });
+    }
+    pts[n - 1] = {
+      t: d.now, nodes: totals.nodes, edges: totals.edges, lines: totals.lines,
+      labels: totals.labels, unable: totals.unable, open: totals.open
+    };
+    d.series = { bucketMs: bucket, points: pts };
+    state.demoSeries = true;
+  }
+
+  function initOffline() {
+    var demo = null;
+    try { demo = JSON.parse($('demo-data').textContent); } catch (e) { demo = null; }
+    if (!demo || demo.__demo__ || !demo.counts) {
+      setBanner('error', '离线快照缺失', '这个页面没有内嵌快照数据。请用 viz.ts 启动服务后访问，或重新生成原型文件。', false);
+      $('status-pill').className = 'status-pill off';
+      setText('status-text', '无数据');
+      return;
+    }
+    state.data = demo;
+    state.run = demo.run;
+    state.offline = true;
+    ensureDemoSeries(demo);
+    $('run-select').innerHTML = '<option>' + esc(demo.run) + '</option>';
+    $('run-select').disabled = true;
+    $('interval-select').disabled = true;
+    $('pause-btn').disabled = true;
+    render(demo);
+    renderStatusOnlyOffline();
+  }
+
+  function renderStatusOnlyOffline() {
+    var pill = $('status-pill');
+    pill.className = 'status-pill off';
+    setText('status-text', '离线快照');
+    setText('freshness', '快照 ' + hhmmss(state.data.now));
+  }
+
+  function init() {
+    if (state.offline) {
+      initOffline();
+      return;
+    }
+    var q = new URLSearchParams(location.search).get('run');
+    if (q) state.run = q;
+    bind();
+    loadRuns();
+    refresh().finally(schedule);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

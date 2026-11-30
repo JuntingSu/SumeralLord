@@ -1,0 +1,65 @@
+{
+  "set": "train/exhaustive/ref/value-set-v1.jsonl",
+  "model": "train/action-planner/action-pointer-v2.onnx",
+  "rows": 24925,
+  "runs": [
+    "gl2oah0g-n12",
+    "gl2oah0g-n12-r2",
+    "gl2oah0g-n12-r3",
+    "gl2oah0g-n12-r4",
+    "gl2oah0g-n20"
+  ],
+  "signAcc": 0.8704112337011033,
+  "signAccStrong": 0.9397529619359718,
+  "signAccEarly": 0.7290482954545454,
+  "materialAcc": 0.7439919759277833,
+  "materialAccStrong": 0.789715149987396,
+  "pearson": 0.8641432743421112,
+  "spearman": 0.8484890339174465,
+  "mae": 0.2597602549104511,
+  "meanPrediction": 0.05167879609983329,
+  "meanTarget": 0.03460380341022525,
+  "byTurn": {
+    "1-4": {
+      "n": 2816,
+      "valueAcc": 0.7290482954545454,
+      "materialAcc": 0.51953125
+    },
+    "5-8": {
+      "n": 14469,
+      "valueAcc": 0.8395880848711037,
+      "materialAcc": 0.6795217361255097
+    },
+    "9-12": {
+      "n": 2750,
+      "valueAcc": 0.9469090909090909,
+      "materialAcc": 0.8578181818181818
+    },
+    "13+": {
+      "n": 4890,
+      "valueAcc": 1,
+      "materialAcc": 1
+    }
+  },
+  "byAbsW": {
+    "0.3-0.7": {
+      "n": 8929,
+      "valueAcc": 0.7250531974465225
+    },
+    "0.7-1": {
+      "n": 14782,
+      "valueAcc": 0.9797050466783926
+    },
+    "0.05-0.3": {
+      "n": 1214,
+      "valueAcc": 0.6087314662273476
+    }
+  },
+  "gate": {
+    "minAcc": 0,
+    "minStrongAcc": 0,
+    "minEarlyAcc": 0,
+    "pass": true,
+    "failures": []
+  }
+}

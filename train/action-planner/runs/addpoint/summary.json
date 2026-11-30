@@ -1,0 +1,297 @@
+{
+  "model": "addpoint-bc.pt / addpoint-bc.onnx",
+  "data": {
+    "phases": 96724,
+    "games": 4000,
+    "mean_points": 16.87,
+    "mean_targets": 21.2,
+    "mean_nonzero_targets": 5.29,
+    "v1_spends_all": true
+  },
+  "training": {
+    "epochs": 30,
+    "best_epoch": 28,
+    "val": {
+      "l1_per_point": 0.431,
+      "budget_util": 1.0,
+      "exact": 0.3981,
+      "nz_mae": 0.9113,
+      "amount_mae": 1.337,
+      "amount_acc": 0.5018,
+      "sel_precision": 0.753,
+      "sel_recall": 0.7779,
+      "sel_f1": 0.7653,
+      "top1_target": 0.6959,
+      "prob_pos": 0.796,
+      "prob_neg": 0.1944
+    }
+  },
+  "offline": {
+    "default_decoder": {
+      "l1_per_point": 0.3849822107179756,
+      "budget_util": 0.8833795322521261,
+      "exact": 0.3823168235775686,
+      "nz_mae": 1.0097216537044618,
+      "amount_mae": 1.2919449753070067,
+      "amount_acc": 0.48687770818747755,
+      "sel_precision": 0.8234088927637315,
+      "sel_recall": 0.714829041230676,
+      "sel_f1": 0.765286795166567,
+      "top1_target": 0.7024150634465821
+    },
+    "baselines": {
+      "uniform": {
+        "l1_per_point": 1.3773250713652705,
+        "budget_util": 1.0,
+        "exact": 0.04093327875562833,
+        "nz_mae": 12.21356938190749,
+        "amount_mae": 2.4202917746788017,
+        "amount_acc": 0.2620295559045583,
+        "sel_precision": 0.25771196283391407,
+        "sel_recall": 0.8397131449980132,
+        "sel_f1": 0.3943852227737071,
+        "top1_target": 0.177752762996316
+      },
+      "strength": {
+        "l1_per_point": 1.3979818648599862,
+        "budget_util": 1.0,
+        "exact": 0.04093327875562833,
+        "nz_mae": 10.460192386410151,
+        "amount_mae": 2.4904728566292644,
+        "amount_acc": 0.22789456754148613,
+        "sel_precision": 0.25605587658652357,
+        "sel_recall": 0.7512535714961494,
+        "sel_f1": 0.38193405641999945,
+        "top1_target": 0.1634261154318461
+      },
+      "deficit": {
+        "l1_per_point": 1.2679134158121717,
+        "budget_util": 1.0,
+        "exact": 0.04881293491608678,
+        "nz_mae": 5.00552599263201,
+        "amount_mae": 2.7162292569395827,
+        "amount_acc": 0.15854604628280572,
+        "sel_precision": 0.36315427276039347,
+        "sel_recall": 0.5092433158621733,
+        "sel_f1": 0.4239669812063832,
+        "top1_target": 0.3229635693819075
+      },
+      "all_one": {
+        "l1_per_point": 1.5293607045400426,
+        "budget_util": 1.0,
+        "exact": 0.05495292672943103,
+        "nz_mae": 4.408207122390503,
+        "amount_mae": 4.510757062574505,
+        "amount_acc": 0.010161024806524248,
+        "sel_precision": 0.6572861236185018,
+        "sel_recall": 0.12153493916630399,
+        "sel_f1": 0.20513885118410757,
+        "top1_target": 0.3586778550961932
+      }
+    },
+    "sweep": {
+      "policy_t0.3_fill1": {
+        "l1_per_point": 0.4238,
+        "budget_util": 1.0,
+        "exact": 0.3999,
+        "amount_acc": 0.5239,
+        "sel_f1": 0.7471,
+        "top1_target": 0.7086
+      },
+      "policy_t0.3_fill0": {
+        "l1_per_point": 0.4143,
+        "budget_util": 0.982,
+        "exact": 0.3978,
+        "amount_acc": 0.5312,
+        "sel_f1": 0.7471,
+        "top1_target": 0.7117
+      },
+      "policy_t0.4_fill1": {
+        "l1_per_point": 0.425,
+        "budget_util": 1.0,
+        "exact": 0.4,
+        "amount_acc": 0.5151,
+        "sel_f1": 0.7574,
+        "top1_target": 0.7041
+      },
+      "policy_t0.4_fill0": {
+        "l1_per_point": 0.407,
+        "budget_util": 0.9695,
+        "exact": 0.3971,
+        "amount_acc": 0.5254,
+        "sel_f1": 0.7574,
+        "top1_target": 0.7118
+      },
+      "policy_t0.5_fill1": {
+        "l1_per_point": 0.431,
+        "budget_util": 1.0,
+        "exact": 0.3981,
+        "amount_acc": 0.5018,
+        "sel_f1": 0.7653,
+        "top1_target": 0.6959
+      },
+      "policy_t0.5_fill0": {
+        "l1_per_point": 0.3981,
+        "budget_util": 0.9514,
+        "exact": 0.3949,
+        "amount_acc": 0.5172,
+        "sel_f1": 0.7653,
+        "top1_target": 0.7107
+      },
+      "policy_t0.6_fill1": {
+        "l1_per_point": 0.4458,
+        "budget_util": 1.0,
+        "exact": 0.3952,
+        "amount_acc": 0.4825,
+        "sel_f1": 0.7689,
+        "top1_target": 0.685
+      },
+      "policy_t0.6_fill0": {
+        "l1_per_point": 0.391,
+        "budget_util": 0.925,
+        "exact": 0.3907,
+        "amount_acc": 0.5048,
+        "sel_f1": 0.7689,
+        "top1_target": 0.7073
+      },
+      "policy_t0.7_fill1": {
+        "l1_per_point": 0.4768,
+        "budget_util": 1.0,
+        "exact": 0.3869,
+        "amount_acc": 0.4546,
+        "sel_f1": 0.7653,
+        "top1_target": 0.6617
+      },
+      "policy_t0.7_fill0": {
+        "l1_per_point": 0.385,
+        "budget_util": 0.8834,
+        "exact": 0.3823,
+        "amount_acc": 0.4869,
+        "sel_f1": 0.7653,
+        "top1_target": 0.7024
+      }
+    }
+  },
+  "controlled": {
+    "ctrl-act-heur-heur": {
+      "games": 40,
+      "new": 16,
+      "baseline": 20,
+      "unfinished": 4,
+      "draw": 0
+    },
+    "ctrl-act-hybrid-heur": {
+      "games": 40,
+      "new": 27,
+      "baseline": 11,
+      "unfinished": 2,
+      "draw": 0
+    },
+    "ctrl-act-hybrid-model": {
+      "games": 40,
+      "new": 27,
+      "baseline": 11,
+      "unfinished": 2,
+      "draw": 0
+    },
+    "ctrl-act-model-allone": {
+      "games": 40,
+      "new": 26,
+      "baseline": 11,
+      "unfinished": 3,
+      "draw": 0
+    },
+    "ctrl-act-model-heur": {
+      "games": 40,
+      "new": 20,
+      "baseline": 17,
+      "unfinished": 3,
+      "draw": 0
+    },
+    "ctrl-act-modelsave-heur": {
+      "games": 40,
+      "new": 22,
+      "baseline": 16,
+      "unfinished": 2,
+      "draw": 0
+    },
+    "ctrl-act-modelt06-heur": {
+      "games": 40,
+      "new": 22,
+      "baseline": 17,
+      "unfinished": 1,
+      "draw": 0
+    },
+    "ctrl-fv-hybrid-heur": {
+      "games": 100,
+      "new": 36,
+      "baseline": 59,
+      "unfinished": 5,
+      "draw": 0
+    },
+    "ctrl-fv-hybrid-model": {
+      "games": 100,
+      "new": 48,
+      "baseline": 51,
+      "unfinished": 1,
+      "draw": 0
+    },
+    "ctrl-heur-allone": {
+      "games": 100,
+      "new": 78,
+      "baseline": 12,
+      "unfinished": 10,
+      "draw": 0
+    },
+    "ctrl-heur-heur": {
+      "games": 100,
+      "new": 45,
+      "baseline": 51,
+      "unfinished": 4,
+      "draw": 0
+    },
+    "ctrl-heur-vs-allone": {
+      "games": 30,
+      "new": 22,
+      "baseline": 2,
+      "unfinished": 6,
+      "draw": 0
+    },
+    "ctrl-heur-vs-heur": {
+      "games": 30,
+      "new": 10,
+      "baseline": 18,
+      "unfinished": 2,
+      "draw": 0
+    },
+    "ctrl-model-allone": {
+      "games": 100,
+      "new": 71,
+      "baseline": 15,
+      "unfinished": 14,
+      "draw": 0
+    },
+    "ctrl-model-heur-actionpol": {
+      "games": 8,
+      "new": 4,
+      "baseline": 4,
+      "unfinished": 0,
+      "draw": 0
+    },
+    "ctrl-model-heur": {
+      "games": 100,
+      "new": 27,
+      "baseline": 70,
+      "unfinished": 3,
+      "draw": 0
+    },
+    "ctrl-model-vs-allone": {
+      "games": 30,
+      "new": 20,
+      "baseline": 5,
+      "unfinished": 5,
+      "draw": 0
+    }
+  },
+  "key_finding": "AllocationPotentialEvaluator puts all points on one target in 92.9% of 990 real phases; v1 uses 5.37 targets."
+}

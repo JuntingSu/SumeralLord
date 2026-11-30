@@ -1,0 +1,338 @@
+{
+  "route": "1.5-ply search teacher + exposed fill -> pair distillation",
+  "first_round": "defense deficits only",
+  "second_round": "pair model: one target per soldier + extra 0..4",
+  "third_round": "exposedFill: all remaining points -> exposed linked soldiers (round-robin top4)",
+  "teacher_data": {
+    "phases": 1562,
+    "pairs": 271010,
+    "positives": 7241,
+    "positive_rate": 0.0267,
+    "games": 80
+  },
+  "pair_training": {
+    "best_epoch": 9,
+    "val": {
+      "soldier_target_acc": 0.2999,
+      "extra_acc": 0.3739,
+      "pair_f1": 0.2118,
+      "phase_hit": 0.661,
+      "l1_per_point": 0.0705
+    }
+  },
+  "controlled_40g": {
+    "pair_fill_vs_heuristic": {
+      "new": 27,
+      "baseline": 9,
+      "unfinished": 4
+    },
+    "action_policy": "action-pointer-v2 + beam"
+  },
+  "ablations": {
+    "fill_only_vs_heuristic_20g": {
+      "new": 10,
+      "baseline": 9,
+      "unfinished": 1
+    },
+    "teacher_pair_fill_vs_heuristic_20g": {
+      "new": 16,
+      "baseline": 4,
+      "unfinished": 0
+    },
+    "pair_only_no_fill_vs_heuristic_20g": {
+      "new": 6,
+      "baseline": 12,
+      "unfinished": 2
+    },
+    "previous_bc_vs_heuristic_40g": {
+      "new": 20,
+      "baseline": 17,
+      "unfinished": 3
+    }
+  },
+  "artifacts": [
+    "addpoint-pair.pt",
+    "addpoint-pair.onnx",
+    "addpoint-pair.json",
+    "addpoint-pair.log.jsonl",
+    "ctrl-pairmodel-heur-actionpol-40.jsonl",
+    "ctrl-teacher-paironly-fill-heur-20.jsonl",
+    "ctrl-fill-only-heur.jsonl"
+  ],
+  "vs_v45_full_game": {
+    "setup": "new side = action-pointer-v2 + beam; v45 side = v45 MCTS 30 sims, full turn (action+addpoint); same maps/seeds, seats alternate",
+    "fill_40g": {
+      "new": 12,
+      "v45": 27,
+      "unfinished": 1,
+      "decided_win_rate": 0.3077
+    },
+    "pair_40g": {
+      "new": 11,
+      "v45": 28,
+      "unfinished": 1,
+      "decided_win_rate": 0.2821
+    },
+    "heuristic_20g": {
+      "new": 3,
+      "v45": 15,
+      "unfinished": 2,
+      "decided_win_rate": 0.1667
+    },
+    "conclusion": "v45 is clearly stronger in full games; action-only parity does not transfer. Addpoint strategy differences are small vs v45."
+  },
+  "vs_v45_retest": {
+    "note": "v45 is evaluation baseline only; no training on v45, no learning its addpoint behavior.",
+    "rows": [
+      {
+        "config": "1000/4",
+        "add": "fill",
+        "games": 40,
+        "new": 12,
+        "v45": 27,
+        "unfinished": 1,
+        "win_rate": 0.308
+      },
+      {
+        "config": "3000/4",
+        "add": "fill",
+        "games": 40,
+        "new": 14,
+        "v45": 26,
+        "unfinished": 0,
+        "win_rate": 0.35
+      },
+      {
+        "config": "6000/6",
+        "add": "fill",
+        "games": 40,
+        "new": 17,
+        "v45": 22,
+        "unfinished": 1,
+        "win_rate": 0.436
+      },
+      {
+        "config": "6000/6",
+        "add": "fill",
+        "games": 80,
+        "new": 34,
+        "v45": 45,
+        "unfinished": 1,
+        "win_rate": 0.43
+      },
+      {
+        "config": "12000/8",
+        "add": "fill",
+        "games": 40,
+        "new": 14,
+        "v45": 26,
+        "unfinished": 0,
+        "win_rate": 0.35
+      },
+      {
+        "config": "3000/4",
+        "add": "pair",
+        "games": 40,
+        "new": 11,
+        "v45": 28,
+        "unfinished": 1,
+        "win_rate": 0.282
+      },
+      {
+        "config": "6000/6",
+        "add": "pair",
+        "games": 40,
+        "new": 17,
+        "v45": 21,
+        "unfinished": 2,
+        "win_rate": 0.447
+      },
+      {
+        "config": "1000/4",
+        "add": "heuristic",
+        "games": 20,
+        "new": 3,
+        "v45": 15,
+        "unfinished": 2,
+        "win_rate": 0.167
+      }
+    ],
+    "conclusion": "Action budget/beam matters (fill 30.8% -> 43.0% at 6000/6, 80 games), but is not monotonic (12000/8 back to 35%). v45 30 sims still ahead. Pair and fill are within noise vs v45."
+  },
+  "pair_fill_tests": {
+    "vs_heuristic": {
+      "teacher_20g": {
+        "new": 16,
+        "baseline": 4,
+        "unfinished": 0,
+        "win_rate": 0.8
+      },
+      "distilled_40g": {
+        "new": 27,
+        "baseline": 9,
+        "unfinished": 4,
+        "win_rate": 0.75
+      }
+    },
+    "vs_v45": {
+      "teacher_3000_20g": {
+        "new": 10,
+        "v45": 10,
+        "unfinished": 0,
+        "win_rate": 0.5
+      },
+      "distilled_3000_40g": {
+        "new": 11,
+        "v45": 28,
+        "unfinished": 1,
+        "win_rate": 0.282
+      },
+      "distilled_6000_40g": {
+        "new": 17,
+        "v45": 21,
+        "unfinished": 2,
+        "win_rate": 0.447
+      },
+      "fill_6000_80g": {
+        "new": 34,
+        "v45": 45,
+        "unfinished": 1,
+        "win_rate": 0.43
+      }
+    },
+    "conclusion": "Teacher pair+fill is competitive with v45 at 3000/4 (10-10 in 20). Distillation loses a lot (28% at same budget; 44.7% at 6000/6). The 1.5-ply teacher is the strong component; student fidelity is the bottleneck."
+  },
+  "v3_distilled": {
+    "data": {
+      "phases": 11558,
+      "games": 602,
+      "pairs": 2185625,
+      "positive_rate": 0.112,
+      "target_phases": 5436
+    },
+    "route": "11.5k teacher phases; per-soldier listwise softmax over target pairs + skip; acceptable target set [F-4,F]; third-round exposed fill; group-relative features variant",
+    "v3_best": {
+      "epoch": 15,
+      "acceptable_acc": 0.291,
+      "target_acc": 0.255,
+      "extra_acc": 0.49,
+      "phase_hit": 0.688,
+      "l1_per_point": 0.0475
+    },
+    "v3rel_best": {
+      "epoch": 16,
+      "acceptable_acc": 0.281,
+      "target_acc": 0.246,
+      "extra_acc": 0.588,
+      "phase_hit": 0.669
+    },
+    "controlled": {
+      "v3_vs_heuristic_40": {
+        "new": 28,
+        "baseline": 10,
+        "unfinished": 2,
+        "win_rate": 0.737
+      },
+      "v3_vs_v45_3000_40": {
+        "new": 15,
+        "v45": 24,
+        "unfinished": 1,
+        "win_rate": 0.385
+      },
+      "v3_vs_v45_6000_40": {
+        "new": 25,
+        "v45": 14,
+        "unfinished": 1,
+        "win_rate": 0.641
+      },
+      "v3_vs_v45_6000_80": {
+        "new": 39,
+        "v45": 39,
+        "unfinished": 2,
+        "win_rate": 0.5
+      },
+      "v3rel_vs_v45_6000_40": {
+        "new": 19,
+        "v45": 19,
+        "unfinished": 2,
+        "win_rate": 0.5
+      },
+      "teacher_vs_v45_6000_10": {
+        "new": 7,
+        "v45": 3,
+        "unfinished": 0,
+        "win_rate": 0.7
+      },
+      "v3all_vs_heuristic_40": {
+        "new": 26,
+        "baseline": 12,
+        "unfinished": 2,
+        "win_rate": 0.684
+      },
+      "v3all_vs_v45_3000_40": {
+        "new": 14,
+        "v45": 24,
+        "unfinished": 2,
+        "win_rate": 0.368
+      },
+      "v3all_vs_v45_6000_80": {
+        "new": 34,
+        "v45": 44,
+        "unfinished": 2,
+        "win_rate": 0.436
+      },
+      "v3e40b_vs_v45_6000_40": {
+        "new": 17,
+        "v45": 23,
+        "unfinished": 0,
+        "win_rate": 0.425
+      }
+    },
+    "note": "Best remains v3 (11.5k, 23-dim, 20 epochs): 39-39-2/80 vs v45 @6000/6. Adding the second 12k batch (v3all, 27-dim relative features) regressed to 34-44-2/80. The 40-game 64% and 25-14 were a hot first half; 80 games is the reliable number.",
+    "v3all": {
+      "data_phases": 23558,
+      "games": 1234,
+      "pairs": 4502587,
+      "best": {
+        "epoch": 15,
+        "acceptable_acc": 0.303,
+        "target_acc": 0.261,
+        "extra_acc": 0.598,
+        "phase_hit": 0.726
+      }
+    },
+    "final_model": "addpoint-pair-v3.pt / addpoint-pair-v3.onnx (11,558 phases, 23-dim, 20 epochs)",
+    "conclusion": "Best distilled model is v3 11.5k/23-dim/20ep: 39-39-2 in 80 games vs v45 30 sims at 6000/6 (50%), and 28-10-2 vs the defense/attack/fill heuristic. Adding the second 12k batch (23.5k, 27-dim relative features) regressed to 34-44-2/80; 40 epochs/hidden160 regressed to 17-23/40. Teacher at 6000/6 is 7-3/10, so headroom remains, but distillation fidelity (target acc ~26-30%) is the bottleneck, not data volume."
+  },
+  "eval_maps_6000": {
+    "setup": "7 eval maps (all 9x9, 2 players); action planner applyCalls 6000 / beam 6 / maxNodes 800; v45 30 sims; same map both seats",
+    "results": {
+      "distilled_v3_80": {
+        "new": 22,
+        "v45": 58,
+        "unfinished": 0,
+        "win_rate": 0.275
+      },
+      "teacher_pair_fill_40": {
+        "new": 12,
+        "v45": 25,
+        "unfinished": 3,
+        "win_rate": 0.324
+      },
+      "fill_only_40": {
+        "new": 14,
+        "v45": 23,
+        "unfinished": 3,
+        "win_rate": 0.378
+      },
+      "heuristic_40": {
+        "new": 14,
+        "v45": 26,
+        "unfinished": 0,
+        "win_rate": 0.35
+      }
+    },
+    "conclusion": "On held-out eval maps, v45 wins clearly. The distilled model is the weakest (27.5%); fill/heuristic are more robust (~35-38%); teacher pair+fill is 32%. Previous 50% training-map result was map-specific and is invalid as a level estimate.",
+    "distribution_note": "eval maps are all 9x9. train/maps has 100 sym-map maps, only 7 of them are 9x9; teacher data is dominated by larger maps, so the pair model is out of distribution on the 9x9 eval set."
+  }
+}

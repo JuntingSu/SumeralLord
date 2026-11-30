@@ -12,5 +12,14 @@
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["v1/lib/**/*.ts", "v1/scripts/**/*.ts", "v1/tests/**/*.ts", "vitest.config.ts"]
+  "include": [
+    "v1/lib/**/*.ts",
+    "v1/scripts/**/*.ts",
+    "v1/tests/**/*.ts",
+    "exhaustive/lib/**/*.ts",
+    "exhaustive/scripts/**/*.ts",
+    "exhaustive/viz/**/*.ts",
+    "exhaustive/tests/**/*.ts",
+    "vitest.config.ts"
+  ]
 }

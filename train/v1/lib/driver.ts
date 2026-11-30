@@ -41,7 +41,7 @@ export interface TrainSample {
 export interface GameStats {
   gameId: string;
   mapId: string;
-  reason: 'victory' | 'turn_cap' | 'step_cap';
+  reason: 'victory' | 'turn_cap' | 'step_cap' | 'stall';
   winningTeam: number | null;
   winnerSeats: number[];
   turns: number;
@@ -120,6 +120,8 @@ export function playSelfPlayGame(map: MapFullData, opts: DriveOptions): GameResu
   const stepsBySeat: Record<string, number> = { '1': 0, '2': 0 };
   let eventId = 0;
   let reason: GameStats['reason'] = 'victory';
+  /** 连续空推进计数（计划为空或意图全被拒 → 回合/步数都不前进）；>=3 判定死局并终止，避免死循环 */
+  let stalls = 0;
   const maxTurns = opts.maxTurns ?? MAX_TURNS;
   const maxSteps = opts.maxSteps ?? MAX_STEPS;
 
@@ -143,6 +145,7 @@ export function playSelfPlayGame(map: MapFullData, opts: DriveOptions): GameResu
     });
     // 应用计划：行动意图 + 加点意图按序提交；拒绝丢弃（与对局流语义一致）
     const intents = [...decision.plan.actionIntents, ...decision.plan.addPointIntents];
+    let appliedInTurn = 0;
     for (const intent of intents) {
       const r = applyIntent(state, { actor: { kind: 'PLAYER', seat }, intent });
       if (!r.ok) {
@@ -151,6 +154,7 @@ export function playSelfPlayGame(map: MapFullData, opts: DriveOptions): GameResu
       }
       state = r.state;
       steps++;
+      appliedInTurn++;
       stepsBySeat[String(seat)]++;
       eventId++;
       const msg: IntentBroadcastMsg = {
@@ -162,6 +166,16 @@ export function playSelfPlayGame(map: MapFullData, opts: DriveOptions): GameResu
       };
       log.push(msg);
       if (state.finished) break;
+    }
+    // 空推进防御：本回合零意图被接受 → 回合并未推进（steps/turn 均不变），连续 3 次判定死局终止
+    if (appliedInTurn === 0) {
+      stalls++;
+      if (stalls >= 3) {
+        reason = 'stall';
+        break;
+      }
+    } else {
+      stalls = 0;
     }
     opts.onTurn?.(seat, state);
     if (state.finished) break;

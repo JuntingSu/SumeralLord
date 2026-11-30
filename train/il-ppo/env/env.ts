@@ -12,7 +12,7 @@ import type { BoardGeometry } from '@dl/shared';
 import { neighborsOf } from '@dl/shared';
 import { buildStructure, type StructureInfo } from './structure.js';
 import { computeNetworks, clearNetworkCache, type Network } from './networks.js';
-import { tensorize, enumCandidates, sortCandidatesLabelFirst, type Candidate, type QuantizedObs } from './tensorizer.js';
+import { tensorize, enumCandidates, sortCandidatesLabelFirst, truncateCandidates, type Candidate, type QuantizedObs } from './tensorizer.js';
 import { EVENT_CAP, CAND_CAP } from './format.js';
 
 export const FORCED_END_STEPS = 500;
@@ -115,7 +115,7 @@ export class ILPPOEnv {
   /** 当前决策点观测（候选 = 引擎枚举；外部可按标签排序后喂 tensorize） */
   observe(candidates?: Candidate[]): ILPPOObs {
     const all = candidates ?? enumCandidates(this.state, this.geo);
-    const cands = all.slice(0, CAND_CAP);
+    const cands = truncateCandidates(all, CAND_CAP); // SWITCH 槽固定在末尾，保证不被截断（§5.2）
     const nws = this.networks();
     const { obs, overflow } = tensorize({
       state: this.state,

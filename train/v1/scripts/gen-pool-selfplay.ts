@@ -8,8 +8,9 @@
 //       本脚本不拟合权重、不写 runs/weights、不写 runs/samples——不训练本项目任何 AI。
 //
 // 用法：npx tsx v1/scripts/gen-pool-selfplay.ts [--workers 7] [--games 4000] [--turns 20] [--steps 600]
-//       [--simulations 300] [--temperature 3.77] [--pool-min 45] [--pool-max 65]
-//       [--out v1/runs/logs-v45v65] [--game-offset 0]
+//       [--simulations 300] [--temperature 3.77] [--mode sample|argmax] [--pool-min 45] [--pool-max 65]
+//       [--out v1/runs/logs-v45v65[-argmax]] [--game-offset 0]
+//       mode=argmax 时为确定性最优决策（τ=0 语义）；默认输出目录自动加 -argmax 后缀以区别于 sample 数据。
 // 续跑：启动时扫描 <out> 内已存在的 game-NNNNNN.jsonl 并跳过（中断后重跑自动接着来）。
 import { spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
@@ -42,6 +43,8 @@ interface Args {
   steps: number;
   simulations: number;
   temperature: number;
+  /** 根决策模式：sample（温度采样，τ 生效）| argmax（确定性最优，τ=0 语义） */
+  mode: 'argmax' | 'sample';
   poolMin: number;
   poolMax: number;
   out: string;
@@ -49,6 +52,12 @@ interface Args {
 }
 
 function parseArgs(): Args {
+  const mode = (get('mode') ?? 'sample') as 'argmax' | 'sample';
+  if (mode !== 'argmax' && mode !== 'sample') throw new Error(`--mode 仅支持 sample | argmax（收到 ${mode}）`);
+  const poolMin = Number(get('pool-min') ?? 45);
+  const poolMax = Number(get('pool-max') ?? 65);
+  // 默认输出目录随模式区分（argmax 与 sample 数据分离，避免续跑误跳过已有对局）
+  const defaultOut = path.join('v1', 'runs', `logs-v${poolMin}v${poolMax}${mode === 'argmax' ? '-argmax' : ''}`);
   return {
     workers: Number(get('workers') ?? 7),
     games: Number(get('games') ?? 4000),
@@ -56,9 +65,10 @@ function parseArgs(): Args {
     steps: Number(get('steps') ?? 600),
     simulations: Number(get('simulations') ?? 300),
     temperature: Number(get('temperature') ?? 3.77),
-    poolMin: Number(get('pool-min') ?? 45),
-    poolMax: Number(get('pool-max') ?? 65),
-    out: resolveOut(get('out') ?? path.join('v1', 'runs', 'logs-v45v65')),
+    mode,
+    poolMin,
+    poolMax,
+    out: resolveOut(get('out') ?? defaultOut),
     gameOffset: Number(get('game-offset') ?? 0),
   };
 }
@@ -104,7 +114,7 @@ for (let g = 0; g < args.games; g++) {
 console.log(
   `[gen-pool] 输出=${args.out} 图池=${pool.size}张 权重池=v${args.poolMin}~v${args.poolMax}（${weights.length}个） ` +
     `目标=${args.games}局 已完成=${args.games - pending.length} 待跑=${pending.length} ` +
-    `workers=${args.workers} 截断=${args.turns}回合/${args.steps}步 sims=${args.simulations} τ=${args.temperature}`,
+    `workers=${args.workers} 截断=${args.turns}回合/${args.steps}步 mode=${args.mode} sims=${args.simulations} τ=${args.temperature}`,
 );
 if (pending.length === 0) {
   console.log('[gen-pool] 无待跑对局，退出。');
@@ -135,7 +145,7 @@ let completed = 0;
 let sumElapsedMs = 0;
 let sumSteps = 0;
 let sumTurns = 0;
-const reasonCount: Record<string, number> = { victory: 0, turn_cap: 0, step_cap: 0 };
+const reasonCount: Record<string, number> = { victory: 0, turn_cap: 0, step_cap: 0, stall: 0 };
 const t0 = Date.now();
 
 function spawnWorker(): WorkerHandle {
@@ -174,6 +184,7 @@ function nextJob(): PoolJob | null {
     map: pool.rotate(gameIndex),
     seatWeights: { 1: a.weights, 2: b.weights },
     seatVersions: { 1: a.version, 2: b.version },
+    mode: args.mode,
     temperature: args.temperature,
     simulations: args.simulations,
     maxTurns: args.turns,
@@ -250,8 +261,10 @@ function maybeFinish(): void {
   if (stopped || exitRequested) return;
   if (pending.length === 0 && workers.every((w) => !w.busy)) {
     console.log(
-      `\n[gen-pool] 完成：${completed} 局 → ${args.out}\n` +
-        `  结局分布：胜利 ${reasonCount.victory} / 回合截断 ${reasonCount.turn_cap} / 步数截断 ${reasonCount.step_cap}\n` +
+      `\n[gen-pool] 完成：${completed} 局（mode=${args.mode}）→ ${args.out}\n` +
+        `  结局分布：胜利 ${reasonCount.victory} / 回合截断 ${reasonCount.turn_cap} / 步数截断 ${reasonCount.step_cap}` +
+        (reasonCount.stall ? ` / 死局终止 ${reasonCount.stall}` : '') +
+        `\n` +
         `  均值：回合 ${(sumTurns / Math.max(1, completed)).toFixed(1)} / 步 ${(sumSteps / Math.max(1, completed)).toFixed(1)}` +
         ` / 单局耗时 ${(sumElapsedMs / Math.max(1, completed) / 1000).toFixed(1)}s\n` +
         `  溯源：${countFile}\n` +

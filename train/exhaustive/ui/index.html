@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>昏晓 · 标注工作台</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="dot"></span>
+        <span class="title">昏晓 · 标注工作台</span>
+      </div>
+      <div class="meta" id="meta">加载中…</div>
+      <div class="progress" id="progress"></div>
+    </header>
+
+    <main>
+      <section class="board-wrap">
+        <div class="prompt" id="prompt">—</div>
+        <div class="board-stage">
+          <svg id="board" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="棋盘"></svg>
+          <div class="empty" id="empty" hidden>没有待标注局面</div>
+        </div>
+        <div class="legend">
+          <span><i class="lg lg-linked"></i>连兵</span>
+          <span><i class="lg lg-broken"></i>断兵</span>
+          <span><i class="lg lg-city"></i>据点</span>
+          <span class="muted">数字为兵力</span>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="seats" id="seats"></div>
+
+        <div class="actions">
+          <button id="btn-good" class="btn good" type="button">优 <kbd>1</kbd></button>
+          <button id="btn-bad" class="btn bad" type="button">劣 <kbd>2</kbd></button>
+          <button id="btn-unable" class="btn unable" type="button">无法评价 <kbd>3</kbd></button>
+        </div>
+
+        <div class="nav">
+          <button id="btn-prev" class="btn ghost" type="button">← 上一个</button>
+          <span class="pos" id="pos">—</span>
+          <button id="btn-next" class="btn ghost" type="button">下一个 →</button>
+        </div>
+
+        <div class="verdict" id="verdict"></div>
+        <div class="hint muted">键盘：1 优 · 2 劣 · 3 无法评价 · ← → 切换</div>
+      </aside>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

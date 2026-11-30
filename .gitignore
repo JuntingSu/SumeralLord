@@ -17,3 +17,11 @@ train/v3/human/data/addpoint/unlabeled/
 train/v4/runs/**/il-cache/
 train/ppo_il/runs/**/il-cache/
 train/il-ppo/runs/**/il-cache/
+# 本地环境变量（含密钥，不入库）
+.env
+# 本地临时/生成数据（GB 级，可确定性再生成；文档与脚本入库）
+temp/*
+!temp/trigger-docs/
+train/temp/
+train/exhaustive/runs/
+train/endgame-solver/datasets/
