@@ -3,15 +3,16 @@
 // - 订阅 /ws-bot 实时流；轮到 AI 席位时以 planAiTurn 生成意图，经 AI_INTENT_SUBMIT 逐条提交；
 // - 重启 = 全量重放（不记忆跨重启计划）→ 提交天然幂等；WS 断开即退出，由 AiBotManager 看门狗重拉；
 // - 服务器只中继不演算；本进程与各端前端以同一确定性 reducer 应用意图，逐条 ACK 推进。
-// - 难度语义：computer=1 → 规则 AI（planAiTurn）；computer=2 → 训练 MCTS AI（@dl/train，每回合规划一次、
-//   按序提交，计划耗尽/状态分歧时再规划）；3/255 → 休闲跳过。
+// - 难度语义：computer=1 → 规则 AI（planAiTurn）；computer=2 → 训练 MCTS AI（train/v1，回合级 MCTS）；
+//   computer=3 → UCT AI（train/uct-v1，链级 UCT + 加点进树，加点位置由现行规则给出）；
+//   2/3 均"每回合规划一次、按序提交"，计划耗尽/状态分歧/重放时再规划；255 → 休闲跳过。
 // boot 路径经环境变量 AI_BOT_BOOT 传入（spawn 时避免 argv 索引歧义）。
 import { openSync, readFileSync, readSync, statSync, closeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 import { applyIntent, initState, planAiTurn } from '@dl/shared';
 import type { GameState, GameStartMsg, PlayerIntent, RoomServerMsg, SeatAssignment } from '@dl/shared';
-import { initMctsWeights, planMctsTurn } from '@dl/train';
+import { initMctsWeights, initUctWeights, planMctsTurn, planUctTurn } from '@dl/train';
 
 export interface BotBoot {
   gameId: string;
@@ -265,13 +266,17 @@ export class AiBot {
     const isAiSeat = this.seatAssignments.some((a) => a.seat === seat && a.isAI);
     if (!isAiSeat) return;
     if (this.board.phase !== 'ACTION' && this.board.phase !== 'ADD_POINT') return;
-    // 难度语义：2 = 训练 MCTS AI（每回合规划一次、按序提交；计划耗尽/状态分歧/重放时重新规划）；
-    // 1 = 规则 AI（每次驱动重新规划，确定性决策）；3/255 = 休闲跳过
+    // 难度语义：1 = 规则 AI（每次驱动重新规划，确定性决策）；
+    //          2 = 训练 MCTS AI（train/v1，回合级 MCTS）；
+    //          3 = UCT AI（train/uct-v1，链级 UCT + 加点进树，加点位置由现行规则给出）；
+    //          255 = 休闲跳过。
+    // 2/3 同一套提交语义：每回合规划一次、按序提交，计划耗尽/座位变化/状态分歧时重新规划。
     const computer = this.board.forces.find((f) => f.seat === seat)?.computer ?? 255;
+    const learned = computer === 2 || computer === 3;
     let intents: PlayerIntent[];
-    if (computer === 2) {
+    if (learned) {
       if (this.mctsPlan === null || this.mctsPlanSeat !== seat || this.mctsPlan.length === 0) {
-        this.mctsPlan = planMctsTurn(this.board, seat);
+        this.mctsPlan = computer === 3 ? planUctTurn(this.board, seat) : planMctsTurn(this.board, seat);
         this.mctsPlanSeat = seat;
       }
       intents = this.mctsPlan;
@@ -293,7 +298,7 @@ export class AiBot {
       return;
     }
     const intent = intents[0];
-    if (computer === 2) this.mctsPlan = intents.slice(1); // 已提交意图移出计划
+    if (learned) this.mctsPlan = intents.slice(1); // 已提交意图移出计划
     const clientTempId = `bot-${++this.tempSeq}`;
     this.inflight = { clientTempId, seat, intent };
     ws.send(JSON.stringify({ type: 'AI_INTENT_SUBMIT', clientTempId, aiSeat: seat, intent }));
@@ -307,14 +312,15 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   const boot = JSON.parse(readFileSync(bootPath, 'utf8')) as BotBoot;
-  // 难度2 训练 AI 权重：boot.weightsPath 指向 WeightRecord JSON（{weights:{mid,late}} 或裸 {mid,late}）
+  // 难度 2/3 训练 AI 权重：boot.weightsPath 指向 WeightRecord JSON（{weights:{mid,late}} 或裸 {mid,late}）
   if (boot.weightsPath) {
     try {
       const raw = JSON.parse(readFileSync(boot.weightsPath, 'utf8')) as unknown;
       const rec = raw as { weights?: { mid: number[]; late: number[] } };
       const w = (rec.weights ?? rec) as { mid: number[]; late: number[] };
       if (Array.isArray(w.mid) && Array.isArray(w.late) && w.mid.length === 6 && w.late.length === 6) {
-        initMctsWeights(w);
+        initMctsWeights(w); // 难度 2（train/v1）
+        initUctWeights(w); // 难度 3（train/uct-v1）；两套引擎的权重状态互相独立，必须分别注入
         console.log(`[ai-bot] 已加载训练权重：${boot.weightsPath}`);
       } else {
         console.error(`[ai-bot] 权重文件格式异常，回退种子权重：${boot.weightsPath}`);

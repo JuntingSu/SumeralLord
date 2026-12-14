@@ -41,3 +41,8 @@ export function planMctsTurn(state: GameState, seat: number, opts?: OnlineTurnOp
   });
   return [...decision.plan.actionIntents, ...decision.plan.addPointIntents];
 }
+
+// ---------- 难度 3：UCT（train/uct-v1） ----------
+// 入口统一由本文件导出，backend 仍只依赖 `@dl/train`，不需要改依赖/构建配置。
+// 权重与难度 2 独立：backend 启动时对两者分别 init（见 bot.ts main）。
+export { planUctTurn, initUctWeights, getUctWeights } from '../../uct-v1/lib/online.js';
