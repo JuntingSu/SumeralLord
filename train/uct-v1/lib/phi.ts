@@ -292,10 +292,10 @@ export interface SideTotals {
 }
 
 export interface KillCost {
-  /** 我的进攻缺口：我打穿对手全部据点还差多少兵 */
-  me: number;
-  /** 对手的进攻缺口 */
-  opp: number;
+  /** C_me 我的进攻缺口：Σ over 敌据点有兵 max(0, 敌驻军 − 我的投送力)；越小越好（越接近打穿） */
+  attackGap: number;
+  /** D_me 我的暴露：Σ over 我据点有兵 max(0, 敌投送力 − 我驻军)；越小越好（越安全） */
+  exposure: number;
 }
 
 export interface PhiSnapshot {
@@ -332,10 +332,21 @@ function cRoomOf(frontier: number, t: SideTotals): number {
   return Math.min(1.0, frontier / Math.max(1, t.S - t.L));
 }
 
-/** v2 `reward.clear_gap`：防守方每个「有兵的据点」的缺口 max(0, G_c − A_c) */
-function clearGap(state: GameState, attacker: number, defender: number, oAtt: Int16Array, geo: Geo): number {
+/**
+ * 攻方对 `defender` 全部有兵据点的**缺口**：
+ *   surplus = Σ max(0, 驻军兵力 − 攻方投送力)   （攻方还差多少才能打穿）
+ *   deficit = Σ max(0, 攻方投送力 − 驻军兵力)   （攻方已经能打穿多少）
+ */
+function cityGap(
+  state: GameState,
+  attacker: number,
+  defender: number,
+  oAtt: Int16Array,
+  geo: Geo,
+): { surplus: number; deficit: number } {
   const { n, cityTiles } = geo;
-  let gap = 0;
+  let surplus = 0;
+  let deficit = 0;
   for (let ci = 0; ci < cityTiles.length; ci++) {
     const c = cityTiles[ci];
     const tile = state.tiles[c];
@@ -351,10 +362,10 @@ function clearGap(state: GameState, attacker: number, defender: number, oAtt: In
       if (th > a) a = th;
     }
     const g = so.strength;
-    // 暴露量：对方投送力超过驻军的部分（安全时恒 0，只在被威胁时起量）
-    if (a > g) gap += a - g;
+    if (g > a) surplus += g - a;
+    else deficit += a - g;
   }
-  return gap;
+  return { surplus, deficit };
 }
 
 /** 取（或建）局面的 Φ 派生量；同一状态对象只算一次 */
@@ -381,11 +392,9 @@ export function snapshotOf(state: GameState): PhiSnapshot {
   for (const seat of seats) {
     const opp = otherSeatOf(state, seat);
     if (opp === seat) continue;
-    const oMe = getOAny(state, seat, geo);
-    const cMe = clearGap(state, seat, opp, oMe, geo);
-    const oOpp = getOAny(state, opp, geo);
-    const cOpp = clearGap(state, opp, seat, oOpp, geo);
-    killCost.set(seat, { me: cMe, opp: cOpp });
+    const mineAttack = cityGap(state, seat, opp, getOAny(state, seat, geo), geo);
+    const theirAttack = cityGap(state, opp, seat, getOAny(state, opp, geo), geo);
+    killCost.set(seat, { attackGap: mineAttack.surplus, exposure: theirAttack.deficit });
   }
   const snap: PhiSnapshot = { state, frontier, totals, cRoom, mHat, killCost };
   snapCache.set(state, snap);
@@ -490,10 +499,12 @@ function phiValueImpl(input: PhiInput): number {
   const t = input.t ?? seatTurnOf(state, seat);
   const psi = input.psi ?? 0;
   const dPrime = dPrimeOf(snap, seat, opp, deltaMe, deltaOpp, t, psi, cfg);
-  const kc = snap.killCost.get(seat) ?? { me: 0, opp: 0 };
-  const cMe = Math.max(kc.me, C_FLOOR);
-  const cOpp = Math.max(kc.opp, C_FLOOR);
-  return dPrime + cScaleAt(cfg, state.turn) * Math.log((cMe + 1.0) / (cOpp + 1.0));
+  const kc = snap.killCost.get(seat) ?? { attackGap: 0, exposure: 0 };
+  // 两个缺口都"越小越好"：Φ_C = −cScale·[ln(1+C_me) + ln(1+D_me)]
+  const clear =
+    -cScaleAt(cfg, state.turn) *
+    (Math.log1p(Math.max(kc.attackGap, C_FLOOR)) + Math.log1p(Math.max(kc.exposure, C_FLOOR)));
+  return dPrime + clear;
 }
 
 /**
@@ -513,7 +524,7 @@ export function phiParts(
   seat: number,
   base?: GameState,
   cfg: PhiConfig = currentConfig,
-): { dPrime: number; clear: number; cMe: number; cOpp: number; phi: number } {
+): { dPrime: number; clear: number; attackGap: number; exposure: number; phi: number } {
   const snap = snapshotOf(state);
   const opp = otherSeatOf(state, seat);
   let deltaMe: Delta = { dS: 0, dL: 0 };
@@ -525,11 +536,11 @@ export function phiParts(
   }
   const t = seatTurnOf(state, seat);
   const dPrime = dPrimeOf(snap, seat, opp, deltaMe, deltaOpp, t, 0, cfg);
-  const kc = snap.killCost.get(seat) ?? { me: 0, opp: 0 };
-  const cMe = Math.max(kc.me, C_FLOOR);
-  const cOpp = Math.max(kc.opp, C_FLOOR);
-  const clear = cScaleAt(cfg, state.turn) * Math.log((cMe + 1.0) / (cOpp + 1.0));
-  return { dPrime, clear, cMe, cOpp, phi: dPrime + clear };
+  const kc = snap.killCost.get(seat) ?? { attackGap: 0, exposure: 0 };
+  const clear =
+    -cScaleAt(cfg, state.turn) *
+    (Math.log1p(Math.max(kc.attackGap, C_FLOOR)) + Math.log1p(Math.max(kc.exposure, C_FLOOR)));
+  return { dPrime, clear, attackGap: kc.attackGap, exposure: kc.exposure, phi: dPrime + clear };
 }
 
 /** 清空派生缓存（换图/换参数时调用；一般不需要） */
