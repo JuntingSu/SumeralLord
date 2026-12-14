@@ -40,12 +40,6 @@ export interface PhiConfig {
   /** φ̂（预测器输出的达成率）；用户指定固定 0.8 */
   phiHat: number;
   /**
-   * 旧口径开关（仅用于与 v2 对拍）：true 时 m = mHatOf(φ̂, c_room, frontier)、
-   * 且 D_r' 保留 growth = H·(d_me − d_opp)。默认 false = 新口径：
-   * m 恒为 φ̂（c_room/frontier 不再进入 Φ），growth ≡ 0。
-   */
-  legacyRoom: boolean;
-  /**
    * 清盘项系数（2026-12-14 标定）：`Φ = D_r' + cScale·ln((C_opp+1)/(C_me+1))`。
    * 按加点阶段的逐点增量标定 `std(ΔD_r')/std(Δclear)` ⇒ 0.0814（原 κ=1 把清盘项放大了约 12 倍）。
    * 与 v2 对拍时必须设回 1（黄金向量的 κ=1）。
@@ -64,7 +58,6 @@ export const DEFAULT_PHI_CONFIG: PhiConfig = {
   mEps: 1e-6,
   kappa: 1.0,
   phiHat: 0.8,
-  legacyRoom: false,
   cScale: 0.0814,
   cRamp: true,
 };
@@ -358,7 +351,8 @@ function clearGap(state: GameState, attacker: number, defender: number, oAtt: In
       if (th > a) a = th;
     }
     const g = so.strength;
-    if (g > a) gap += g - a;
+    // 暴露量：对方投送力超过驻军的部分（安全时恒 0，只在被威胁时起量）
+    if (a > g) gap += a - g;
   }
   return gap;
 }
@@ -378,12 +372,8 @@ export function snapshotOf(state: GameState): PhiSnapshot {
     totals.set(f.seat, t);
     const cr = cRoomOf(frontier, t);
     cRoom.set(f.seat, cr);
-    // 2026-12-14：新口径 m 恒为 φ̂（c_room/frontier 不再影响 Φ，仅留作诊断）；
-    // legacyRoom=true 时退回 v2 口径，供黄金向量对拍。
-    mHat.set(
-      f.seat,
-      currentConfig.legacyRoom ? mHatOf(currentConfig.phiHat, cr, frontier) : clampM(currentConfig.phiHat),
-    );
+    // m 恒为 φ̂（c_room/frontier 仅留作诊断，不进入 Φ）
+    mHat.set(f.seat, clampM(currentConfig.phiHat));
   }
   // KillCost：每个视角座位各一对（C_me / C_opp），O 按 city_sig 缓存
   const killCost = new Map<number, KillCost>();
@@ -465,8 +455,8 @@ function dPrimeOf(
   const { h } = horizonOf(t, cfg.tBar);
   const dMe = dOf(mMe);
   const dOpp = dOf(mOpp);
-  // 新口径：growth 删除（m 恒为 φ̂ ⇒ dMe === dOpp，该项本就恒 0）；legacyRoom 保留旧式。
-  const growth = cfg.legacyRoom ? h * (dMe - dOpp) : 0;
+  // m 恒为 φ̂ ⇒ dMe === dOpp，growth 恒 0（v2 的成长项已删除）
+  const growth = 0;
   const date = -0.5 * dOpp;
   const v = lnRatio + growth + date;
   return Math.max(-cfg.dClip, Math.min(cfg.dClip, v));
@@ -503,7 +493,7 @@ function phiValueImpl(input: PhiInput): number {
   const kc = snap.killCost.get(seat) ?? { me: 0, opp: 0 };
   const cMe = Math.max(kc.me, C_FLOOR);
   const cOpp = Math.max(kc.opp, C_FLOOR);
-  return dPrime + cScaleAt(cfg, state.turn) * Math.log((cOpp + 1.0) / (cMe + 1.0));
+  return dPrime + cScaleAt(cfg, state.turn) * Math.log((cMe + 1.0) / (cOpp + 1.0));
 }
 
 /**
@@ -538,7 +528,7 @@ export function phiParts(
   const kc = snap.killCost.get(seat) ?? { me: 0, opp: 0 };
   const cMe = Math.max(kc.me, C_FLOOR);
   const cOpp = Math.max(kc.opp, C_FLOOR);
-  const clear = cScaleAt(cfg, state.turn) * Math.log((cOpp + 1.0) / (cMe + 1.0));
+  const clear = cScaleAt(cfg, state.turn) * Math.log((cMe + 1.0) / (cOpp + 1.0));
   return { dPrime, clear, cMe, cOpp, phi: dPrime + clear };
 }
 
