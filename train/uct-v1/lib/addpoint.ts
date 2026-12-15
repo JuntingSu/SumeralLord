@@ -13,6 +13,7 @@ import type { Board } from './board.js';
 import { extractBoard, isImpassableTerrain } from './board.js';
 import { battleReach, cutVertices, linkedSet, linkedSetAfterRemoval } from './battlefield.js';
 import { evalTe, isLatePhase, type TeWeights } from './eval.js';
+import { deltaPhi } from './phi.js';
 import { mulberry32 } from './rng.js';
 
 export interface AddPointOptions {
@@ -65,8 +66,19 @@ export function planAddPoints(
     restrict ? hasEmptyLandNeighbor(b, c.tile) : true,
   );
   const allocations: Array<{ tile: number; amount: number }> = [];
-  for (const c of candidates) {
-    if (c.need <= 0) continue;
+  // 按「ΔΦ / need」收益效率排序（每点防守收益最高的先拿钱），同效率按威胁、tile
+  const probeAlloc = (tile: number, amount: number): GameState => {
+    const p = probeAdd(state, tile, amount);
+    return { ...p, forces: p.forces.map((f) => (f.seat === seat ? { ...f, points: f.points - amount } : f)) };
+  };
+  const ranked = candidates
+    .filter((c) => c.need > 0)
+    .map((c) => ({ c, gain: deltaPhi(probeAlloc(c.tile, c.need), turnStart, seat) }))
+    .sort(
+      (x, y) =>
+        y.gain / y.c.need - x.gain / x.c.need || y.c.threat - x.c.threat || x.c.tile - y.c.tile,
+    );
+  for (const { c } of ranked) {
     if (remaining < c.need) continue; // 全有或全无：不足则整兵跳过
     allocations.push({ tile: c.tile, amount: c.need });
     intents.push({ intentType: 'ADD_POINT', coordinate: c.tile, amount: c.need });
@@ -136,12 +148,29 @@ function applyAllocations(state: GameState, allocations: Array<{ tile: number; a
 
 /** 规则1（割点型连兵）∪ 规则2（其余连兵）：威胁值统一为可达语义——能到达该兵周围（距离 1）的敌兵中，
  * 到达时进攻力最大值（2026-09-21：规则2 由"贴脸威胁"改为与规则1 一致的可达威胁，去掉"须邻格有敌兵"对象门控） */
+/**
+ * 敌方落上去即「据点接触失活」的格：与"非敌方有兵据点"相邻（内核 §3.3 `applyInactiveJudgment`）。
+ * 敌方移动进入这些格后当回合失去移动力 ⇒ 不能从那里发起进攻。
+ */
+function enemyContactStop(b: Board, enemy: number): Set<number> {
+  const out = new Set<number>();
+  for (let i = 0; i < b.size; i++) {
+    if (b.terrain[i] !== TERRAIN.CITY) continue;
+    const o = b.owner[i];
+    if (o < 0 || o === enemy) continue; // 空据点 / 敌方自己的据点不产生截停（2p：其余含中立=非同队）
+    for (const nb of neighborsOf(i, b.geo)) out.add(nb);
+  }
+  return out;
+}
+
 function collectDefenseCandidates(b: Board, seat: number, enemy: number): DefenseCandidate[] {
   const geo = b.geo;
   if (enemy < 0) return [];
   const cuts = new Set(cutVertices(b, seat, {})); // 规则1 防守对象：不做威胁排除
   const reach = battleReach(b, enemy); // 敌方可达网络（抵达后进攻力）
   const linkedBefore = linkedSet(b, seat).size;
+  // 敌方落上去即"据点接触失活"的格：落点失活 ⇒ 当回合无法从那里发起进攻
+  const enemyStop = enemyContactStop(b, enemy);
 
   const out: DefenseCandidate[] = [];
   for (const tile of linkedSet(b, seat)) {
@@ -149,6 +178,8 @@ function collectDefenseCandidates(b: Board, seat: number, enemy: number): Defens
     const isCut = cuts.has(tile);
     let threat = 0;
     for (const nb of neighborsOf(tile, geo)) {
+      // 空位需要移动进入；若该格贴着"非敌方有兵据点"，进入即失活 → 不能作为进攻发起格
+      if (b.owner[nb] < 0 && enemyStop.has(nb)) continue;
       threat = Math.max(threat, reach[nb]);
     }
     if (threat < strength) continue; // 无需防御
@@ -156,8 +187,13 @@ function collectDefenseCandidates(b: Board, seat: number, enemy: number): Defens
     const deLinkScale = linkedBefore - after.size;
     out.push({ tile, isCut, deLinkScale, threat, need: threat + 1 - strength });
   }
-  // 全局排序 =（是否割点、断电规模降序）；平局按 tile 升序（确定性）
-  out.sort((x, y) => (x.isCut === y.isCut ? y.deLinkScale - x.deLinkScale || x.tile - y.tile : x.isCut ? -1 : 1));
+  // 全局排序：**威胁降序优先**（最危险的先拿点数），再按（割点、断电规模），平局按 tile
+  out.sort(
+    (x, y) =>
+      y.threat - x.threat ||
+      (x.isCut === y.isCut ? y.deLinkScale - x.deLinkScale : x.isCut ? -1 : 1) ||
+      x.tile - y.tile,
+  );
   return out;
 }
 

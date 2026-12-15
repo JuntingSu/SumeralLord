@@ -16,18 +16,16 @@ import type { GameState, PlayerIntent } from '@dl/shared';
 import { enumerateBehaviors, expandChains } from './action.js';
 import type { Ctx } from './action.js';
 import { planAddPoints } from './addpoint.js';
+import { planAddPointsV3 } from './addpointV3.js';
 import { deltaPhi, phiValue } from './phi.js';
 import { evalApe } from './legacyApe.js';
 import { evalTe } from './eval.js';
 import type { TeWeights } from './eval.js';
 import type { TurnPlan } from './turnplan.js';
-import { tStart, tEnd } from './perf.js';
 
 export interface ActionUctOptions {
   /** 每次决策的模拟数（默认 120） */
   simulations?: number;
-  /** 单决策时间预算（毫秒）；到点即用已建树返回。缺省 = 不限制 */
-  timeBudgetMs?: number;
   /** UCB1 探索常数（uniform 先验时使用；默认 0.05——与候选差 σ 同量级） */
   explorationC?: number;
   /** ΔΦ → 价值单位的换算（默认 0.2 = v2 reward_scale） */
@@ -36,6 +34,20 @@ export interface ActionUctOptions {
   terminalScale?: number;
   /** 单侧回合内动作层数上限（默认 24） */
   maxPlyPerTurn?: number;
+  /** 叶评估的"回合跨度"：1 = 我方下一回合 ADD_POINT 起点（默认）；2 = 再多一回合 */
+  leafTurns?: number;
+  /** 动态 sims：先跑 simChunk，根动作"已明确"就停，否则继续加球，直到 simulations(上限) 或 timeBudgetMs */
+  adaptiveSims?: boolean;
+  /** 动态 sims 的每块大小（默认 1200） */
+  simChunk?: number;
+  /** 动态 sims 的时间上限（毫秒，默认 30000） */
+  timeBudgetMs?: number;
+  /** "明确"判据的 z 值：best − second > z·SE（默认 2） */
+  gapZ?: number;
+  /** 叶展开阈值：访问数 ≥ 该值的叶节点会继续向下展开（默认 0 = 关闭） */
+  deepenVisits?: number;
+  /** 叶展开最多多走几个回合（默认 1） */
+  deepenExtraTurns?: number;
   /** 是否允许"本回合不做动作就结束"（默认 false） */
   allowIdleEndTurn?: boolean;
   /** 先验：uniform / phi（链的 ΔΦ 排序）/ ape（E_ape 排序） */
@@ -58,8 +70,12 @@ export interface ActionUctOptions {
   leafEval?: 'phi' | 'te';
   /** `leafEval='te'` 时的归一化分母（E_te 原始值除以它；默认 1e5，即叫杀门控量级） */
   teLeafScale?: number;
-  /** 叶的深度：交还几次手后取叶（2 = 我方→对手→我方；4 = 两轮对手，默认 2） */
-  leafHandovers?: number;
+  /** 加点用 v3（候选 + ΔΦ + λκΔnet + (1−λ)κΔgrow）；默认 false = 现行规则 */
+  addpointV3?: boolean;
+  /** v3 的 Δnet → Φ 单位换算系数（默认 0.1245） */
+  addpointKappaNet?: number;
+  /** v3 的 Δgrow → Φ 单位换算系数（默认 4.9091） */
+  addpointKappaGrow?: number;
   /**
    * 加点进树（默认 false）：ACTION 节点只生成 SWITCH_PHASE，转入 ADD_POINT 节点；
    * ADD_POINT 节点生成 (位置, x∈{1,2,3,全部}) + SWITCH_PHASE，由搜索决定分配。
@@ -70,14 +86,39 @@ export interface ActionUctOptions {
    * `heuristic`（默认）= 最强/贴身/发育三个位置；`rule` = 现行规则 `planAddPoints` 给出的位置。
    * 用来隔离“位置选得不好”与“搜索估不准”这两个原因。
    */
-  addpointPosMode?: 'heuristic' | 'rule';
+  addpointPosMode?: 'heuristic' | 'rule' | 'all';
+  /**
+   * 只对"连兵加点"动作启用 PUCT 先验：按 ΔΦ(+1) 的 softmax 作为初始访问概率。
+   * 默认 false（走 UCB1）。注意：只作用于 ADD_POINT 节点，不影响链/其它节点。
+   */
+  addpointPrior?: boolean;
+  /** 加点先验的 softmax 温度（ΔΦ 单位；默认 0.02） */
+  addpointPriorTau?: number;
+  /** 加点先验的 PUCT 探索常数（默认 0.2） */
+  addpointCPuct?: number;
+  /** `addpointPosMode='all'` 时 open 候选的先验放大因数（默认 8）；open=邻格有空平原/空据点 */
+  addpointOpenFactor?: number;
 }
 
 export interface ActionUctResult {
   plan: TurnPlan;
   rootVisits: number[];
   rootValues: number[];
+  /** 根动作（链 / 加点 / 切相位）及其访问数、均值（给分析页/诊断） */
+  rootActs: Array<{
+    intents: PlayerIntent[];
+    visits: number;
+    mean: number;
+    /** 子节点（第一层动作的孩子）的动作分布，供树内诊断用 */
+    childActs?: Array<{ intents: PlayerIntent[]; visits: number; mean: number }>;
+  }>;
   nodeCount: number;
+  /** 实际执行的模拟数（动态 sims 时可能小于 simulations 上限） */
+  simsUsed: number;
+  /** 叶展开次数（诊断） */
+  deepenCount: number;
+  /** 叶节点最大访问数（诊断） */
+  maxLeafVisits: number;
   pv: PlayerIntent[];
 }
 
@@ -96,17 +137,44 @@ interface ANode {
   state: GameState;
   seat: number;
   ply: number;
-  handovers: number;
   turnPly: number;
   turnStart: GameState;
   acts: Act[] | null;
   visits: number;
   valueSum: number;
+  valueSqSum: number;
   terminal: number | null;
   leaf: boolean;
+  /** 该节点的动作带先验（只用于 ADD_POINT 节点） */
+  hasPrior: boolean;
 }
 
 const TURN_INTENTS_GUARD = 24;
+
+/** 诊断计数：加点节点中"有剩余点数但没有任何位置候选"的次数 / 加点节点总数 */
+export let addPointNodeCount = 0;
+export let addPointNoPosCount = 0;
+export function resetAddPointStats(): void {
+  addPointNodeCount = 0;
+  addPointNoPosCount = 0;
+  uctPlanCount = 0;
+  uctPlanWithAddPoint = 0;
+  uctPlanResidual = 0;
+  uctPlanEnded = 0;
+  leafTurnDelta.clear();
+  leafKind.clear();
+}
+
+/** 诊断计数：UCT 决策总数 / 其中最终计划包含 ADD_POINT 的次数 */
+export let uctPlanCount = 0;
+export let uctPlanWithAddPoint = 0;
+/** 诊断：计划把回合交还给对手时，我方剩余点数合计 / 这类计划数 */
+export let uctPlanResidual = 0;
+export let uctPlanEnded = 0;
+/** 诊断：叶评估时 (state.turn − rootTurn) 的分布 */
+export const leafTurnDelta = new Map<number, number>();
+/** 诊断：叶按 "相位/座位" 归类（判断是否被层数上限截在回合中途） */
+export const leafKind = new Map<string, number>();
 
 /**
  * 加点位置候选（便宜启发式，不调 threatField）：
@@ -170,6 +238,18 @@ function addPointPositions(state: GameState, seat: number): number[] {
   return out;
 }
 
+/** 候选 = 所有"我方连兵"（据点上的优先），去重后最多 8 个 */
+function allAddPointPositions(state: GameState, seat: number): number[] {
+  const arr: Array<{ t: number; strong: boolean; str: number }> = [];
+  for (let t = 0; t < state.tiles.length; t++) {
+    const s = state.tiles[t].soldier;
+    if (!s || s.owner !== seat || !s.isLinked) continue;
+    arr.push({ t, strong: state.tiles[t].terrain === TERRAIN.CITY, str: s.strength });
+  }
+  arr.sort((a, b) => Number(b.strong) - Number(a.strong) || b.str - a.str || a.t - b.t);
+  return arr.slice(0, 8).map((x) => x.t);
+}
+
 function applySeq(state: GameState, seat: number, intents: PlayerIntent[]): { state: GameState; applied: number } {
   let cur = state;
   let applied = 0;
@@ -183,11 +263,11 @@ function applySeq(state: GameState, seat: number, intents: PlayerIntent[]): { st
   return { state: cur, applied };
 }
 
+/** 用现行规则（planAddPoints）给出的加点位置作为候选（去重、最多 3 个） */
 /**
- * 用现行规则（planAddPoints）给出的加点位置作为候选（去重、最多 3 个）。
- * 按**回合**缓存：取该回合第一个加点局面（即行动结束后的局面，正是规则期望的输入）现算一次，
- * 同一回合后续加点节点复用，并过滤掉已不再是连兵的位置（不合法就退回启发式）。
- * 这样既贴近"规则位置"的语义，又避免每个加点节点都跑一次 ~0.3 ms 的规则。
+ * 规则加点的位置候选（去重、最多 3 个）。按**回合**缓存：该回合第一个加点局面
+ * （= 行动结束后的局面，正是规则期望的输入）现算一次，后续节点复用并过滤已失效位置。
+ * 否则每个加点节点都要跑一次 ~0.3 ms 的规则，一次决策上万次会拖垮整局。
  */
 const ruleTilesCache = new WeakMap<GameState, number[]>();
 
@@ -197,42 +277,24 @@ function ruleAddPointTiles(
   seat: number,
   weights: TeWeights,
 ): number[] {
-  const __t = tStart();
-  try {
-    const hit = ruleTilesCache.get(turnStart);
-    if (hit) {
-      const valid = hit.filter((t) => {
-        const s = state.tiles[t]?.soldier;
-        return !!s && s.owner === seat && s.isLinked;
-      });
-      return valid; // 空 = 本回合这个节点没有规则位置可用（只留 SWITCH）
-    }
-    const computed = ruleAddPointTilesImpl(state, turnStart, seat, weights);
-    ruleTilesCache.set(turnStart, computed);
-    return computed;
-  } finally {
-    tEnd('ruleAddPointTiles', __t);
-  }
-}
-
-function ruleAddPointTilesImpl(
-  state: GameState,
-  turnStart: GameState,
-  seat: number,
-  weights: TeWeights,
-): number[] {
+  // key 必须是"加点局面"本身：不同分支（铺场/不铺场）的加点局面不同，
+  // 用 turnStart 做 key 会让先访问的分支把自己的候选集合污染给其它分支。
+  const hit = ruleTilesCache.get(state);
+  if (hit) return hit;
   const out: number[] = [];
   try {
     for (const it of planAddPoints(state, turnStart, seat, weights)) {
       if (it.intentType !== 'ADD_POINT') continue;
       const tile = (it as { coordinate: number }).coordinate;
       if (!out.includes(tile)) out.push(tile);
-      if (out.length >= 3) break;
+      if (out.length >= 8) break;
     }
   } catch {
     // 规则内部异常时退回启发式
   }
-  return out.length > 0 ? out : addPointPositions(state, seat);
+  const result = out.length > 0 ? out : addPointPositions(state, seat);
+  ruleTilesCache.set(state, result);
+  return result;
 }
 
 /** 只切相位（ACTION → ADD_POINT），加点留给 ADD_POINT 节点 */
@@ -309,7 +371,12 @@ function endTurnMacro(
     if (!submit({ intentType: 'SWITCH_PHASE' })) return null;
   }
   if (cur.phase === 'ADD_POINT' && !cur.finished) {
-    const planned = planAddPoints(cur, turnStart, seat, weights);
+    const planned = opts?.addpointV3
+      ? planAddPointsV3(cur, seat, {
+          kappa: opts.addpointKappaNet ?? 0.1245,
+          kappaGrow: opts.addpointKappaGrow ?? 4.9091,
+        }).intents
+      : planAddPoints(cur, turnStart, seat, weights);
     for (const intent of planned) {
       if (cur.phase !== 'ADD_POINT') break;
       if (!submit(intent)) break;
@@ -335,40 +402,57 @@ export function planTurnUct(
   opts?: ActionUctOptions,
 ): ActionUctResult {
   const simulations = opts?.simulations ?? 120;
-  const deadline = opts?.timeBudgetMs ? Date.now() + opts.timeBudgetMs : 0;
   const c = opts?.explorationC ?? 0.05;
   const kDelta = opts?.kDelta ?? 0.2;
   const terminalScale = opts?.terminalScale ?? 1.0;
+  // `maxPlyPerTurn` 语义：**每回合**可展开的层数（不是总层数）。
+  // 旧实现把它和总深度 node.ply 比较，导致"一次加 1 点"的多步动作更早撞上限、
+  // 提前变成叶而被系统性低估（表现为明明加点 Φ 恒为正却选择跳过）。
   const maxPly = opts?.maxPlyPerTurn ?? TURN_INTENTS_GUARD;
+  const leafTurns = Math.max(1, opts?.leafTurns ?? 1);
+  const deepenVisits = opts?.deepenVisits ?? 0;
+  const deepenExtraTurns = deepenVisits > 0 ? Math.max(1, opts?.deepenExtraTurns ?? 1) : 0;
+  const totalPlyCap = maxPly * (2 * (leafTurns + deepenExtraTurns) + 2); // 叶在我方第 leafTurns 个下一回合的 ADD_POINT 起点；总层数防跑飞
   const priorMode = opts?.prior ?? 'uniform';
   const cPuct = opts?.cPuct ?? 0.06;
+  const cPuctAddPoint = opts?.addpointCPuct ?? 0.2;
   const priorTau = opts?.priorTau ?? (priorMode === 'ape' ? 100 : 0.1);
   const granularity = opts?.granularity ?? 'chain';
   const topChains = opts?.topChainsPerOrigin ?? 10;
   const maxChainsPerBehavior = opts?.maxChainsPerBehavior ?? 4;
   const leafEval = opts?.leafEval ?? 'phi';
   const teLeafScale = opts?.teLeafScale ?? 1e5;
-  const leafHandovers = opts?.leafHandovers ?? 2;
-
-  const phiRoot = phiValue({ state, seat: rootSeat });
+  // 叶 = 我方下一回合 ADD_POINT 阶段起点（第一个加点操作之前），
+  // 用 ψ=1（中性口径：1 兵力 = 1 点）评估，避免 me/opp 的 λ 不对称。
+  const rootTurn = state.turn;
+  // 初值：我回合 ACTION 起点、未执行任何 action ⇒ ψ=0
+  const phiRoot = phiValue({ state, seat: rootSeat, psi: 0 });
   const leafValue = (s: GameState): number =>
     leafEval === 'te'
       ? // 与 beam 的叶口径一致：evalTe(叶, 叶)（此时 f2=0），再按 1e5 折算到 ~±1 量级
         evalTe(s, s, rootSeat, weights) / teLeafScale
-      : kDelta * (phiValue({ state: s, seat: rootSeat }) - phiRoot);
+      : (() => {
+          // 叶：我方下一回合 ADD_POINT 起点、未执行任何 addpoint ⇒ ψ=1
+          const d = s.turn - rootTurn;
+          leafTurnDelta.set(d, (leafTurnDelta.get(d) ?? 0) + 1);
+          const kind = `${s.phase}/${s.currentSeat === rootSeat ? 'me' : 'opp'}`;
+          leafKind.set(kind, (leafKind.get(kind) ?? 0) + 1);
+          return kDelta * (phiValue({ state: s, seat: rootSeat, psi: 1 }) - phiRoot);
+        })();
 
   const root: ANode = {
     state,
     seat: rootSeat,
     ply: 0,
-    handovers: 0,
     turnPly: 0,
     turnStart: state,
     acts: null,
     visits: 0,
     valueSum: 0,
+    valueSqSum: 0,
     terminal: state.finished ? outcomeValue(state, rootSeat, terminalScale) : null,
     leaf: false,
+    hasPrior: false,
   };
   let nodeCount = 1;
 
@@ -385,14 +469,15 @@ export function planTurnUct(
       state: childState,
       seat: childState.currentSeat,
       ply: node.ply + 1,
-      handovers: node.handovers + (seatChanged ? 1 : 0),
       turnPly: seatChanged ? 0 : node.turnPly + 1,
       turnStart: seatChanged ? childState : node.turnStart,
       acts: null,
       visits: 0,
       valueSum: 0,
+      valueSqSum: 0,
       terminal: childState.finished ? outcomeValue(childState, rootSeat, terminalScale) : null,
       leaf: false,
+      hasPrior: false,
     };
   };
 
@@ -401,13 +486,20 @@ export function planTurnUct(
     // ---- 加点节点：生成 (位置, x) 动作 + 结束加点 ----
     if (!node.state.finished && node.state.phase === 'ADD_POINT' && (opts?.addpointInTree ?? false)) {
       const pts = node.state.forces.find((f) => f.seat === node.seat)?.points ?? 0;
+      addPointNodeCount++;
+      if (pts > 0) {
+        // 先算出位置，供下面的候选生成与诊断共用
+      }
       if (pts > 0) {
         const amounts = [1, 2, 3, pts].filter((x, i, arr) => x > 0 && x <= pts && arr.indexOf(x) === i);
-        const posMode = opts?.addpointPosMode ?? 'heuristic';
+        const posMode = opts?.addpointPosMode ?? 'all';
         const posTiles =
           posMode === 'rule'
             ? ruleAddPointTiles(node.state, node.turnStart, node.seat, weights)
-            : addPointPositions(node.state, node.seat);
+            : posMode === 'heuristic'
+              ? addPointPositions(node.state, node.seat)
+              : allAddPointPositions(node.state, node.seat);
+        if (posTiles.length === 0) addPointNoPosCount++;
         for (const tile of posTiles) {
           for (const x of amounts) {
             acts.push({
@@ -418,6 +510,45 @@ export function planTurnUct(
               childState: null,
               child: null,
             });
+          }
+        }
+        // 只对加点动作：ΔΦ 用"把当前点数全加进去"计算；open 作为放大因数（不改变 open 候选之间的相对比例）
+        if (opts?.addpointPrior) {
+          // τ 决定"open 偏置"的强度：τ=0.5 时 open 候选先验约为 closed 的 e²≈7.4 倍（有偏但不封死）
+          const tau = opts.addpointPriorTau ?? 0.5;
+          const geo = { rows: node.state.rows, columns: node.state.columns, cylindrical: node.state.cylindrical };
+          // 开放性：周围有空格（空平原 / 空据点）记 1，否则 0——鼓励先搜索可铺开的兵
+          const openOf = (tile: number): number => {
+            for (const nb of neighborsOf(tile, geo)) {
+              const t = node.state.tiles[nb];
+              if (!t.soldier && (t.terrain === TERRAIN.PLAIN || t.terrain === TERRAIN.CITY)) return 1;
+            }
+            return 0;
+          };
+          const fullPts = Math.max(1, pts);
+          const raw = new Map<number, number>();
+          for (const tile of posTiles) {
+            const r = applySeq(node.state, node.seat, [{ intentType: 'ADD_POINT', coordinate: tile, amount: fullPts }]);
+            const st1 = r.applied > 0 ? r.state : node.state;
+            raw.set(tile, deltaPhi(st1, node.turnStart, node.seat));
+          }
+          const mx = Math.max(...raw.values());
+          const k = opts.addpointOpenFactor ?? 8;
+          let sum = 0;
+          const w = new Map<number, number>();
+          for (const [t, v] of raw) {
+            const e = Math.exp((v - mx) / tau) * (openOf(t) ? k : 1);
+            w.set(t, e);
+            sum += e;
+          }
+          if (sum > 0) {
+            for (const a of acts) {
+              const it = a.intents[0];
+              if (it.intentType !== 'ADD_POINT') continue;
+              const tile = (it as { coordinate: number }).coordinate;
+              a.prior = (w.get(tile) ?? 0) / sum;
+            }
+            node.hasPrior = true;
           }
         }
       }
@@ -446,12 +577,9 @@ export function planTurnUct(
         }
         if (sum > 0) for (const a of acts) a.prior /= sum;
       }
-      // 丢掉"应用后局面没有变化"的动作（ADD_POINT 被拒）——否则子节点等于父节点，树会自我循环
-      const alive = node.acts.filter((a) => a.childState !== null && a.childState !== node.state);
-      if (alive.length > 0) node.acts = alive;
       return;
     }
-    if (!node.state.finished && node.ply < maxPly) {
+  if (!node.state.finished && node.turnPly < maxPly && node.ply < totalPlyCap) {
       const ctx: Ctx = {
         seat: node.seat,
         turnStart: node.turnStart,
@@ -461,7 +589,8 @@ export function planTurnUct(
         maxLeaves: 100,
         maxChainsPerBehavior,
         topChainsPerOrigin: topChains,
-        extraKinds: opts?.extraKinds ?? false,
+        // 与 action.ts 的语义一致：默认开启 ocean_spread / toward_hold（显式 false 才退回旧 5 类）
+        extraKinds: opts?.extraKinds ?? true,
       };
       const behaviors = enumerateBehaviors(ctx, node.state, null);
       // 原点级剪枝（原语义）：存在自杀/兑换 → 只保留该二类
@@ -502,7 +631,8 @@ export function planTurnUct(
           });
         }
       }
-      const idleAllowed = opts?.allowIdleEndTurn ?? false;
+  // 默认允许"不动、直接切相位结束回合"（及时止损的选项）；显式传 false 可关
+  const idleAllowed = opts?.allowIdleEndTurn ?? true;
       if (acts.length === 0 || idleAllowed || node.turnPly > 0) {
         // 加点进树：这里只切相位，加点交给 ADD_POINT 节点；否则走「切换+加点+切换」宏
         const end = (opts?.addpointInTree ?? false)
@@ -557,7 +687,11 @@ export function planTurnUct(
     for (const a of node.acts!) {
       const n = a.child ? a.child.visits : 0;
       let score: number;
-      if (n === 0) score = Infinity;
+      if (node.hasPrior) {
+        // 加点节点：PUCT（先验来自 ΔΦ 的 softmax），未访问也按先验排序
+        const q = n > 0 ? a.child!.valueSum / n : 0;
+        score = sign * q + (cPuctAddPoint * a.prior * Math.sqrt(node.visits)) / (1 + n);
+      } else if (n === 0) score = Infinity;
       else if (priorMode === 'uniform') {
         score = sign * (a.child!.valueSum / n) + c * Math.sqrt(logN / n);
       } else {
@@ -571,8 +705,41 @@ export function planTurnUct(
     return best;
   };
 
+  const adaptive = opts?.adaptiveSims ?? false;
+  const simChunk = Math.max(1, opts?.simChunk ?? 1200);
+  const gapZ = opts?.gapZ ?? 2;
+  const timeBudgetMs = opts?.timeBudgetMs ?? 30000;
+  const deadline = adaptive ? performance.now() + timeBudgetMs : Number.POSITIVE_INFINITY;
+  /** 根动作是否已经"明确"：首名访问占比 > 90%，或 best − second > gapZ·SE */
+  const rootClear = (): boolean => {
+    const acts = root.acts;
+    if (!acts || acts.length === 0) return true;
+    let total = 0;
+    let topV = 0;
+    const stats: Array<{ n: number; m: number; v: number }> = [];
+    for (const a of acts) {
+      const ch = a.child;
+      const n = ch?.visits ?? 0;
+      total += n;
+      if (n > topV) topV = n;
+      if (n === 0) continue;
+      const m = ch!.valueSum / n;
+      const sq = ch!.valueSqSum / n;
+      stats.push({ n, m, v: Math.max(0, sq - m * m) });
+    }
+    if (total > 0 && topV / total > 0.9) return true;
+    if (stats.length < 2) return stats.length === 1;
+    stats.sort((a, b) => b.m - a.m);
+    const s1 = stats[0];
+    const s2 = stats[1];
+    const se = Math.sqrt(s1.v / s1.n + s2.v / s2.n);
+    return s1.m - s2.m > gapZ * se;
+  };
+  let simsUsed = 0;
+  let deepenCount = 0;
+  let maxLeafVisits = 0;
   for (let sim = 0; sim < simulations; sim++) {
-    if (deadline > 0 && Date.now() > deadline) break; // 时间预算：到点即用已建树返回
+    simsUsed++;
     let node = root;
     const path: ANode[] = [root];
     let value = 0;
@@ -582,15 +749,41 @@ export function planTurnUct(
         break;
       }
       if (node.leaf) {
-        value = leafValue(node.state);
-        break;
-      }
-      if (node.acts === null) {
-        // 叶判定：已交还两回合（我方 → 对手 → 我方）且回到我方 ACTION 起点
-        if (node.handovers >= leafHandovers && node.state.currentSeat === rootSeat && node.state.phase === 'ACTION') {
-          node.leaf = true;
+        // 热分支叶展开：访问数够多的叶节点允许继续向下展开（再多搜 deepenExtraTurns 回合）
+        const branchVisits = path.length > 1 ? path[1].visits : node.visits;
+        const canReopen =
+          deepenVisits > 0 &&
+          branchVisits >= deepenVisits &&
+          node.state.turn < rootTurn + leafTurns + deepenExtraTurns &&
+          node.state.currentSeat === rootSeat &&
+          node.state.phase === 'ADD_POINT';
+        if (!canReopen) {
+          if (node.visits > maxLeafVisits) maxLeafVisits = node.visits;
           value = leafValue(node.state);
           break;
+        }
+        node.leaf = false;
+        deepenCount++;
+      }
+      if (node.acts === null) {
+        // 叶判定：我方第 leafTurns 个下一回合的 ADD_POINT 起点（行动阶段已结束、第一个加点操作之前）。
+        // `state.turn` 是轮次（外圈 wrap 才 +1），所以"下一回合"= turn >= rootTurn + leafTurns；
+        // 同一轮的对手回合因座位不同被排除，本回合自己的 ADD_POINT 因 turn 相等被排除。
+        if (
+          node.state.turn >= rootTurn + leafTurns &&
+          node.state.currentSeat === rootSeat &&
+          node.state.phase === 'ADD_POINT'
+        ) {
+          const canDeepen =
+            deepenVisits > 0 &&
+            (path.length > 1 ? path[1].visits : node.visits) >= deepenVisits &&
+            node.state.turn < rootTurn + leafTurns + deepenExtraTurns;
+          if (!canDeepen) {
+            node.leaf = true;
+            value = leafValue(node.state);
+            break;
+          }
+          deepenCount++;
         }
         buildActs(node);
         if (node.leaf) {
@@ -606,6 +799,11 @@ export function planTurnUct(
     for (const n of path) {
       n.visits++;
       n.valueSum += value;
+      n.valueSqSum += value * value;
+    }
+    if (adaptive) {
+      if ((sim + 1) % 64 === 0 && performance.now() >= deadline) break;
+      if ((sim + 1) % simChunk === 0 && (rootClear() || performance.now() >= deadline)) break;
     }
   }
 
@@ -647,7 +845,7 @@ export function planTurnUct(
     }
   }
 
-  // 校验：从根状态重放 PV，丢弃被拒的意图（防止计划与实际状态分歧导致大量 rejects）
+  // 校验：从根状态重放 PV，丢弃被拒的意图（防止计划与实际状态分歧）
   {
     const validated: PlayerIntent[] = [];
     let cur2 = state;
@@ -661,7 +859,6 @@ export function planTurnUct(
     pvIntents.length = 0;
     pvIntents.push(...validated);
     resultState = cur2;
-    // 校验后若仍未结束本回合，用兜底补齐
     if (!cur2.finished && cur2.currentSeat === rootSeat) {
       const tail = fallbackEndTurn(cur2, rootSeat);
       if (tail) {
@@ -683,13 +880,34 @@ export function planTurnUct(
     if (switched) addPointIntents.push(it);
     else actionIntents.push(it);
   }
+  uctPlanCount++;
+  if (addPointIntents.some((it) => it.intentType === 'ADD_POINT')) uctPlanWithAddPoint++;
+  if (resultState.currentSeat !== rootSeat && !resultState.finished) {
+    uctPlanEnded++;
+    uctPlanResidual += resultState.forces.find((f) => f.seat === rootSeat)?.points ?? 0;
+  }
 
   const rootActs = root.acts ?? [];
   return {
     plan: { actionIntents, addPointIntents, resultState },
     rootVisits: rootActs.map((a) => (a.child ? a.child.visits : 0)),
     rootValues: rootActs.map((a) => (a.child && a.child.visits > 0 ? a.child.valueSum / a.child.visits : 0)),
-    nodeCount,
+    rootActs: rootActs.map((a) => ({
+      intents: a.intents,
+      visits: a.child ? a.child.visits : 0,
+    mean: a.child && a.child.visits > 0 ? a.child.valueSum / a.child.visits : 0,
+    childActs: a.child?.acts
+      ? a.child.acts.map((b) => ({
+          intents: b.intents,
+          visits: b.child ? b.child.visits : 0,
+          mean: b.child && b.child.visits > 0 ? b.child.valueSum / b.child.visits : 0,
+        }))
+      : undefined,
+    })),
+  nodeCount,
+  simsUsed,
+  deepenCount,
+  maxLeafVisits,
     pv: pvIntents,
   };
 }

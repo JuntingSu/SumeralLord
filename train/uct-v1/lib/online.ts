@@ -1,15 +1,7 @@
-// online.ts — 难度 3 接入 API（链级 UCT；源自 feat/ai-mcts-training 的 train/mcts/lib/online.ts）
-// 供 backend ai-bot 子进程调用：启动时注入训练权重（缺省种子权重），回合内以 argmax UCT 生成完整意图序列，
-// 由调用方按序逐条提交（AI_INTENT_SUBMIT），被拒绝的意图丢弃（与对局流语义一致）。
-//
-// 本目录（uct-v1）的移植口径，与 feat 分支的两点差异：
-// 1. **不搬运训练内核**（feat 的 train/game）：UCT 推演直接调用线上内核 @dl/shared 的 applyIntent，
-//    即 AI 的模拟器就是服务器/前端同一份 reducer——不存在"训练内核 vs 线上内核"的规则分歧，
-//    也不需要 feat 版 online.ts 里的 `OnlineStateLike` / `fromOnlineState` 结构转换。
-// 2. 权重状态与难度 2（train/v1/lib/online.ts）各自独立：backend 启动时须分别 init，
-//    缺省都回退到同一份种子权重。
-//
-// 确定性：argmax 决策 + 局面哈希派生种子（同局面同权重 → 同计划）。
+// online.ts — 难度 3（UCT）接入 API（train/uct-v1 最小可运行版）
+// 供 backend ai-bot 子进程调用：启动时注入训练权重（缺省种子权重），回合内以 argmax 生成完整意图序列。
+// 决策=链级 UCT（动作=行为链，加点进树，位置候选=全部连兵+据点，叶=我方第 2 个下一回合 ADD_POINT 起点），
+// 动态 sims：先跑 1200，根动作"已明确"即停，否则加块到 6400 或 30s；热分支叶展开 1 回合。
 import { mctsDecide } from './mcts.js';
 import { SEED_TE_WEIGHTS } from './eval.js';
 import type { TeWeights } from './eval.js';
@@ -28,21 +20,16 @@ export function getUctWeights(): TeWeights {
 }
 
 export interface OnlineUctOptions {
-  /** 链级 UCT 每个决策的模拟数（默认 1200） */
+  /** 动态 sims 的上限（默认 6400） */
   simulations?: number;
   /** 每原点保留的链数（默认 25） */
   topChains?: number;
-  /** 叶深度：交还手数（默认 4 = 跨两轮对手） */
-  leafHandovers?: number;
-  /** 加点候选位置来源：`rule`（默认，现行规则给出的位置）/ `heuristic` */
-  posMode?: 'heuristic' | 'rule';
-  /** 单决策时间预算（毫秒；默认 2500，到点用已建树返回） */
+  /** 动态 sims 的时间上限（毫秒；默认 30000） */
   timeBudgetMs?: number;
 }
 
 /**
- * 难度 3 回合计划：链级 UCT + 加点进树（位置由现行加点规则给出）+ argmax。
- * 返回完整意图序列（行动阶段 MOVE/ATTACK + SWITCH_PHASE + 加点阶段 ADD_POINT/SWITCH_PHASE），
+ * 难度 3 回合计划：返回完整意图序列（行动阶段 MOVE/ATTACK + SWITCH_PHASE + 加点阶段 ADD_POINT/SWITCH_PHASE），
  * 调用方按序逐条提交（与难度 2 同一套提交机制）。
  */
 export function planUctTurn(state: GameState, seat: number, opts?: OnlineUctOptions): PlayerIntent[] {
@@ -51,12 +38,19 @@ export function planUctTurn(state: GameState, seat: number, opts?: OnlineUctOpti
     mode: 'argmax',
     actionSearch: 'uct',
     actionGranularity: 'chain',
-    actionSimulations: opts?.simulations ?? 1200,
+    actionSimulations: opts?.simulations ?? 6400,
     actionTopChains: opts?.topChains ?? 25,
-    actionLeafHandovers: opts?.leafHandovers ?? 4,
+    actionLeafTurns: 2,
+    actionAdaptiveSims: true,
+    actionSimChunk: 1200,
+    actionTimeBudgetMs: opts?.timeBudgetMs ?? 30000,
+    actionGapZ: 2,
+    actionDeepenVisits: 250,
+    actionDeepenExtraTurns: 1,
     actionAddpointInTree: true,
-    actionAddpointPosMode: opts?.posMode ?? 'rule',
-    timeBudgetMs: opts?.timeBudgetMs ?? 2500,
+    actionAddpointPosMode: 'all',
+    actionAddpointPrior: true,
+    actionAddpointOpenFactor: 8,
   });
   return [...decision.plan.actionIntents, ...decision.plan.addPointIntents];
 }

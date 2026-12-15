@@ -1,10 +1,10 @@
-// AI 决策托管子进程（《AI参与对局机制修改方案》§5.3）：
+﻿// AI 决策托管子进程（《AI参与对局机制修改方案》§5.3）：
 // - 读对局日志（GAME_START 首行 + INTENT_BROADCAST 事件流）全量重放，重建权威状态；
 // - 订阅 /ws-bot 实时流；轮到 AI 席位时以 planAiTurn 生成意图，经 AI_INTENT_SUBMIT 逐条提交；
 // - 重启 = 全量重放（不记忆跨重启计划）→ 提交天然幂等；WS 断开即退出，由 AiBotManager 看门狗重拉；
 // - 服务器只中继不演算；本进程与各端前端以同一确定性 reducer 应用意图，逐条 ACK 推进。
 // - 难度语义：computer=1 → 规则 AI（planAiTurn）；computer=2 → 训练 MCTS AI（train/v1，回合级 MCTS）；
-//   computer=3 → UCT AI（train/uct-v1，链级 UCT + 加点进树，加点位置由现行规则给出）；
+//   computer=3 → UCT AI（train/uct-v1，链级 UCT + 加点进树，位置候选=全部连兵/据点，自适应 sims + 叶 2 回合 + 热分支叶展开）；
 //   2/3 均"每回合规划一次、按序提交"，计划耗尽/状态分歧/重放时再规划；255 → 休闲跳过。
 // boot 路径经环境变量 AI_BOT_BOOT 传入（spawn 时避免 argv 索引歧义）。
 import { openSync, readFileSync, readSync, statSync, closeSync } from 'node:fs';
@@ -268,7 +268,7 @@ export class AiBot {
     if (this.board.phase !== 'ACTION' && this.board.phase !== 'ADD_POINT') return;
     // 难度语义：1 = 规则 AI（每次驱动重新规划，确定性决策）；
     //          2 = 训练 MCTS AI（train/v1，回合级 MCTS）；
-    //          3 = UCT AI（train/uct-v1，链级 UCT + 加点进树，加点位置由现行规则给出）；
+    //          3 = UCT AI（train/uct-v1，链级 UCT + 加点进树，位置候选=全部连兵/据点，自适应 sims + 叶 2 回合 + 热分支叶展开）；
     //          255 = 休闲跳过。
     // 2/3 同一套提交语义：每回合规划一次、按序提交，计划耗尽/座位变化/状态分歧时重新规划。
     const computer = this.board.forces.find((f) => f.seat === seat)?.computer ?? 255;

@@ -26,6 +26,7 @@ import {
   isFullBreak,
   isStrongholdTerrain,
   neighborsOf,
+  TERRAIN_PROPS,
 } from '@dl/shared';
 import type { BoardGeometry, GameState, PlayerIntent } from '@dl/shared';
 import { deltaPhi } from './phi.js';
@@ -97,6 +98,22 @@ function sameTeamOf(state: GameState, a: number, b: number): boolean {
   return !!fa && !!fb && fa.team === fb.team;
 }
 
+/**
+ * 敌据点周围的格：落上去即被内核判为「据点接触失活」（`applyInactiveJudgment`），
+ * 之后既不能再走也不能从那里发起进攻。水路 BFS 里直接把这些格当作**不可进入**，
+ * 等价且更简单——不必在 BFS 里手工复刻移动力规则。
+ */
+function contactBlockedSet(state: GameState, owner: number, geo: BoardGeometry): Set<number> {
+  const blocked = new Set<number>();
+  for (let i = 0; i < state.tiles.length; i++) {
+    if (!TERRAIN_PROPS[state.tiles[i].terrain]?.contactInactive) continue; // 据点地形
+    const occ = state.tiles[i].soldier;
+    if (!occ || sameTeamOf(state, owner, occ.owner)) continue; // 只有非同队兵驻守的据点才产生失活区
+    for (const nb of neighborsOf(i, geo)) blocked.add(nb);
+  }
+  return blocked;
+}
+
 /** 是否可合法进攻的目标（非同队：敌方势力兵或中立兵） */
 function isAttackableTarget(state: GameState, seat: number, targetOwner: number): boolean {
   return !sameTeamOf(state, seat, targetOwner);
@@ -141,6 +158,8 @@ function oceanRoutes(ctx: Ctx, state: GameState, fromTile: number): OceanRouteNo
   const geo = { rows: state.rows, columns: state.columns, cylindrical: state.cylindrical };
   const maxLayers = Math.min(soldier.strength + 1, 48);
   const nodes: OceanRouteNode[] = [];
+  // 敌据点周边格：进入即失活 ⇒ 水路里当作墙
+  const blocked = contactBlockedSet(state, soldier.owner, geo);
   const seen = new Set<string>(); // tile:strength 去重（入队前去重 → 每层 ≤ 海洋格×兵力值，多项式规模）
   let frontier: OceanRouteNode[] = [];
   const addNode = (node: OceanRouteNode, bucket: OceanRouteNode[]): void => {
@@ -157,6 +176,7 @@ function oceanRoutes(ctx: Ctx, state: GameState, fromTile: number): OceanRouteNo
     for (const nb of neighborsOf(fromTile, geo)) {
       if (state.tiles[nb].terrain !== TERRAIN.OCEAN) continue;
       if (state.tiles[nb].soldier) continue; // 下海目标必须为空海洋
+      if (blocked.has(nb)) continue; // 贴敌据点的海格：下去就失活（且无法从那里进攻）
       // 连兵下海：复制 −1、原格留 1（地形半断直接生成断兵，不走连→断 −1——以 reducer 实测为准）
       // 断兵下海：整体搬迁 −1；兵力 1 断兵下海后失去移动力
       const s0 = soldier.isLinked ? soldier.strength - 1 : soldier.strength === 1 ? 1 : soldier.strength - 1;
@@ -165,7 +185,8 @@ function oceanRoutes(ctx: Ctx, state: GameState, fromTile: number): OceanRouteNo
         {
           tile: nb,
           strength: s0,
-          hasMovement: s0 >= 2, // 兵力 1 断兵下海后失去移动力
+          // 内核：只有"断兵且兵力 1"下海才清移动力；连兵下海的生成兵保留移动力
+          hasMovement: soldier.isLinked || s0 >= 2,
           path: [{ intentType: 'MOVE', from: fromTile, to: nb }],
         },
         frontier,
@@ -181,6 +202,7 @@ function oceanRoutes(ctx: Ctx, state: GameState, fromTile: number): OceanRouteNo
       for (const nb of neighborsOf(node.tile, geo)) {
         if (state.tiles[nb].terrain !== TERRAIN.OCEAN) continue;
         if (state.tiles[nb].soldier) continue; // 路途只经空海洋
+        if (blocked.has(nb)) continue; // 敌据点周边：进入即失活
         const s1 = node.strength - 1;
         if (s1 < 1) continue;
         addNode(
@@ -213,6 +235,8 @@ function oceanTargets(ctx: Ctx, state: GameState, fromTile: number, routes: Ocea
   const geo = { rows: state.rows, columns: state.columns, cylindrical: state.cylindrical };
   const byTarget = new Map<number, OceanTarget>();
   for (const node of routes) {
+    // 进攻从该格发起 ⇒ 该格生成兵必须仍有移动力（否则内核会拒这条 ATTACK）
+    if (!node.hasMovement) continue;
     for (const nb of neighborsOf(node.tile, geo)) {
       const t = state.tiles[nb];
       if (!t.soldier) continue;
@@ -277,8 +301,9 @@ function enumerateBehaviorsImpl(ctx: Ctx, state: GameState, lockedTile: number |
     if (!s || s.owner !== ctx.seat || !s.hasMovement) continue;
     if (s.isLinked && s.strength === 1) continue;
 
-    // --- 铺场：连兵 或 兵力1断兵 → 相邻空平原/空据点 ---
-    if (s.isLinked || s.strength === 1) {
+  // --- 铺场：连兵 或 兵力1断兵 → 相邻空平原/空据点 ---
+  // 注意：**断兵且兵力 ≥ 2 刻意不铺场**（老策略的设计取舍，不是 bug，勿放宽此守卫）。
+  if (s.isLinked || s.strength === 1) {
       for (const nb of neighborsOf(tile, geo)) {
         const t = state.tiles[nb];
         if (t.soldier) continue;
@@ -292,7 +317,8 @@ function enumerateBehaviorsImpl(ctx: Ctx, state: GameState, lockedTile: number |
       const t = state.tiles[nb];
       if (!t.soldier) continue;
       if (!isAttackableTarget(state, ctx.seat, t.soldier.owner)) continue;
-      if (t.terrain !== TERRAIN.PLAIN && t.terrain !== TERRAIN.CITY) continue;
+      // 相邻海洋格上的敌兵同样可以就近进攻（内核：攻击按目标地形 moveDistance 判距离，海洋为 1）
+      if (t.terrain !== TERRAIN.PLAIN && t.terrain !== TERRAIN.CITY && t.terrain !== TERRAIN.OCEAN) continue;
       if (attackPowerOf(s.strength, s.isLinked) >= t.soldier.strength) {
         behaviors.push({ kind: 'adjacent', fromTile: tile, intents: [{ intentType: 'ATTACK', from: tile, to: nb }], targetTile: nb });
       }
@@ -381,9 +407,10 @@ function enumerateBehaviorsImpl(ctx: Ctx, state: GameState, lockedTile: number |
     }
 
     // --- 新增一步行为（2026-12-14：防守段并入动作集）：只在原点枚举生成，锁兵延续（lockedTile !== null）不生成 ---
-    if (lockedTile === null && ctx.extraKinds) {
+    if (ctx.extraKinds) {
       // ① ocean_spread（原防守段"连兵下海"）：连兵 → 相邻空海洋。顶层已保证连兵兵力 ≥ 2；
       //    一步行为，链在 `expandChainNode` 终止（不再规则1 锁兵/规则2 分派）。
+      //    2026-12-15：**链内也生成**（spread/adjacent 之后衔接下海），不再只限根节点。
       if (s.isLinked) {
         for (const nb of neighborsOf(tile, geo)) {
           const t = state.tiles[nb];
@@ -397,7 +424,7 @@ function enumerateBehaviorsImpl(ctx: Ctx, state: GameState, lockedTile: number |
       }
       // ② toward_hold（原防守段"规则4"）：1 兵力断兵 → 相邻空可走格中使"到最近敌方据点 hex 距离"**严格减小**者。
       //    所有严格更近的候选都生成（旧防守段用局面哈希随机取一；这里交给搜索打分）。无敌方据点则不生成。
-      if (!s.isLinked && s.strength === 1) {
+      if (lockedTile === null && !s.isLinked && s.strength === 1) {
         const holds = strongholdsOf();
         if (holds.length > 0) {
           const d0 = minStrongholdDist(tile, holds, geo);
@@ -446,7 +473,7 @@ function suicideConditionHolds(
     }
     if (arrival < 0) continue;
     hasOther = true;
-    if (arrival <= aArrivalStrength) return false; // 存在到达兵力 ≤ A 的 B → 条件②不成立
+    if (arrival < aArrivalStrength) return false; // 存在到达兵力 < A 的 B → 条件②不成立（= 允许同强度）
   }
   return hasOther;
 }

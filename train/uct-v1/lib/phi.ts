@@ -62,6 +62,7 @@ export const DEFAULT_PHI_CONFIG: PhiConfig = {
   cRamp: true,
 };
 
+
 /** 清盘项系数：随回合爬坡（0.01·turn²，截到 [0,1]）或恒定 */
 export function cScaleAt(cfg: PhiConfig, turn: number): number {
   if (!cfg.cRamp) return cfg.cScale;
@@ -304,7 +305,7 @@ export interface PhiSnapshot {
   totals: Map<number, SideTotals>;
   cRoom: Map<number, number>;
   mHat: Map<number, number>;
-  /** key = 视角座位；value = {me: 我打穿对手的缺口, opp: 对手打穿我的缺口} */
+  /** key = 视角座位；value = {attackGap: 我的进攻缺口, exposure: 我的暴露} */
   killCost: Map<number, KillCost>;
 }
 
@@ -332,10 +333,12 @@ function cRoomOf(frontier: number, t: SideTotals): number {
   return Math.min(1.0, frontier / Math.max(1, t.S - t.L));
 }
 
+/** v2 `reward.clear_gap`：防守方每个「有兵的据点」的缺口 max(0, G_c − A_c) */
 /**
  * 攻方对 `defender` 全部有兵据点的**缺口**：
  *   surplus = Σ max(0, 驻军兵力 − 攻方投送力)   （攻方还差多少才能打穿）
  *   deficit = Σ max(0, 攻方投送力 − 驻军兵力)   （攻方已经能打穿多少）
+ * 对每个据点两者恰有一项为正（或都为 0）。
  */
 function cityGap(
   state: GameState,
@@ -386,7 +389,7 @@ export function snapshotOf(state: GameState): PhiSnapshot {
     // m 恒为 φ̂（c_room/frontier 仅留作诊断，不进入 Φ）
     mHat.set(f.seat, clampM(currentConfig.phiHat));
   }
-  // KillCost：每个视角座位各一对（C_me / C_opp），O 按 city_sig 缓存
+  // 两个缺口（都"越小越好"）：进攻缺口 + 暴露
   const killCost = new Map<number, KillCost>();
   const seats = state.forces.map((f) => f.seat);
   for (const seat of seats) {
@@ -434,34 +437,40 @@ function dPrimeOf(
   opp: number,
   deltaMe: Delta,
   deltaOpp: Delta,
-  t: number,
-  psi: number,
+  /** 我的帧 ψ（行动方按进度推进；非行动方恒 2） */
+  psiMe: number,
+  /** 我的回合序号 */
+  tMe: number,
+  /** 对手的帧 ψ（同上规则，行动方是它时才被推进） */
+  psiOpp: number,
+  /** 对手的回合序号（它上一次行动的那一轮） */
+  tOpp: number,
   cfg: PhiConfig,
 ): number {
   const mMe = clampM(snap.mHat.get(seat) ?? 0);
   const mOpp = clampM(snap.mHat.get(opp) ?? 0);
-  const tMe = snap.totals.get(seat)!;
-  const tOpp = snap.totals.get(opp)!;
+  const totMe = snap.totals.get(seat)!;
+  const totOpp = snap.totals.get(opp)!;
 
-  const [cMe, wMe, muMe] = weightsOf(mMe, psi, t, cfg);
-  const [cOpp, wOpp, muOpp] = weightsOf(mOpp, 2, t, cfg);
+  const [cMe, wMe, muMe] = weightsOf(mMe, psiMe, tMe, cfg);
+  const [cOpp, wOpp, muOpp] = weightsOf(mOpp, psiOpp, tOpp, cfg);
 
-  const sMeU = tMe.S - deltaMe.dS;
-  const lMeU = tMe.L - deltaMe.dL;
-  const sOppU = tOpp.S - deltaOpp.dS;
-  const lOppU = tOpp.L - deltaOpp.dL;
+  const sMeU = totMe.S - deltaMe.dS;
+  const lMeU = totMe.L - deltaMe.dL;
+  const sOppU = totOpp.S - deltaOpp.dS;
+  const lOppU = totOpp.L - deltaOpp.dL;
 
-  let qMe = cMe * sMeU + wMe * lMeU + muMe * tMe.P;
-  let qOpp = cOpp * sOppU + wOpp * lOppU + muOpp * tOpp.P;
+  let qMe = cMe * sMeU + wMe * lMeU + muMe * totMe.P;
+  let qOpp = cOpp * sOppU + wOpp * lOppU + muOpp * totOpp.P;
 
-  qMe += deltaMe.dS + w1Pi(mMe, t, cfg) * deltaMe.dL;
-  qOpp += deltaOpp.dS + w1Pi(mOpp, t, cfg) * deltaOpp.dL;
+  qMe += deltaMe.dS + w1Pi(mMe, tMe, cfg) * deltaMe.dL;
+  qOpp += deltaOpp.dS + w1Pi(mOpp, tOpp, cfg) * deltaOpp.dL;
 
   qMe = Math.max(qMe, Q_FLOOR);
   qOpp = Math.max(qOpp, Q_FLOOR);
 
   const lnRatio = Math.log(qMe / qOpp);
-  const { h } = horizonOf(t, cfg.tBar);
+  const { h } = horizonOf(tMe, cfg.tBar);
   const dMe = dOf(mMe);
   const dOpp = dOf(mOpp);
   // m 恒为 φ̂ ⇒ dMe === dOpp，growth 恒 0（v2 的成长项已删除）
@@ -496,9 +505,15 @@ function phiValueImpl(input: PhiInput): number {
     deltaMe = deltaOf(snap.totals.get(seat)!, baseSnap.totals.get(seat)!);
     deltaOpp = deltaOf(snap.totals.get(opp)!, baseSnap.totals.get(opp)!);
   }
-  const t = input.t ?? seatTurnOf(state, seat);
-  const psi = input.psi ?? 0;
-  const dPrime = dPrimeOf(snap, seat, opp, deltaMe, deltaOpp, t, psi, cfg);
+  // 帧判定：只有**行动方**的 ψ 被推进（ACTION→1，ADD_POINT→2），另一侧恒 ψ=2；
+  // 两种瞬态（初值 ψ=0 / 叶 ψ=1）由调用方显式传入。
+  const actorIsMe = state.currentSeat === seat;
+  const psiActor = input.psi ?? (state.phase === 'ACTION' ? 1 : 2);
+  const psiMe = actorIsMe ? psiActor : 2;
+  const psiOpp = actorIsMe ? 2 : psiActor;
+  const tMe = input.t ?? seatTurnOf(state, seat);
+  const tOpp = seatTurnOf(state, opp);
+  const dPrime = dPrimeOf(snap, seat, opp, deltaMe, deltaOpp, psiMe, tMe, psiOpp, tOpp, cfg);
   const kc = snap.killCost.get(seat) ?? { attackGap: 0, exposure: 0 };
   // 两个缺口都"越小越好"：Φ_C = −cScale·[ln(1+C_me) + ln(1+D_me)]
   const clear =
@@ -534,8 +549,13 @@ export function phiParts(
     deltaMe = deltaOf(snap.totals.get(seat)!, baseSnap.totals.get(seat)!);
     deltaOpp = deltaOf(snap.totals.get(opp)!, baseSnap.totals.get(opp)!);
   }
-  const t = seatTurnOf(state, seat);
-  const dPrime = dPrimeOf(snap, seat, opp, deltaMe, deltaOpp, t, 0, cfg);
+  const actorIsMe = state.currentSeat === seat;
+  const psiActor = state.phase === 'ACTION' ? 1 : 2;
+  const psiMe = actorIsMe ? psiActor : 2;
+  const psiOpp = actorIsMe ? 2 : psiActor;
+  const tMe = seatTurnOf(state, seat);
+  const tOpp = seatTurnOf(state, opp);
+  const dPrime = dPrimeOf(snap, seat, opp, deltaMe, deltaOpp, psiMe, tMe, psiOpp, tOpp, cfg);
   const kc = snap.killCost.get(seat) ?? { attackGap: 0, exposure: 0 };
   const clear =
     -cScaleAt(cfg, state.turn) *

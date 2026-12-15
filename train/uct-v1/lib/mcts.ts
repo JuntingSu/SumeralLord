@@ -4,7 +4,7 @@
 // 对抗语义：对手节点取 min（翻转符号的 UCB 选择）；价值始终以根视角存储与回传。
 // UCB1 c=1.0；每决策 300 次模拟；树不复用；argmax 与温度采样两种根决策模式。
 import { hashGameState, isStrongholdTerrain, neighborsOf } from '@dl/shared';
-import type { GameState } from '@dl/shared';
+import type { GameState, PlayerIntent } from '@dl/shared';
 import { evalTe, type TeWeights } from './eval.js';
 import { phiValue } from './phi.js';
 import { planTurnCandidates, type TurnPlan, type TurnPlanOptions } from './turnplan.js';
@@ -57,23 +57,63 @@ export interface MctsOptions {
   /** `actionSearch='uct'` 的叶评估器（诊断）：`phi`（默认）/ `te`（E_te 折算，仅用于公平对照） */
   actionLeafEval?: 'phi' | 'te';
   /** `actionSearch='uct'` 的叶深度（交还手数；2 = 默认一回合，4 = 跨两轮对手） */
-  actionLeafHandovers?: number;
   /** `actionSearch='uct'` 是否启用新增的两种一步行为（`ocean_spread` / `toward_hold`）；默认 false */
   actionExtraKinds?: boolean;
+  /** `actionSearch='uct'` 的加点改用 v3（候选 + ΔΦ + λκΔnet + (1−λ)κΔgrow）；默认 false */
+  actionAddpointV3?: boolean;
+  /** v3 的 Δnet 换算系数（默认 0.1245） */
+  actionAddpointKappaNet?: number;
+  /** v3 的 Δgrow 换算系数（默认 4.9091） */
+  actionAddpointKappaGrow?: number;
   /** `actionSearch='uct'` 时把加点放进树（(位置,x∈{1,2,3,全部}) 动作 + 搜索决定）；默认 false */
   actionAddpointInTree?: boolean;
   /** 加点进树时的候选位置来源：`heuristic`（默认）/ `rule`（现行规则给出的位置） */
-  actionAddpointPosMode?: 'heuristic' | 'rule';
+  actionAddpointPosMode?: 'heuristic' | 'rule' | 'all';
+  /** `actionSearch='uct'`：只对"连兵加点"动作启用 PUCT 先验（按 ΔΦ(+1) softmax）；默认 false */
+  actionAddpointPrior?: boolean;
+  /** 加点先验的 softmax 温度（ΔΦ 单位；默认 0.02） */
+  actionAddpointPriorTau?: number;
+  /** 加点先验的 PUCT 探索常数（默认 0.2） */
+  actionAddpointCPuct?: number;
+  /** 加点先验里 open 候选的放大因数（默认 8） */
+  actionAddpointOpenFactor?: number;
+  /** 叶评估的"回合跨度"：1 = 我方下一回合 ADD_POINT 起点（默认）；2 = 再多一回合 */
+  actionLeafTurns?: number;
+  /** 动态 sims：先跑 actionSimChunk，根动作"已明确"就停，否则继续加块到上限/超时；默认 false */
+  actionAdaptiveSims?: boolean;
+  /** 动态 sims 每块大小（默认 1200） */
+  actionSimChunk?: number;
+  /** 动态 sims 时间上限（毫秒，默认 30000） */
+  actionTimeBudgetMs?: number;
+  /** "明确"判据的 z（默认 2） */
+  actionGapZ?: number;
+  /** 叶展开阈值：访问数 ≥ 该值的叶节点会继续向下展开（默认 0 = 关闭） */
+  actionDeepenVisits?: number;
+  /** 叶展开最多多走几个回合（默认 1） */
+  actionDeepenExtraTurns?: number;
 }
 
 export interface MctsResult {
   plan: TurnPlan;
   /** 根各候选访问数 */
   visits: number[];
+  /** 根动作（链/加点/切相位）及访问数、均值；仅行动级 UCT 提供 */
+  rootActs?: Array<{
+    intents: PlayerIntent[];
+    visits: number;
+    mean: number;
+    childActs?: Array<{ intents: PlayerIntent[]; visits: number; mean: number }>;
+  }>;
   /** 根各候选平均价值（根视角） */
   meanValues: number[];
   /** 搜索树节点数（诊断） */
   nodeCount: number;
+  /** 实际执行的模拟数（动态 sims 时用；静态 sims 时为 simulations） */
+  simsUsed?: number;
+  /** 叶展开次数（诊断） */
+  deepenCount?: number;
+  /** 叶节点最大访问数（诊断） */
+  maxLeafVisits?: number;
   /** 根各候选计划（自对弈采样/分析用） */
   plans: TurnPlan[];
 }
@@ -180,17 +220,33 @@ export function mctsDecide(state: GameState, rootSeat: number, weights: TeWeight
       topChainsPerOrigin: opts.actionTopChains,
       maxChainsPerBehavior: opts.actionMaxChainsPerBehavior,
       leafEval: opts.actionLeafEval,
-      leafHandovers: opts.actionLeafHandovers,
       extraKinds: opts.actionExtraKinds,
-      addpointInTree: opts.actionAddpointInTree,
-      addpointPosMode: opts.actionAddpointPosMode,
-      timeBudgetMs: opts.timeBudgetMs,
-    });
+      addpointV3: opts.actionAddpointV3,
+      addpointKappaNet: opts.actionAddpointKappaNet,
+      addpointKappaGrow: opts.actionAddpointKappaGrow,
+  addpointInTree: opts.actionAddpointInTree,
+  addpointPosMode: opts.actionAddpointPosMode,
+  addpointPrior: opts.actionAddpointPrior,
+  addpointPriorTau: opts.actionAddpointPriorTau,
+  addpointCPuct: opts.actionAddpointCPuct,
+  addpointOpenFactor: opts.actionAddpointOpenFactor,
+  leafTurns: opts.actionLeafTurns,
+  adaptiveSims: opts.actionAdaptiveSims,
+  simChunk: opts.actionSimChunk,
+  timeBudgetMs: opts.actionTimeBudgetMs,
+  gapZ: opts.actionGapZ,
+  deepenVisits: opts.actionDeepenVisits,
+  deepenExtraTurns: opts.actionDeepenExtraTurns,
+  });
     return {
       plan: r.plan,
       visits: r.rootVisits,
+      rootActs: r.rootActs,
       meanValues: r.rootValues,
-      nodeCount: r.nodeCount,
+  nodeCount: r.nodeCount,
+  simsUsed: r.simsUsed,
+  deepenCount: r.deepenCount,
+  maxLeafVisits: r.maxLeafVisits,
       plans: [r.plan],
     };
   }
