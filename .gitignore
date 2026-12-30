@@ -13,6 +13,7 @@ temp/
 .agents/
 gui-test-screenshots/
 refer/
+vip update/
 pack.txt
 # 本地环境变量（含密钥，不入库；部署时另行注入）
 .env
