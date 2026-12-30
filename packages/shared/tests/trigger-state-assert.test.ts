@@ -51,7 +51,7 @@ function args(fields: Record<string, unknown>) {
   return { kind: 'args', fields };
 }
 
-const ANY_SEAT = { kind: 'literal', type: 'Any<seat>', value: null };
+const ANY_SEAT = { kind: 'value', node: { op: 'any_value', params: {} } };
 
 function assertAny(): ComponentNodeObject {
   return stateAssert({

@@ -1,4 +1,4 @@
-// 条件量词（§6.3）：Any<T> producer 的域枚举与空域判定。
+// 条件量词（§6.3）：通配值 producer 的域枚举与空域判定。
 import type { LiteralValue, TypeId } from '../model.js';
 import { getTypeDef, parseGenericTypeId } from '../types/catalog.js';
 import type { TriggerEvalContext } from './context.js';
@@ -62,7 +62,7 @@ export function typeDomainValues(typeId: TypeId, ctx: TriggerEvalContext): Liter
 }
 
 /**
- * Any<T> 的通配判别是否可能为真：
+ * 通配判别是否可能为真：
  * int/string 是无限域，视为非空；其余按可枚举域判断。
  */
 export function anyDomainNonEmpty(typeId: TypeId, ctx: TriggerEvalContext): boolean {

@@ -1,16 +1,16 @@
 // 阶段开始（§6.2）：transition gate，不产 list。
 import type { ConditionDef } from '../../model.js';
 import { asInt, asString, isAny } from '../helpers.js';
-import { anyParam, display, p, text } from '../spec-helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const phaseStart: ConditionDef = {
   op: 'phase_start',
   family: 'condition',
   allowedIn: ['map', 'terrain'],
   params: [
-    anyParam('force', 'seat', { label: '势力' }),
-    anyParam('phase', 'phase', { label: '阶段' }),
-    anyParam('turn', 'int', { label: '回合' }),
+    param('force', ['seat'], { label: '势力' }),
+    param('phase', ['phase'], { label: '阶段' }),
+    param('turn', ['int'], { label: '回合' }),
   ],
   provides: { bool: true },
   display: display('阶段开始', [

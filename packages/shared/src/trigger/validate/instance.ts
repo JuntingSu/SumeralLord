@@ -21,11 +21,12 @@ import type {
   ValueLibraryEntry,
 } from '../model.js';
 import {
-  anyElementOf,
   declaredTypeOf,
   findParam,
   flattenParamValues,
-  isAnyLiteral,
+  inferredValueType,
+  inferValueTypeFromShape,
+  isAnyValue,
   isParamActive,
 } from '../params.js';
 import { getComponent } from '../spec/registry.js';
@@ -33,7 +34,7 @@ import { isMacroInstance } from '../serialize.js';
 import { isComponentMacroDef, isTriggerMacroDef, isTriggerMacroInstance } from '../model.js';
 import { gamestateListType, gamestateParamType, gamestateQuantifier } from '../gamestate.js';
 import { parseStatePath, stateCompareValues, statePathSupported } from '../state-paths.js';
-import { getTypeDef, listOf, parseGenericTypeId } from '../types/catalog.js';
+import { getTypeDef, parseGenericTypeId } from '../types/catalog.js';
 import { deriveMacroHoles, validateMacroDef } from '../macro/validate.js';
 import { expandTriggerEntries } from '../macro/expand-triggers.js';
 import { elementTypeOrSelf, evalTypeExpr } from '../types/expr.js';
@@ -76,6 +77,18 @@ const MAX_VALUE_DEPTH = 64;
 
 // ---------- 类型推导 ----------
 
+/**
+ * 一次组合里该参数的取值类型：声明直接命中值类型 → 整表；
+ * 否则值按元素升格 → 元素类型（T 参数收到 List<T>、List<T> 参数收到 List<List<T>>）。
+ */
+function paramValueType(param: ParamDef, valueType: TypeId): TypeId {
+  const accepted = param.type.kind === 'static' ? param.type.accepted : [];
+  if (accepted.some((type) => isAssignable(valueType, type))) return valueType;
+  const element = elementTypeOrSelf(valueType);
+  if (accepted.some((type) => isAssignable(element, type))) return element;
+  return accepted.length > 0 ? element : valueType;
+}
+
 function buildTypeEnv(
   def: ComponentDef,
   node: ComponentNodeObject,
@@ -101,24 +114,26 @@ function buildTypeEnv(
     if (!value) continue;
     if (param.type.kind === 'static') {
       if (value.kind === 'literal') {
-        if (isAnyLiteral(value)) {
-          const element = anyElementOf(value);
-          if (element) {
-            env.types[param.key] = element;
-            env.modes![param.key] = 'any';
-          }
-        } else if (Array.isArray(value.value)) {
-          const declared = declaredTypeOf(value, param);
-          const parsed = declared ? parseGenericTypeId(declared) : null;
-          const element = parsed?.kind === 'List' ? parsed.element : paramSelectedType(param);
-          if (element) env.types[param.key] = element;
+        if (Array.isArray(value.value)) {
+          const declared = inferredValueType(value, param);
+          if (declared) env.types[param.key] = paramValueType(param, declared);
         } else {
           const declared = declaredTypeOf(value, param);
           if (declared) env.types[param.key] = declared;
         }
       } else if (value.kind === 'value') {
-        const output = valueTypeOfNode(value.node, ctx, cidTypes, depth + 1);
-        if (output) env.types[param.key] = elementTypeOrSelf(output);
+        if (isAnyValue(value)) {
+          // 通配绑定：类型取槽位元素类型，并记模式供 listFrom 投影使用。
+          const selected = paramSelectedType(param);
+          const element = selected ? elementTypeOrSelf(selected) : undefined;
+          if (element) {
+            env.types[param.key] = element;
+            env.modes = { ...env.modes, [param.key]: 'any' };
+          }
+        } else {
+          const output = valueTypeOfNode(value.node, ctx, cidTypes, depth + 1);
+          if (output) env.types[param.key] = paramValueType(param, output);
+        }
       }
     } else {
       const type = evalTypeExpr(param.type.type, env);
@@ -211,6 +226,16 @@ function acceptsAnyType(actual: TypeId, expected: readonly TypeId[]): boolean {
   return false;
 }
 
+/** 形状规则：值类型必须是某个声明类型 A 本身，或 A 的列表（List<A>）。 */
+function fitsDeclaredShapes(declared: TypeId, expected: readonly TypeId[]): boolean {
+  if (expected.length === 0) return true;
+  if (expected.some((type) => isAssignable(declared, type))) return true;
+  const parsed = parseGenericTypeId(declared);
+  return parsed?.kind === 'List'
+    ? expected.some((type) => isAssignable(parsed.element, type))
+    : false;
+}
+
 function expectedTypesOf(param: ParamDef, env: TypeEnv): TypeId[] {
   if (param.type.kind === 'static') return param.type.accepted;
   const type = evalTypeExpr(param.type.type, env);
@@ -224,6 +249,21 @@ function checkScalar(
   ctx: TriggerValidationContext,
   path: string,
 ): ValidationIssue[] {
+  const type = getTypeDef(typeId);
+  // 列表（含嵌套 List<List<T>>）：逐元素递归校验，而不是只看外层是不是数组。
+  if (type?.shape === 'list') {
+    if (!Array.isArray(value)) {
+      return [issue('trigger.instance.value_type', `${path}: 值 ${JSON.stringify(value)} 不符合类型 ${typeId}`, path)];
+    }
+    const element = type.element;
+    if (!element) return [];
+    const issues: ValidationIssue[] = [];
+    value.forEach((item, index) => {
+      issues.push(...checkScalar(element, item, param, ctx, joinPath(path, index)));
+    });
+    return issues;
+  }
+
   const issues: ValidationIssue[] = [];
   if (!runtimeTypeMatches(typeId, value)) {
     issues.push(issue('trigger.instance.value_type', `${path}: 值 ${JSON.stringify(value)} 不符合类型 ${typeId}`, path));
@@ -232,13 +272,11 @@ function checkScalar(
   if (!domainCheck(typeId, value, param, ctx)) {
     issues.push(issue('trigger.instance.value_domain', `${path}: 值 ${JSON.stringify(value)} 不在 ${typeId} 的域内`, path));
   }
-  const type = getTypeDef(typeId);
   if (type?.validate && !type.validate(value, { map: ctx.map, context: ctx.context })) {
     issues.push(issue('trigger.instance.value_validate', `${path}: 值未通过 ${typeId} 校验`, path));
   }
   return issues;
 }
-
 /**
  * 条件节点可能产出的列表类型：由 gamestate 字段的可量化维度决定（不读实例上的任何声明）。
  * 只有 state_assert 直接产列表；and/or 取其子条件列表类型的交集/并集类型。
@@ -265,6 +303,7 @@ function conditionOutputListType(node: ComponentNode): TypeId | undefined {
 function checkParamValue(
   value: ParamValue,
   param: ParamDef,
+  family: ComponentFamily,
   env: TypeEnv,
   ctx: TriggerValidationContext,
   cidTypes: Record<string, TypeId>,
@@ -286,30 +325,39 @@ function checkParamValue(
   const expected = expectedTypesOf(param, env);
 
   if (value.kind === 'literal') {
-    if (isAnyLiteral(value)) {
-      if (expected.length === 0) return [];
-      const accepted = param.type.kind === 'static' ? param.type.accepted : expected;
-      return accepted.includes(value.type as TypeId)
-        ? []
-        : [issue('trigger.instance.any_not_accepted', `${paramPath}: 该参数不接受 ${value.type}`, paramPath)];
-    }
-
     if (Array.isArray(value.value)) {
       if (param.listable === false) {
         return [issue('trigger.instance.list_not_allowed', `${paramPath}: 该参数不接受列表`, paramPath)];
       }
-      const parsed = value.type ? parseGenericTypeId(value.type) : null;
-      const base = expected[0] ?? paramSelectedType(param);
-      const elementType =
-        parsed?.kind === 'List' ? parsed.element : base ? elementTypeOrSelf(base) : undefined;
+      // 形状规则：参数声明 T 时只接受 T 或 List<T>（T 本身可以是 List<...>）；
+      // 值类型必须是某个声明类型 A 本身，或 A 的列表，其余形状（如标量参数的 List<List<T>>）一律拒绝。
+      const target = expected[0];
+      const declared = value.type ?? inferValueTypeFromShape(target, value.value);
+      if (!declared) {
+        // 动态参数类型未知时保持宽松；其余情况说明层数不可能匹配。
+        if (!target) return [];
+        return [
+          issue(
+            'trigger.instance.list_shape',
+            `${paramPath}: 只能填入声明类型 T 或 List<T>，当前数组层数不匹配`,
+            paramPath,
+          ),
+        ];
+      }
+      if (!fitsDeclaredShapes(declared, expected)) {
+        return [
+          issue(
+            'trigger.instance.list_shape',
+            `${paramPath}: ${declared} 只能填入声明为 T 或 List<T> 的参数`,
+            paramPath,
+          ),
+        ];
+      }
+      const elementType = elementTypeOrSelf(declared);
       if (!elementType) {
         return [issue('trigger.instance.value_type', `${paramPath}: 无法确定列表元素类型`, paramPath)];
       }
-      const listType = parsed?.kind === 'List' ? value.type as TypeId : listOf(elementType);
       const issues: ValidationIssue[] = [];
-      if (!acceptsAnyType(listType, expected) && !acceptsAnyType(elementType, expected)) {
-        issues.push(issue('trigger.instance.value_type', `${paramPath}: 列表元素类型 ${elementType} 不可赋给参数`, paramPath));
-      }
       value.value.forEach((item, index) => {
         issues.push(...checkScalar(elementType, item, param, ctx, joinPath(paramPath, index)));
       });
@@ -327,6 +375,21 @@ function checkParamValue(
     }
     issues.push(...checkScalar(declared, value.value, param, ctx, paramPath));
     return issues;
+  }
+
+  // 通配值：只能填条件参数，且必须是标量类型。
+  if (isAnyValue(value)) {
+    if (family !== 'condition') {
+      return [issue('trigger.instance.any_not_condition', `${paramPath}: 通配值只能填入条件参数`, paramPath)];
+    }
+    if (param.type.kind !== 'static') {
+      return [issue('trigger.instance.any_dynamic', `${paramPath}: 通配值不支持动态类型参数`, paramPath)];
+    }
+    const selected = paramSelectedType(param);
+    if (!selected || parseGenericTypeId(selected)?.kind === 'List') {
+      return [issue('trigger.instance.any_list', `${paramPath}: 通配值只能填入标量参数`, paramPath)];
+    }
+    return [];
   }
 
   // value 组件
@@ -438,23 +501,20 @@ function checkPathArgs(
       issues.push(issue('trigger.instance.args_unknown', `${argPath}: 字段未声明该参数类型`, argPath));
       continue;
     }
-    if (value.kind === 'literal') {
-      if (isAnyLiteral(value)) {
-        if (value.type !== `Any<${expectedType}>`) {
-          issues.push(issue('trigger.instance.args_type', `${argPath}: Any 元素类型应为 ${expectedType}`, argPath));
-        }
-        // 通配只在字段声明的可量化维度上有意义；state_value 没有列表输出，一律不允许。
-        if (def.op !== 'state_assert' || quantifier?.name !== key) {
-          issues.push(
-            issue(
-              'trigger.instance.any_arg_not_quantifiable',
-              `${argPath}: 只有可量化维度（${quantifier?.name ?? '无'}）能选“任意”`,
-              argPath,
-            ),
-          );
-        }
-        continue;
+    if (value.kind === 'value' && isAnyValue(value)) {
+      // 通配只在字段声明的可量化维度上有意义；state_value 没有列表输出，一律不允许。
+      if (def.op !== 'state_assert' || quantifier?.name !== key) {
+        issues.push(
+          issue(
+            'trigger.instance.any_arg_not_quantifiable',
+            `${argPath}: 只有可量化维度（${quantifier?.name ?? '无'}）能选“任意”`,
+            argPath,
+          ),
+        );
       }
+      continue;
+    }
+    if (value.kind === 'literal') {
       if (Array.isArray(value.value)) {
         issues.push(
           issue('trigger.instance.args_list', `${argPath}: 路径参数不支持列表`, argPath),
@@ -483,14 +543,18 @@ function checkPathArgs(
 
 // ---------- 语义校验 ----------
 
-function toResolvedParams(flat: Record<string, ParamValue>): ResolvedParams {
+function toResolvedParams(def: ComponentDef, flat: Record<string, ParamValue>): ResolvedParams {
   const values: ResolvedParams = {};
   for (const [key, value] of Object.entries(flat)) {
+    if (value.kind === 'value' && isAnyValue(value)) {
+      const param = findParam(def, key);
+      const selected = param ? paramSelectedType(param) : undefined;
+      const element = selected ? elementTypeOrSelf(selected) : undefined;
+      if (element) values[key] = { kind: 'any', type: element };
+      continue;
+    }
     if (value.kind === 'literal') {
-      if (isAnyLiteral(value)) {
-        const element = anyElementOf(value);
-        if (element) values[key] = { kind: 'any', type: element };
-      } else if (Array.isArray(value.value)) values[key] = { kind: 'list', values: value.value };
+      if (Array.isArray(value.value)) values[key] = { kind: 'list', values: value.value };
       else values[key] = { kind: 'value', value: value.value };
     } else if (value.kind === 'modifier') {
       values[key] = value;
@@ -508,7 +572,7 @@ function runSemantic(
 ): ValidationIssue[] {
   if (!def.validateSemantic) return [];
   const result = def.validateSemantic({
-    values: toResolvedParams(flat),
+    values: toResolvedParams(def, flat),
     types: env.types,
     map: ctx.map,
     context: ctx.context,
@@ -697,7 +761,7 @@ export function validateComponentNode(
       issues.push(issue('trigger.instance.param_missing', `${path}: 参数 ${param.key} 缺失`, joinPath(path, `params.${param.key}`)));
       continue;
     }
-    issues.push(...checkParamValue(value, param, env, ctx, check.cidTypes, path, check.enforceCids));
+    issues.push(...checkParamValue(value, param, def.family, env, ctx, check.cidTypes, path, check.enforceCids));
   }
 
   issues.push(...checkPathArgs(node, def, flat, ctx, check.cidTypes, path, check.enforceCids));

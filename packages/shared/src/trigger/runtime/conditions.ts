@@ -5,10 +5,11 @@ import type {
   ConditionContext,
   ConditionDef,
   LiteralValue,
+  ResolvedParam,
   ResolvedParams,
   TypeId,
 } from '../model.js';
-import { findParam, isAnyLiteral } from '../params.js';
+import { findParam, isAnyValue } from '../params.js';
 import { getComponent } from '../spec/registry.js';
 import { isMacroInstance } from '../serialize.js';
 import { gamestateQuantifier } from '../gamestate.js';
@@ -18,7 +19,7 @@ import { paramSelectedType } from '../types/param-type.js';
 import type { ConditionResult, TriggerEvalContext } from './context.js';
 import { anyDomainNonEmpty, typeDomainValues } from './quantify.js';
 import type { ParamRequirement } from './resolve.js';
-import { resolveParams, resolvePath, scalarOf } from './resolve.js';
+import { paramOptions, paramRelationOf, relationCombinations, resolveParams, resolvePath, scalarOf } from './resolve.js';
 
 function slotChildren(node: ComponentNodeObject, name: string): ComponentNode[] {
   const value = node.slots?.[name];
@@ -76,14 +77,14 @@ function listElementType(def: ConditionDef, key: string): TypeId | undefined {
   const selected = paramSelectedType(param);
   if (!selected) return undefined;
   const parsed = parseGenericTypeId(selected);
-  if (parsed?.kind === 'Any' || parsed?.kind === 'List') return parsed.element;
+  if (parsed?.kind === 'List') return parsed.element;
   return selected;
 }
 
 /**
  * 在给定 listFrom 候选值下求值一次叶子：
  * - 其他 list 参数按 ∃ 展开；
- * - Any 参数保持通配（handler 用 isAny 跳过约束），域为空则 false。
+ * - 通配参数保持通配（handler 用 isAny 跳过约束），域为空则该组合为 false。
  */
 function leafHolds(
   def: ConditionDef,
@@ -93,7 +94,27 @@ function leafHolds(
   ctx: TriggerEvalContext,
   mode: 'producer' | 'consumer',
 ): boolean {
-  const axes: Array<{ key: string; options: ParamRequirement[] }> = [];
+  // 声明了参数关系：+ 取与（全部组合成立）、* 取或（任一组合成立）；通配不占维度。
+  if (def.paramRelation) {
+    const pin =
+      overrideKey !== undefined && overrideValue !== undefined
+        ? { [overrideKey]: { kind: 'scalar', value: overrideValue } as ParamRequirement }
+        : undefined;
+    const combos = relationCombinations(def, resolved.params, pin);
+    if (combos) {
+      if (combos.length === 0) return false;
+      const holds = (params: ResolvedParams): boolean => {
+        const anyEmpty = Object.values(params).some(
+          (param) => param.kind === 'any' && !anyDomainNonEmpty(param.type, ctx),
+        );
+        if (anyEmpty) return false;
+        return def.evaluate(conditionCtx(ctx, mode), params);
+      };
+      return paramRelationOf(def)?.kind === 'zip' ? combos.every(holds) : combos.some(holds);
+    }
+  }
+
+  const axes: Array<{ key: string; options: ResolvedParam[] }> = [];
   for (const param of def.params) {
     const key = param.key;
     const requirement: ParamRequirement | undefined =
@@ -104,18 +125,13 @@ function leafHolds(
     if (requirement.kind === 'none') return false;
     if (requirement.kind === 'any') {
       if (!anyDomainNonEmpty(requirement.type, ctx)) return false;
-      axes.push({ key, options: [requirement] });
+      axes.push({ key, options: [{ kind: 'any', type: requirement.type }] });
       continue;
     }
-    if (requirement.kind === 'list') {
-      if (requirement.values.length === 0) return false;
-      axes.push({
-        key,
-        options: requirement.values.map((value) => ({ kind: 'scalar', value })),
-      });
-      continue;
-    }
-    axes.push({ key, options: [requirement] });
+    // 与展开器同规则：声明 List<T> 的整表直填，声明 T 的逐项升格（含嵌套 List<List<T>>）。
+    const options = paramOptions(param, requirement);
+    if (options.length === 0) return false;
+    axes.push({ key, options });
   }
 
   let found = false;
@@ -123,8 +139,7 @@ function leafHolds(
   const emit = () => {
     const params: ResolvedParams = {};
     axes.forEach((axis, index) => {
-      const requirement = axis.options[cursor[index]];
-      params[axis.key] = toResolvedParam(requirement);
+      params[axis.key] = axis.options[cursor[index]];
     });
     if (def.evaluate(conditionCtx(ctx, mode), params)) found = true;
   };
@@ -142,21 +157,6 @@ function leafHolds(
   };
   walk(0);
   return found;
-}
-
-function toResolvedParam(requirement: ParamRequirement): ResolvedParams[string] {
-  switch (requirement.kind) {
-    case 'scalar':
-      return { kind: 'value', value: requirement.value, type: requirement.type };
-    case 'modifier':
-      return { kind: 'modifier', modifier: requirement.modifier };
-    case 'list':
-      return { kind: 'list', values: requirement.values };
-    case 'any':
-      return { kind: 'any', type: requirement.type };
-    case 'none':
-      throw new Error('none 不能进入条件参数');
-  }
 }
 
 function evaluateLeaf(
@@ -339,17 +339,19 @@ function evaluateStateAssert(
   const quantValue =
     quantifier && args?.kind === 'args' ? args.fields[quantifier.name] : undefined;
 
-  // 有可量化维度且该参数是字面量：产出 List<维度类型>（具体值 → 单元素，任意 → 全量枚举）。
-  if (quantifier && quantValue?.kind === 'literal') {
-    if (isAnyLiteral(quantValue)) {
-      const domain = typeDomainValues(quantifier.type, ctx);
-      const passing: LiteralValue[] = [];
-      for (const candidate of domain) {
-        if (evaluateStateAssertWithArg(node, ctx, quantifier.name, candidate)) passing.push(candidate);
-      }
-      const values = canonicalizeValues(quantifier.type, passing, ctx);
-      return { bool: values.length > 0, list: { type: quantifier.type, values } };
+  // 通配值：对可量化维度枚举域，收集通过的值。
+  if (quantifier && quantValue?.kind === 'value' && isAnyValue(quantValue)) {
+    const domain = typeDomainValues(quantifier.type, ctx);
+    const passing: LiteralValue[] = [];
+    for (const candidate of domain) {
+      if (evaluateStateAssertWithArg(node, ctx, quantifier.name, candidate)) passing.push(candidate);
     }
+    const values = canonicalizeValues(quantifier.type, passing, ctx);
+    return { bool: values.length > 0, list: { type: quantifier.type, values } };
+  }
+
+  // 有可量化维度且该参数是字面量：产出 List<维度类型>（具体值 → 单元素）。
+  if (quantifier && quantValue?.kind === 'literal') {
     if (Array.isArray(quantValue.value)) return { bool: false };
     const bool = evaluateStateAssertWithArg(node, ctx, quantifier.name, quantValue.value);
     return {

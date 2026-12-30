@@ -9,8 +9,8 @@ import { buildTriggerDef } from '../../src/editor/trigger/editor/model/to-shared
 import { createAllocator } from '../../src/editor/trigger/editor/model/types';
 
 describe('v4 编辑器契约', () => {
-  it('51 个组件与控件注册完整', () => {
-    expect(allComponents()).toHaveLength(51);
+  it('52 个组件与控件注册完整', () => {
+    expect(allComponents()).toHaveLength(52);
     for (const id of TYPE_IDS) {
       expect(getWidget(NAMED_TYPES[id].widget), id).toBeDefined();
     }

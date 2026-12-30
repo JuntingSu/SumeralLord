@@ -31,7 +31,6 @@ function defaultEnv(def: ComponentDef, base: TypeEnv): TypeEnv {
     if (param.type.kind !== 'static') continue;
     const selected = paramSelectedType(param);
     if (!selected) continue;
-    if (parseGenericTypeId(selected)?.kind === 'Any') continue;
     types[param.key] = selected;
   }
   return { ...base, types };
@@ -60,9 +59,7 @@ export function cascadeParamTypes(
       result[param.key] = [];
       continue;
     }
-    const candidates = param.type.accepted.filter(
-      (candidate) => parseGenericTypeId(candidate)?.kind !== 'Any',
-    );
+    const candidates = [...param.type.accepted];
     if (def.family === 'effect' || candidates.length <= 1) {
       result[param.key] = [...param.type.accepted];
       continue;

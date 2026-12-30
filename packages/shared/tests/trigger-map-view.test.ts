@@ -59,7 +59,7 @@ function triggers(): TriggerDefV4[] {
         op: 'tile_owner_changed',
         params: {
           tile: { kind: 'literal', type: 'tile', value: 1 },
-          from: { kind: 'literal', type: 'Any<owner>', value: null },
+          from: { kind: 'value', node: { op: 'any_value', params: {} } },
           to: { kind: 'literal', type: 'owner', value: 1 },
         },
       },

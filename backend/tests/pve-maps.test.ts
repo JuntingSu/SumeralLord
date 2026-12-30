@@ -116,7 +116,7 @@ describe('PVE 地图库（懒加载 + mtime 缓存 + 可玩过滤）', () => {
           op: 'tile_owner_changed',
           params: {
             tile: { kind: 'literal', type: 'tile', value: 0 },
-            from: { kind: 'literal', type: 'Any<owner>', value: null },
+            from: { kind: 'value', node: { op: 'any_value', params: {} } },
             to: { kind: 'literal', type: 'owner', value: null },
           },
         },

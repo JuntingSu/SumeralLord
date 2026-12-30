@@ -10,6 +10,8 @@ export interface ParamControlProps {
   /** 例如 "tile" / "patch.strength" / "args.tile" */
   path: string;
   accepted: TypeId[];
+  /** 是否允许放入通配值（any_value）；缺省由槽位模型推导。 */
+  allowAny?: boolean;
   profile: EditorProfile;
   focus: boolean;
   disabled?: boolean;

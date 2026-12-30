@@ -4,6 +4,7 @@ import type { LiteralValue, MapView, ParamDef, TypeId } from '@dl/shared';
 import {
   domainOptions,
   getTypeDef,
+  paramSelectedType,
   parseGenericTypeId,
   stateCompareValues,
   statePathOptions,
@@ -12,7 +13,7 @@ import {
 } from '@dl/shared';
 import type { EditorContext, EditorDoc, EditorNode, EditorParam } from '../../model/types';
 import { literalTypeFor } from '../../model/param-types';
-import { nodeCid } from '../../model/nodes';
+import { isMacroNode, nodeCid } from '../../model/nodes';
 import { nodeSummary } from '../../model/summary';
 import { getWidget } from '../../../registry/widgets';
 import { formatLiteral } from '../../../registry/display';
@@ -42,6 +43,8 @@ export interface SlotModel {
   control: SlotControl;
   /** 当前类型是否为 List<T>。 */
   listable: boolean;
+  /** 是否允许放入通配值（any_value）：条件节点的标量参数，或显式指定。 */
+  allowAny: boolean;
   valueKind: SlotValueKind;
   context: EditorContext;
   doc: EditorDoc;
@@ -59,6 +62,8 @@ export interface SlotInput {
   doc: EditorDoc;
   mapView: MapView | null;
   disabled: boolean;
+  /** 显式覆盖 allowAny（参数洞/args 等参数定义之外的槽位）。 */
+  allowAny?: boolean;
 }
 
 /** 控件类别：TypeDef.widget / ParamDef.widget 声明的 key → 实现类别。 */
@@ -73,36 +78,9 @@ export function slotTypeId(param: ParamDef, value: EditorParam | undefined, acce
   return literalTypeFor(param, value) ?? accepted[0];
 }
 
-/** 去掉 Any<E> 通配项后的真实类型：多类型参数的类型下拉只列这些。 */
-export function concreteTypes(accepted: readonly TypeId[]): TypeId[] {
-  return accepted.filter((type) => parseGenericTypeId(type)?.kind !== 'Any');
-}
-
 /** 域策略允许"域外新值"（如文本 id / 变量 id 可新建）：主框必须保持可输入。 */
 export function isOpenDomain(policy: ParamDef['domainPolicy']): boolean {
   return policy === 'unrestricted' || policy === 'new' || policy === 'existingOrNew';
-}
-
-/** 参数显式接受的通配元素类型（Any<E> → E），供"任意"入口使用。 */
-export function wildcardElements(accepted: readonly TypeId[]): TypeId[] {
-  const elements: TypeId[] = [];
-  for (const type of accepted) {
-    const parsed = parseGenericTypeId(type);
-    if (parsed?.kind === 'Any') elements.push(parsed.element);
-  }
-  return elements;
-}
-
-/** 当前类型是 Any<E> 时返回 E。 */
-export function wildcardElementOf(typeId: TypeId | undefined): TypeId | undefined {
-  if (!typeId) return undefined;
-  const parsed = parseGenericTypeId(typeId);
-  return parsed?.kind === 'Any' ? parsed.element : undefined;
-}
-
-/** 当前类型是否为 Any<E> 通配。 */
-export function isWildcardType(typeId: TypeId | undefined): boolean {
-  return wildcardElementOf(typeId) !== undefined;
 }
 
 /** 类型标签（多类型参数也显示当前类型）。 */
@@ -116,6 +94,21 @@ export function buildSlotModel(input: SlotInput): SlotModel {
   const type = typeId ? getTypeDef(typeId) : undefined;
   const widget = input.param.widget ?? type?.widget ?? 'text';
   const generic = typeId ? parseGenericTypeId(typeId) : null;
+  const node = input.node;
+  const macro = isMacroNode(node)
+    ? input.doc.macros.find((entry) => entry.id === node.macroId && entry.version === node.version)
+    : undefined;
+  const family = isMacroNode(node) ? (macro && 'family' in macro ? macro.family : undefined) : node.family;
+  const declared = input.param.type.kind === 'static' ? paramSelectedType(input.param) : undefined;
+  const declaredDef = declared ? getTypeDef(declared) : undefined;
+  const allowAny =
+    input.allowAny ??
+    (family === 'condition' &&
+      !!declared &&
+      declared !== 'statePath' &&
+      declaredDef?.shape !== 'unit' &&
+      parseGenericTypeId(declared)?.kind !== 'List' &&
+      input.param.listable !== false);
   return {
     node: input.node,
     param: input.param,
@@ -126,6 +119,7 @@ export function buildSlotModel(input: SlotInput): SlotModel {
     widget,
     control: controlOfWidget(widget),
     listable: generic?.kind === 'List',
+    allowAny,
     valueKind: input.value?.kind ?? 'empty',
     context: input.context,
     doc: input.doc,
@@ -236,7 +230,7 @@ export function parseSlotText(slot: SlotModel, raw: string): LiteralValue | unde
   if (!typeId) return undefined;
   const type = getTypeDef(typeId);
   if (!type) return undefined;
-  if (type.shape === 'wildcard' || type.shape === 'list' || type.shape === 'unit') return undefined;
+  if (type.shape === 'list' || type.shape === 'unit') return undefined;
 
   const trimmed = raw.trim();
   if (typeId === 'relativeTile') return parseOffsetText(trimmed);

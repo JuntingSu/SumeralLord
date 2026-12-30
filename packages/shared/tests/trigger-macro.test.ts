@@ -420,20 +420,20 @@ describe('宏 patch / args', () => {
 });
 
 describe('hole 默认类型只做提醒，不阻断', () => {
-  // tile_owner_changed 的 to 位接受 owner 与 any<owner> 两种，交集长度 = 2
+  // show_text.placement 接受 position 与 tile 两种，交集长度 = 2
   const multi: MacroDef = {
     id: 'multi',
     schemaVersion: 1,
     version: 1,
     kind: 'component',
-    family: 'condition',
+    family: 'effect',
     slots: [],
     body: {
-      op: 'tile_owner_changed',
+      op: 'show_text',
       params: {
-        tile: { kind: 'literal', type: 'tile', value: 0 },
-        from: { kind: 'literal', type: 'owner', value: 0 },
-        to: { kind: 'hole', name: '参数1' },
+        text_id: { kind: 'literal', value: 't' },
+        text: { kind: 'literal', value: 'x' },
+        placement: { kind: 'hole', name: '参数1' },
       },
     },
     display: { label: '多类型参数', template: [{ kind: 'param', key: '参数1' }] },
@@ -446,7 +446,7 @@ describe('hole 默认类型只做提醒，不阻断', () => {
   });
 
   it('指定了交集内的类型就不再报', () => {
-    const issues = validateMacroDef({ ...multi, holeDefaults: { 参数1: 'owner' } });
+    const issues = validateMacroDef({ ...multi, holeDefaults: { 参数1: 'position' } });
     expect(issues.some((issue) => issue.code === 'macro.hole_default')).toBe(false);
   });
 });

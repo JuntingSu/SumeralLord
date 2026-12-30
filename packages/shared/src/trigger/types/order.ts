@@ -1,4 +1,4 @@
-// 类型偏序与交集（§2.3）：单向、可传递；List 协变；Any 不参与偏序。
+// 类型偏序与交集（§2.3）：单向、可传递；List 协变。
 import type { TypeId } from '../model.js';
 import { getTypeDef, listOf, parseGenericTypeId } from './catalog.js';
 
@@ -33,14 +33,12 @@ function sameValueType(a: TypeId, b: TypeId): boolean {
   );
 }
 
-/** 值类型 S 能否填入参数上界 T。Any 只能经 accepted 显式接受。 */
+/** 值类型 S 能否填入参数上界 T。 */
 export function isAssignable(from: TypeId, to: TypeId): boolean {
   if (sameValueType(from, to)) return true;
 
   const fromGeneric = parseGenericTypeId(from);
   const toGeneric = parseGenericTypeId(to);
-
-  if (toGeneric?.kind === 'Any' || fromGeneric?.kind === 'Any') return false;
 
   if (toGeneric?.kind === 'Nullable') {
     if (fromGeneric?.kind === 'Nullable') {
@@ -58,48 +56,21 @@ export function isAssignable(from: TypeId, to: TypeId): boolean {
   return supertypeClosure(from).has(to);
 }
 
-/**
- * 参数 accepted 判定。
- * - 实际类型为 Any<E>：只有 accepted 显式列出 Any<E> 才接受。
- * - accepted 含 Any<E>：任何可赋给 E 的具体类型都接受。
- */
+/** 参数 accepted 判定：任一候选上界可接受即可。 */
 export function acceptsType(actual: TypeId, accepted: readonly TypeId[]): boolean {
-  const actualGeneric = parseGenericTypeId(actual);
-  if (actualGeneric?.kind === 'Any') {
-    return accepted.some((candidate) => {
-      const parsed = parseGenericTypeId(candidate);
-      return parsed?.kind === 'Any' && parsed.element === actualGeneric.element;
-    });
-  }
-
-  for (const candidate of accepted) {
-    const parsed = parseGenericTypeId(candidate);
-    if (parsed?.kind === 'Any') {
-      if (isAssignable(actual, parsed.element)) return true;
-      continue;
-    }
-    if (isAssignable(actual, candidate)) return true;
-  }
-  return false;
+  return accepted.some((candidate) => isAssignable(actual, candidate));
 }
 
 /**
  * 宏 hole 的类型交集（§8.3）。
- * 规则：同类型取自身；子类型优先；Any<T> ∩ T = T；Nullable<T> ∩ T = T；
- * List 递归取元素交集；不同 T 的 Any/Nullable 非法。
+ * 规则：同类型取自身；子类型优先；Nullable<T> ∩ T = T；
+ * List 递归取元素交集；不同 T 的 Nullable 非法。
  */
 export function intersectTypes(a: TypeId, b: TypeId): TypeId | undefined {
   if (a === b) return a;
 
   const aGeneric = parseGenericTypeId(a);
   const bGeneric = parseGenericTypeId(b);
-
-  if (aGeneric?.kind === 'Any' || bGeneric?.kind === 'Any') {
-    const any = aGeneric?.kind === 'Any' ? aGeneric : (bGeneric as { kind: 'Any'; element: TypeId });
-    const other = aGeneric?.kind === 'Any' ? b : a;
-    if (any.element === other) return other;
-    return isAssignable(other, any.element) ? other : undefined;
-  }
 
   if (aGeneric?.kind === 'Nullable' || bGeneric?.kind === 'Nullable') {
     const nullable = aGeneric?.kind === 'Nullable'

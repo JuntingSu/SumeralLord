@@ -41,6 +41,7 @@ import currentPlayer from './value/current_player.js';
 import nextAfterPlayer from './value/next_after_player.js';
 import asValueComponents from './value/as.js';
 import refValue from './value/ref_value.js';
+import anyValue from './value/any_value.js';
 import relativeTileValue from './value/relative_tile.js';
 import selfTile from './value/self_tile.js';
 
@@ -86,6 +87,7 @@ export const BUILTIN_COMPONENTS: readonly ComponentDef[] = [
   nextAfterPlayer,
   ...asValueComponents,
   refValue,
+  anyValue,
   relativeTileValue,
   selfTile,
 ];

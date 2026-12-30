@@ -9,6 +9,7 @@ import type {
 } from '../model.js';
 import { BUILTIN_COMPONENTS } from '../ops/index.js';
 import { predicateParams } from '../params.js';
+import { validateParamRelation } from '../param-relation.js';
 import { getTypeDef, parseGenericTypeId } from '../types/catalog.js';
 
 const REGISTRY = new Map<string, ComponentDef>();
@@ -75,9 +76,7 @@ function validateParam(base: string, param: ParamDef): ValidationIssue[] {
         if (accepted.length > 1 && !accepted.includes(chosen)) {
           issues.push(issue('trigger.spec.param_default_type', `${path}: defaultType 必须属于 accepted`, path));
         }
-        if (parseGenericTypeId(chosen)?.kind === 'Any') {
-          issues.push(issue('trigger.spec.param_any_default', `${path}: Any 不能作为默认类型`, path));
-        } else {
+        {
           const chosenDef = getTypeDef(chosen);
           const hasDefault = Boolean(
             param.default ||
@@ -102,7 +101,32 @@ function validateParam(base: string, param: ParamDef): ValidationIssue[] {
     }
   }
 
+  // 同一参数不能同时声明 A 与 List<A>：否则运行期无法判断该整表填入还是逐项升格。
+  if (param.type.kind === 'static') {
+    const accepted = new Set(param.type.accepted);
+    for (const type of accepted) {
+      const parsed = parseGenericTypeId(type);
+      if (parsed?.kind === 'List' && accepted.has(parsed.element)) {
+        issues.push(
+          issue(
+            'trigger.spec.param_list_conflict',
+            `${path}: 参数同时声明了 ${parsed.element} 与 ${type}，列表填入会歧义`,
+            path,
+          ),
+        );
+      }
+    }
+  }
+
   return issues;
+}
+
+/**
+ * 参数关系校验：语法、参数存在、不重复、操作数可展开，且覆盖全部可展开参数。
+ * 约束来自"严格覆盖"：漏写等于悄悄改变组合语义，必须报错。
+ */
+function validateRelation(base: string, def: ComponentDef): ValidationIssue[] {
+  return validateParamRelation(def.paramRelation, def.params, base);
 }
 
 /** 单个组件的完整性校验；测试与 build 都走这里。 */
@@ -129,6 +153,7 @@ export function validateComponent(def: ComponentDef): ValidationIssue[] {
     paramByKey.set(param.key, param);
     issues.push(...validateParam(base, param));
   }
+  issues.push(...validateRelation(base, def));
 
   const slotByName = new Map<string, { name: string }>();
   const slotUsage = new Map<string, number>();

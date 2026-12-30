@@ -1,14 +1,14 @@
 // 触发器已触发（§6.2）：fired 集合由引擎在本次步骤内维护。
 import type { ConditionDef } from '../../model.js';
 import { asString, isAny } from '../helpers.js';
-import { anyParam, display, p, text } from '../spec-helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 export const triggerFired: ConditionDef = {
   op: 'trigger_fired',
   family: 'condition',
   allowedIn: ['map'],
   params: [
-    anyParam('trigger_id', 'triggerId', {
+    param('trigger_id', ['triggerId'], {
       label: '触发器',
       domainPolicy: 'existing',
     }),

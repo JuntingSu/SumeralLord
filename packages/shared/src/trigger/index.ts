@@ -6,6 +6,7 @@ export * from './domains.js';
 export * from './gamestate.js';
 export * from './map-view.js';
 export * from './params.js';
+export * from './param-relation.js';
 export * from './serialize.js';
 export * from './runtime/context.js';
 export * from './runtime/resolve.js';

@@ -30,7 +30,7 @@ export type LiteralValue =
   | LiteralValue[];
 
 export type TypeId = string;
-export type TypeShape = 'primitive' | 'enum' | 'list' | 'wildcard' | 'nullable' | 'unit';
+export type TypeShape = 'primitive' | 'enum' | 'list' | 'nullable' | 'unit';
 
 // ---------- 类型系统（§2） ----------
 
@@ -85,18 +85,19 @@ export type TypeExpr =
   | { kind: 'if'; test: TypeTest; then: TypeExpr; else: TypeExpr }
   | { kind: 'pathType'; key: string }
   /** ref_value：类型由 cid 表在实例校验期解析 */
-  | { kind: 'cid'; key: string };
+  | { kind: 'cid'; key: string }
+  /** any_value：类型由填入位置的参数决定（上下文类型） */
+  | { kind: 'slotAny' };
 
 export type TypeTest =
   | { kind: 'paramIs'; key: string; type: TypeId }
-  | { kind: 'paramIsAny'; key: string; element: TypeId }
   | { kind: 'and'; tests: TypeTest[] }
   | { kind: 'not'; test: TypeTest };
 
 export interface TypeEnv {
-  /** 参数选中的实际类型（Any<T> 时记录元素类型） */
+  /** 参数选中的实际类型（通配绑定记录元素类型） */
   types: Record<string, TypeId>;
-  /** 参数模式；Any<T> 时为 'any' */
+  /** 参数模式；绑定通配值时为 'any' */
   modes?: Record<string, 'value' | 'any'>;
   /** path 参数解析出的类型 */
   pathTypes?: Record<string, TypeId>;
@@ -150,7 +151,6 @@ export type ParamPredicate =
   | { eq: { param: string; value: LiteralValue } }
   | { in: { param: string; values: LiteralValue[] } }
   | { typeIs: { param: string; type: TypeId } }
-  | { paramIsAny: { param: string; element: TypeId } }
   | { present: { param: string } }
   | { and: ParamPredicate[] }
   | { or: ParamPredicate[] }
@@ -192,7 +192,7 @@ export type ResolvedParam =
   | { kind: 'value'; value: LiteralValue; type?: TypeId }
   | { kind: 'modifier'; modifier: ParamModifier }
   | { kind: 'list'; values: LiteralValue[] }
-  /** Any<T> 通配：不是具体值，由框架按域展开 */
+  /** 通配值（any_value）：不是具体值，由框架按域展开 */
   | { kind: 'any'; type: TypeId };
 
 export type ResolvedParams = Record<string, ResolvedParam>;
@@ -432,6 +432,11 @@ export interface ComponentDefBase {
   params: ParamDef[];
   /** 结构节点 / condition_value 的 slot 声明 */
   slots?: SlotDef[];
+  /**
+   * 参数组合关系（DSL）：`*` 笛卡尔积、`+` 按下标配对、括号分组，如 'a + b*c + d'。
+   * 缺省 = 全笛卡尔积；声明时必须覆盖所有可展开参数（见 param-relation.ts）。
+   */
+  paramRelation?: string;
   display: ComponentDisplay;
   validateSemantic?: ValidateSemantic;
 }

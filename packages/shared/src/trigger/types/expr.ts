@@ -8,8 +8,6 @@ export function evalTypeTest(test: TypeTest, env: TypeEnv): boolean {
   switch (test.kind) {
     case 'paramIs':
       return env.types[test.key] === test.type;
-    case 'paramIsAny':
-      return env.modes?.[test.key] === 'any' && env.types[test.key] === test.element;
     case 'and':
       return test.tests.every((inner) => evalTypeTest(inner, env));
     case 'not':
@@ -31,6 +29,9 @@ export function evalTypeExpr(expr: TypeExpr, env: TypeEnv): TypeId | undefined {
       return env.pathTypes?.[expr.key];
     case 'cid':
       return env.cidTypes?.[expr.key];
+    case 'slotAny':
+      // 上下文类型：由填入位置的参数决定，这里不求值。
+      return undefined;
     case 'listOf': {
       const element = evalTypeExpr(expr.of, env);
       return element ? listOf(element) : undefined;
@@ -55,7 +56,7 @@ export function elementTypeOrSelf(typeId: TypeId): TypeId {
 
 /**
  * 条件投影列表的类型（A1 / §6.3）：
- * listFrom 参数为 Any<T> 时 T = 元素类型；否则 T = 参数类型（List<U> 取 U）。
+ * T = 参数类型（List<U> 取 U）；绑定通配值时 T = 元素类型。
  */
 export function conditionListType(def: ConditionDef, env: TypeEnv): TypeId | undefined {
   const from = def.listFrom;

@@ -21,10 +21,8 @@ import type { EditorParam } from '../../model/types';
 import type { ParamControlProps } from '../types';
 import {
   buildSlotModel,
-  concreteTypes,
   formatSlotValue,
   isOpenDomain,
-  isWildcardType,
   parseSlotText,
   SELECT_LIMIT,
   slotDefaultValue,
@@ -52,6 +50,7 @@ export function ParamSlot(props: ParamControlProps) {
     value,
     path,
     accepted,
+    allowAny,
     profile,
     focus,
     disabled = false,
@@ -77,6 +76,7 @@ export function ParamSlot(props: ParamControlProps) {
     doc: state.doc,
     mapView,
     disabled,
+    allowAny,
   });
 
   const currentText = valueText(slot, value, state.doc);
@@ -282,8 +282,7 @@ function LiteralSlot({
     ? <StatePathControl slot={slot} value={literal} disabled={slot.disabled} onChange={commit} />
     : <PrimaryBox slot={slot} value={literal} onChange={commit} />;
 
-  // 通配（Any<E>）不进类型下拉："任意"由 "…" 菜单的"取值方式"切换。
-  const typeOptions = concreteTypes(slot.accepted);
+  const typeOptions = slot.accepted;
   // 菜单没有内容时不显示 "…"，避免出现"打开后空无一物"的入口（如状态路径）。
   const menuContent = hasSlotMenuContent(slot, value, allowComponents, {
     state,
@@ -295,7 +294,7 @@ function LiteralSlot({
 
   return (
     <span className="tge-slot">
-      {typeOptions.length > 1 && !isWildcardType(slot.typeId) && (
+      {typeOptions.length > 1 && (
         <TypeSelect
           types={typeOptions}
           value={slot.typeId}
@@ -357,12 +356,7 @@ function PrimaryBox({
   const runtime = slot.typeId ? getTypeDef(slot.typeId)?.runtimeType : undefined;
 
   if (slot.control === 'none') {
-    const wildcard = isWildcardType(slot.typeId);
-    return (
-      <span className="tge-sentinel" title={wildcard ? '任意值：在“…”菜单里可指定具体值' : undefined}>
-        {wildcard ? '任意' : '—'}
-      </span>
-    );
+    return <span className="tge-sentinel">—</span>;
   }
   if (slot.control === 'toggle') return <ToggleBox slot={slot} value={value} onChange={onChange} />;
   if (slot.control === 'list') return <ListBox slot={slot} value={value} onChange={onChange} />;
@@ -672,9 +666,8 @@ function StatePathControl({
       />
       {params.map((key) => {
         const argType = argTypes[key] ?? 'int';
-        // 只有字段声明的可量化维度接受 Any<T>（断言会自动量化它）。
-        const accepted: TypeId[] =
-          quantifiable === key ? [argType, `Any<${argType}>`] : [argType];
+        // 只有字段声明的可量化维度接受通配值（断言会自动量化它）。
+        const accepted: TypeId[] = [argType];
         const argPath = `args.${key}`;
         const paramDef: ParamDef = {
           key,
@@ -690,6 +683,7 @@ function StatePathControl({
               value={argValue(key)}
               path={argPath}
               accepted={accepted}
+              allowAny={quantifiable === key}
               profile={profile}
               focus={false}
               disabled={disabled}

@@ -66,7 +66,7 @@ const currentPlayer = () => node('current_player');
 const nextAfterPlayer = () => node('next_after_player');
 const playerValue = (): ParamValue => ({ kind: 'value', node: currentPlayer() });
 const nextForceValue = (): ParamValue => ({ kind: 'value', node: nextAfterPlayer() });
-const anyOwner = (): ParamValue => literal(null, 'Any<owner>');
+const anyOwner = (): ParamValue => ({ kind: 'value', node: node('any_value') });
 
 function showText(textId: string, text: string, placement: ParamValue): ComponentNode {
   return node('show_text', {

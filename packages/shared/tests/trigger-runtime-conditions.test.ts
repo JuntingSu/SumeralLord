@@ -105,6 +105,11 @@ function literal(value: unknown, type?: string): ParamValue {
   return type ? { kind: 'literal', type, value: value as never } : { kind: 'literal', value: value as never };
 }
 
+/** 通配值：由 any_value 值组件产生，类型取槽位。 */
+function anyValue(): ParamValue {
+  return { kind: 'value', node: { op: 'any_value', params: {} } };
+}
+
 describe('叶子条件', () => {
   it('turn_start / phase_start 依赖 transition', () => {
     const ctx = makeContext({
@@ -123,9 +128,9 @@ describe('叶子条件', () => {
     expect(
       evaluateConditionNode(
         node('phase_start', {
-          force: literal(null, 'Any<seat>'),
+          force: anyValue(),
           phase: literal('ACTION', 'phase'),
-          turn: literal(null, 'Any<int>'),
+          turn: anyValue(),
         }),
         phaseCtx,
       ).bool,
@@ -177,21 +182,21 @@ describe('叶子条件', () => {
     ).toBe(false);
     expect(
       evaluateConditionNode(
-        node('trigger_fired', { trigger_id: literal(null, 'Any<triggerId>') }),
+        node('trigger_fired', { trigger_id: anyValue() }),
         ctx,
       ).bool,
     ).toBe(true);
   });
 });
 
-describe('Any 量词与列表投影', () => {
+describe('通配量词与列表投影', () => {
   const delta = makeDelta();
 
-  it('producer：Any<tile> 枚举域并产出 List<tile>', () => {
+  it('producer：通配 tile 枚举域并产出 List<tile>', () => {
     const ctx = makeContext({ delta });
     const result = evaluateConditionNode(
       node('tile_owner_changed', {
-        tile: literal(null, 'Any<tile>'),
+        tile: anyValue(),
         from: literal(1, 'owner'),
         to: literal(2, 'owner'),
       }),
@@ -226,12 +231,12 @@ describe('Any 量词与列表投影', () => {
   it('and 交集 / or 并集，不同 T 不产 list', () => {
     const ctx = makeContext({ delta });
     const first = node('tile_owner_changed', {
-      tile: literal(null, 'Any<tile>'),
+      tile: anyValue(),
       from: literal(1, 'owner'),
       to: literal(2, 'owner'),
     });
     const second = node('tile_owner_changed', {
-      tile: literal(null, 'Any<tile>'),
+      tile: anyValue(),
       from: literal(2, 'owner'),
       to: literal(1, 'owner'),
     });
@@ -293,7 +298,7 @@ describe('state_assert', () => {
       evaluateConditionNode(
         node('state_assert', {
           path: literal('gamestate.forces.{seat}.points'),
-          args: { kind: 'args', fields: { seat: literal(null, 'Any<seat>') } },
+          args: { kind: 'args', fields: { seat: anyValue() } },
           cmp: literal('='),
           value: literal(2),
         }),
@@ -318,7 +323,7 @@ describe('state_assert', () => {
 describe('not 的上下文覆盖', () => {
   it('缺少 transition 时不把无法求值取反', () => {
     const ctx = makeContext();
-    const inner = node('turn_start', { turn: literal(null, 'Any<int>') });
+    const inner = node('turn_start', { turn: anyValue() });
     const notNode = node('not', {}, { item: inner });
     expect(evaluateConditionNode(notNode, ctx).bool).toBe(false);
   });

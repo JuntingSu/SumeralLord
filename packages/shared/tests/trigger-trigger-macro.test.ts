@@ -107,7 +107,7 @@ describe('触发器宏定义校验', () => {
 
   it('hole 类型来自所有内部触发器的交集', () => {
     const holes = deriveMacroHoles(comboMacro);
-    expect(holes.holes.find((hole) => hole.name === 'turn')?.types).toEqual(['int', 'Any<int>']);
+    expect(holes.holes.find((hole) => hole.name === 'turn')?.types).toEqual(['int']);
     expect(holes.holes.find((hole) => hole.name === 'msg')?.types).toEqual(['string']);
   });
 

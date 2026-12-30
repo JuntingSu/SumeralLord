@@ -1,4 +1,4 @@
-// 回合开始叶子条件（§6.2）：只判定 TURN_START 转换，turn 支持 Any<int>。
+// 回合开始叶子条件（§6.2）：只判定 TURN_START 转换；turn 可绑通配值。
 import type { ConditionDef } from '../../model.js';
 import { isAny } from '../helpers.js';
 
@@ -10,7 +10,7 @@ export const turnStart: ConditionDef = {
     {
       key: 'turn',
       label: '回合',
-      type: { kind: 'static', accepted: ['int', 'Any<int>'], defaultType: 'int' },
+      type: { kind: 'static', accepted: ['int'] },
     },
   ],
   provides: { bool: true },

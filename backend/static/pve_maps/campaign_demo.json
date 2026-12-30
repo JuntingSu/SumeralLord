@@ -264,9 +264,11 @@
       "value": 14
      },
      "from": {
-      "kind": "literal",
-      "type": "Any<owner>",
-      "value": null
+      "kind": "value",
+      "node": {
+       "op": "any_value",
+       "params": {}
+      }
      },
      "to": {
       "kind": "literal",

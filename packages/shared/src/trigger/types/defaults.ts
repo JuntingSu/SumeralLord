@@ -9,7 +9,7 @@ import type {
   TypeId,
 } from '../model.js';
 import { evalParamPredicate, groupParamValues } from '../params.js';
-import { getTypeDef, listOf, parseGenericTypeId } from './catalog.js';
+import { getTypeDef, parseGenericTypeId } from './catalog.js';
 import { paramSelectedType } from './param-type.js';
 
 export interface DefaultContext {
@@ -43,11 +43,10 @@ function mapProvidedDefault(typeId: TypeId, map: MapView | undefined): LiteralVa
   }
 }
 
-/** 字面量槽位兜底默认值；Any 无默认，Nullable/List 分别取 null/[]。 */
+/** 字面量槽位兜底默认值；Nullable/List 分别取 null/[]。 */
 export function typeDefault(typeId: TypeId, ctx: DefaultContext): LiteralValue | undefined {
   const generic = parseGenericTypeId(typeId);
   if (generic?.kind === 'List') return [];
-  if (generic?.kind === 'Any') return undefined;
   if (generic?.kind === 'Nullable') return null;
 
   const type = getTypeDef(typeId);
@@ -92,9 +91,8 @@ export function paramLiteralValue(param: ParamDef, ctx: DefaultContext): ParamVa
   const multi = param.type.kind === 'static' && param.type.accepted.length > 1;
   const selected = paramSelectedType(param);
   if (!multi || !selected) return { kind: 'literal', value: fallback.value };
-  // 列表字面量带 List<选中类型> 标签，避免与标量混淆
-  const type = Array.isArray(fallback.value) ? listOf(selected) : selected;
-  return { kind: 'literal', type, value: fallback.value };
+  // 选中类型就是值的类型：列表参数（accepted 为 List<T>）不再额外包一层。
+  return { kind: 'literal', type: selected, value: fallback.value };
 }
 
 /**

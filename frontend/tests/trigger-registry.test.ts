@@ -79,7 +79,6 @@ describe('display 与控件注册表', () => {
     expect(formatLiteral('difficulty', 2)).toBe('普通');
     expect(formatLiteral('owner', null)).toBe('无');
     expect(formatLiteral('List<tile>', [0, 1])).toBe('0、1');
-    expect(formatLiteral('Any<tile>', null)).toBe('无');
     expect(getWidget('tilePicker')?.control).toBe('picker');
     expect(getWidget('unknown')).toBeUndefined();
   });

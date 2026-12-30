@@ -48,11 +48,11 @@ function formalErrors(def: ComponentDef): ValidationIssue[] {
 }
 
 describe('op spec 完整性', () => {
-  it('51 个组件：13 条件 / 20 效果 / 18 值', () => {
-    expect(allComponents()).toHaveLength(51);
+  it('52 个组件：13 条件 / 20 效果 / 19 值', () => {
+    expect(allComponents()).toHaveLength(52);
     expect(componentsOf('condition')).toHaveLength(13);
     expect(componentsOf('effect')).toHaveLength(20);
-    expect(componentsOf('value')).toHaveLength(18);
+    expect(componentsOf('value')).toHaveLength(19);
     expect(validateRegistry()).toEqual([]);
     expect(() => assertRegistryValid()).not.toThrow();
   });

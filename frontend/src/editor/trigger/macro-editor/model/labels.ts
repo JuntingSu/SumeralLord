@@ -33,8 +33,6 @@ export function typeLabel(type: TypeId | undefined): string {
   if (named) return named;
   const list = /^List<(.+)>$/.exec(type);
   if (list) return `列表<${typeLabel(list[1])}>`;
-  const any = /^Any<(.+)>$/.exec(type);
-  if (any) return `任意<${typeLabel(any[1])}>`;
   const nullable = /^Nullable<(.+)>$/.exec(type);
   if (nullable) return `可空<${typeLabel(nullable[1])}>`;
   return type;

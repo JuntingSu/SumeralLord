@@ -5,16 +5,12 @@ import type { EditorNode, EditorParam } from '../../src/editor/trigger/editor/mo
 import { emptyDoc } from '../../src/editor/trigger/editor/model/types';
 import {
   buildSlotModel,
-  concreteTypes,
   formatSlotValue,
   isOpenDomain,
-  isWildcardType,
   parseOffsetText,
   parseSlotText,
   slotDefaultValue,
   slotOptions,
-  wildcardElementOf,
-  wildcardElements,
   type SlotModel,
 } from '../../src/editor/trigger/editor/ui/slot/model';
 
@@ -194,21 +190,39 @@ describe('slotDefaultValue', () => {
   });
 });
 
-describe('通配项裁剪', () => {
-  it('类型下拉只列真实类型，Any<E> 单独抽出', () => {
-    expect(concreteTypes(['tile', 'Any<tile>'])).toEqual(['tile']);
-    expect(wildcardElements(['tile', 'Any<tile>'])).toEqual(['tile']);
-    expect(concreteTypes(['position', 'tile'])).toEqual(['position', 'tile']);
-    expect(wildcardElements(['position', 'tile'])).toEqual([]);
-    expect(concreteTypes(['owner', 'Any<owner>'])).toEqual(['owner']);
+describe('通配值放行', () => {
+  function conditionSlot(param: ParamDef, family: 'condition' | 'effect' = 'condition'): SlotModel {
+    const node: EditorNode = {
+      kind: 'component',
+      uid: 'u2',
+      family,
+      op: 'turn_start',
+      params: {},
+      slots: {},
+    };
+    return buildSlotModel({
+      node,
+      param,
+      path: param.key,
+      value: undefined,
+      accepted: param.type.kind === 'static' ? param.type.accepted : [],
+      context: 'map',
+      doc: emptyDoc(),
+      mapView: null,
+      disabled: false,
+    });
+  }
+
+  it('条件节点的标量参数允许 any_value', () => {
+    expect(conditionSlot({ key: 'x', type: { kind: 'static', accepted: ['seat'] } }).allowAny).toBe(true);
   });
 
-  it('识别当前值是否处于通配模式', () => {
-    expect(isWildcardType('Any<tile>')).toBe(true);
-    expect(wildcardElementOf('Any<tile>')).toBe('tile');
-    expect(isWildcardType('tile')).toBe(false);
-    expect(wildcardElementOf('List<tile>')).toBeUndefined();
-    expect(wildcardElementOf(undefined)).toBeUndefined();
+  it('非条件节点 / 列表类型 / 结构参数不允许', () => {
+    expect(conditionSlot({ key: 'x', type: { kind: 'static', accepted: ['seat'] } }, 'effect').allowAny).toBe(false);
+    expect(conditionSlot({ key: 'x', type: { kind: 'static', accepted: ['List<seat>'] } }).allowAny).toBe(false);
+    expect(
+      conditionSlot({ key: 'x', type: { kind: 'static', accepted: ['seat'] }, listable: false }).allowAny,
+    ).toBe(false);
   });
 });
 

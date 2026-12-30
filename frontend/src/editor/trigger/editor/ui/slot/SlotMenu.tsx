@@ -3,14 +3,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isComponentNode } from '../../model/nodes';
 import { defaultContextOf } from '../../model/param-types';
-import type { ComponentDef, TypeId } from '@dl/shared';
+import type { ComponentDef } from '@dl/shared';
 import type { EditorNode, EditorParam } from '../../model/types';
 import type { EditorProfile } from '../../model/profile';
 import type { EditorState } from '../../state/editor-reducer';
 import {
   acceptsType,
   componentsOf,
-  getTypeDef,
   intersectTypes,
   statePathArgDefaults,
   statePathOptions,
@@ -21,7 +20,7 @@ import { canFill } from '../../../registry/cascade';
 import { resolvePickers } from '../../pickers/registry';
 import { useEditorUi } from '../context';
 import type { SlotModel } from './model';
-import { slotDefaultValue, wildcardElementOf, wildcardElements } from './model';
+import { slotDefaultValue } from './model';
 import { buildPickerEnv } from './env';
 
 export interface SlotMenuQuery {
@@ -39,7 +38,6 @@ export interface SlotMenuContent {
   stored: EditorNode[];
   holes: string[];
   slots: string[];
-  wildcards: TypeId[];
 }
 
 /** 参数 "…" 菜单的全部内容；按钮与菜单共用，避免出现"打开后空无一物"。 */
@@ -57,6 +55,7 @@ export function slotMenuContent(
       ? componentsOf('value').filter(
           (def) =>
             def.op !== 'ref_value' &&
+            def.op !== 'any_value' &&
             query.profile.isOpAllowed('value', def.op) &&
             canFill(def, slot.accepted, { types: {} }),
         )
@@ -65,6 +64,7 @@ export function slotMenuContent(
     allowComponents && slot.typeId
       ? query.state.doc.values.filter((entry) => {
           if (entry.kind === 'macro') return false;
+          if (entry.op === 'any_value') return false;
           const def = componentsOf('value').find((item) => item.op === entry.op);
           return (
             !!def && query.profile.isOpAllowed('value', def.op) && canFill(def, slot.accepted, { types: {} })
@@ -82,8 +82,7 @@ export function slotMenuContent(
         })
       : [];
   const slots = allowComponents && query.profile.allowSlotRef ? query.slotRefs : [];
-  const wildcards = wildcardElements(slot.accepted);
-  return { env, pickers, components, stored, holes, slots, wildcards };
+  return { env, pickers, components, stored, holes, slots };
 }
 
 export function hasSlotMenuContent(
@@ -99,7 +98,7 @@ export function hasSlotMenuContent(
     content.stored.length > 0 ||
     content.holes.length > 0 ||
     content.slots.length > 0 ||
-    content.wildcards.length > 0
+    (allowComponents && slot.allowAny)
   );
 }
 
@@ -204,7 +203,7 @@ export function SlotMenu({
     };
   }, [onClose]);
 
-  const { env, pickers, components, stored, holes, slots, wildcards } = slotMenuContent(
+  const { env, pickers, components, stored, holes, slots } = slotMenuContent(
     slot,
     value,
     allowComponents,
@@ -284,8 +283,7 @@ export function SlotMenu({
   };
 
   const bound = value?.kind === 'value' || value?.kind === 'hole' || value?.kind === 'slotRef';
-
-  const currentWildcard = wildcardElementOf(slot.typeId);
+  const isAnyBound = value?.kind === 'value' && isComponentNode(value.node) && value.node.op === 'any_value';
 
   return (
     <div
@@ -300,41 +298,13 @@ export function SlotMenu({
         <span className="tge-slot-menu-type">{slot.typeLabel}</span>
       </div>
 
-      {wildcards.length > 0 && (
+      {allowComponents && slot.allowAny && !isAnyBound && (
         <>
           <div className="tge-slot-menu-group">取值方式</div>
-          {currentWildcard === undefined &&
-            wildcards.map((element) => (
-              <button
-                key={element}
-                type="button"
-                className="tge-slot-menu-item"
-                onClick={() => {
-                  onChange({ kind: 'literal', type: `Any<${element}>`, value: null });
-                  onClose();
-                }}
-              >
-                <span className="tge-slot-menu-label">任意{getTypeDef(element)?.label ?? element}</span>
-                <span className="tge-slot-menu-hint">通配</span>
-              </button>
-            ))}
-          {currentWildcard !== undefined && (
-            <button
-              type="button"
-              className="tge-slot-menu-item"
-              onClick={() => {
-                onChange({
-                  kind: 'literal',
-                  type: currentWildcard,
-                  value: slotDefaultValue(currentWildcard, slot.context, mapView),
-                });
-                onClose();
-              }}
-            >
-              <span className="tge-slot-menu-label">指定具体值</span>
-              <span className="tge-slot-menu-hint">{getTypeDef(currentWildcard)?.label ?? currentWildcard}</span>
-            </button>
-          )}
+          <button type="button" className="tge-slot-menu-item" onClick={() => createValue('any_value')}>
+            <span className="tge-slot-menu-label">任意{slot.typeLabel}</span>
+            <span className="tge-slot-menu-hint">通配</span>
+          </button>
         </>
       )}
 
@@ -423,7 +393,7 @@ export function SlotMenu({
         stored.length === 0 &&
         holes.length === 0 &&
         slots.length === 0 &&
-        wildcards.length === 0 && (
+        !(allowComponents && slot.allowAny) && (
           <div className="tge-slot-menu-empty">没有可用的输入方式。</div>
         )}
     </div>

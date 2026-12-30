@@ -361,26 +361,22 @@ export const NAMED_TYPES: Readonly<Record<TypeId, TypeDef>> = {
 
 export const TYPE_IDS: readonly TypeId[] = Object.keys(NAMED_TYPES);
 
-export type GenericKind = 'List' | 'Any' | 'Nullable';
+export type GenericKind = 'List' | 'Nullable';
 
 export interface ParsedGenericTypeId {
   kind: GenericKind;
   element: TypeId;
 }
 
-/** 解析 List<T> / Any<T> / Nullable<T>；非泛型返回 null。 */
+/** 解析 List<T> / Nullable<T>；非泛型返回 null。 */
 export function parseGenericTypeId(id: TypeId): ParsedGenericTypeId | null {
-  const match = /^(List|Any|Nullable)<(.+)>$/.exec(id);
+  const match = /^(List|Nullable)<(.+)>$/.exec(id);
   if (!match) return null;
   return { kind: match[1] as GenericKind, element: match[2] };
 }
 
 export function listOf(element: TypeId): TypeId {
   return `List<${element}>`;
-}
-
-export function anyOf(element: TypeId): TypeId {
-  return `Any<${element}>`;
 }
 
 export function nullableOf(element: TypeId): TypeId {
@@ -401,18 +397,6 @@ function genericDef(id: TypeId, kind: GenericKind, element: TypeId): TypeDef {
       runtimeType: 'array',
       default: [],
       widget: 'listEditor',
-      requiresMap: elementDef?.requiresMap ?? false,
-    });
-  }
-  if (kind === 'Any') {
-    return def({
-      id,
-      label: `任意${elementLabel}`,
-      shape: 'wildcard',
-      element,
-      runtimeType: 'none',
-      widget: 'any',
-      literalAllowed: false,
       requiresMap: elementDef?.requiresMap ?? false,
     });
   }

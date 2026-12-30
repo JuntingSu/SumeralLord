@@ -7,7 +7,7 @@ import type {
   ParamValue,
   TypeId,
 } from './model.js';
-import { parseGenericTypeId } from './types/catalog.js';
+import { listOf, parseGenericTypeId } from './types/catalog.js';
 import { paramSelectedType } from './types/param-type.js';
 
 export function findParam(def: ComponentDef, key: string): ParamDef | undefined {
@@ -29,20 +29,63 @@ export function isPatchValue(value: ParamValue | undefined): value is { kind: 'p
   return value?.kind === 'patch';
 }
 
-export function isAnyLiteral(value: ParamValue | undefined): boolean {
-  return value?.kind === 'literal' && !!value.type && parseGenericTypeId(value.type)?.kind === 'Any';
-}
+/** any_value 值组件：通配值，类型由填入位置的参数决定。 */
+export const ANY_VALUE_OP = 'any_value';
 
-export function anyElementOf(value: ParamValue | undefined): TypeId | undefined {
-  if (value?.kind !== 'literal' || !value.type) return undefined;
-  const parsed = parseGenericTypeId(value.type);
-  return parsed?.kind === 'Any' ? parsed.element : undefined;
+export function isAnyValue(value: ParamValue | undefined): boolean {
+  return value?.kind === 'value' && 'op' in value.node && value.node.op === ANY_VALUE_OP;
 }
 
 /** 声明类型：字面量自带 type 优先；否则取参数选中的类型。 */
 export function declaredTypeOf(value: ParamValue | undefined, param: ParamDef): TypeId | undefined {
   if (!value || value.kind !== 'literal') return undefined;
   return value.type ?? paramSelectedType(param);
+}
+
+/** List 层数：seat → 0；List<seat> → 1；List<List<seat>> → 2。与具体类型无关。 */
+function listDepth(typeId: TypeId | undefined): number {
+  let depth = 0;
+  let current = typeId;
+  for (;;) {
+    const parsed = current ? parseGenericTypeId(current) : null;
+    if (parsed?.kind !== 'List') return depth;
+    depth += 1;
+    current = parsed.element;
+  }
+}
+
+/** 值的数组嵌套层数：标量 → 0；[] → 1；[[..]] → 2。 */
+function valueDepth(value: LiteralValue): number {
+  if (!Array.isArray(value)) return 0;
+  if (value.length === 0) return 1;
+  return 1 + valueDepth(value[0]);
+}
+
+/**
+ * 无类型标签时按"声明层数 + 值层数"推断实际类型（不枚举任何具体类型）：
+ * - 层数相同 → 直接填入声明类型 T（含 List<T> 参数收 List<T>）；
+ * - 多一层     → 升格：List<T>（含 List<T> 参数收 List<List<T>>）；
+ * - 其余       → undefined（形状不合法）。
+ */
+export function inferValueTypeFromShape(
+  selected: TypeId | undefined,
+  value: LiteralValue,
+): TypeId | undefined {
+  if (!selected) return undefined;
+  if (!Array.isArray(value)) return selected;
+  const declared = listDepth(selected);
+  if (value.length === 0) return declared === 0 ? listOf(selected) : selected;
+  const depth = valueDepth(value);
+  if (depth === declared) return selected;
+  if (depth === declared + 1) return listOf(selected);
+  return undefined;
+}
+
+/** 值的实际类型（含列表形状）：字面量自带 type 优先；否则按声明层数与值的数组层数推断。 */
+export function inferredValueType(value: ParamValue | undefined, param: ParamDef): TypeId | undefined {
+  if (!value || value.kind !== 'literal') return undefined;
+  if (value.type) return value.type;
+  return inferValueTypeFromShape(paramSelectedType(param), value.value);
 }
 
 /** 把 JSON 的 params.patch 组展平成一维参数表。 */
@@ -96,9 +139,6 @@ export function evalParamPredicate(
     if (!param) return false;
     return declaredTypeOf(flat[predicate.typeIs.param], param) === predicate.typeIs.type;
   }
-  if ('paramIsAny' in predicate) {
-    return anyElementOf(flat[predicate.paramIsAny.param]) === predicate.paramIsAny.element;
-  }
   if ('present' in predicate) {
     return flat[predicate.present.param] !== undefined;
   }
@@ -127,7 +167,6 @@ export function predicateParams(predicate: ParamPredicate): string[] {
   if ('eq' in predicate) return [predicate.eq.param];
   if ('in' in predicate) return [predicate.in.param];
   if ('typeIs' in predicate) return [predicate.typeIs.param];
-  if ('paramIsAny' in predicate) return [predicate.paramIsAny.param];
   if ('present' in predicate) return [predicate.present.param];
   if ('and' in predicate) return predicate.and.flatMap(predicateParams);
   if ('or' in predicate) return predicate.or.flatMap(predicateParams);

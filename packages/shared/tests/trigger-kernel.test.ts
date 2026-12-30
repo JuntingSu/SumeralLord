@@ -6,7 +6,6 @@ import {
   TYPE_IDS,
   acceptsType,
   allComponents,
-  anyOf,
   assertRegistryValid,
   conditionListType,
   domainContains,
@@ -87,14 +86,13 @@ describe('类型目录', () => {
     expect(validateTypeCatalog(hasDomainSource)).toEqual([]);
   });
 
-  it('List / Any / Nullable 由构造子解析，未知元素拒绝', () => {
+  it('List / Nullable 由构造子解析，未知元素拒绝', () => {
     expect(parseGenericTypeId('List<tile>')).toEqual({ kind: 'List', element: 'tile' });
     expect(listOf('tile')).toBe('List<tile>');
-    expect(anyOf('tile')).toBe('Any<tile>');
     expect(nullableOf('seat')).toBe('Nullable<seat>');
     expect(getTypeDef('List<tile>')?.element).toBe('tile');
     expect(getTypeDef('List<List<tile>>')?.element).toBe('List<tile>');
-    expect(getTypeDef('Any<nope>')).toBeUndefined();
+    expect(getTypeDef('List<nope>')).toBeUndefined();
   });
 });
 
@@ -109,29 +107,24 @@ describe('类型偏序', () => {
     expect(isAssignable('int', 'tile')).toBe(false);
   });
 
-  it('List 协变；Nullable 只向下兼容；Any 不参与偏序', () => {
+  it('List 协变；Nullable 只向下兼容', () => {
     expect(isAssignable('List<tile>', 'List<int>')).toBe(true);
     expect(isAssignable('List<int>', 'List<tile>')).toBe(false);
     expect(isAssignable('seat', 'Nullable<seat>')).toBe(true);
     expect(isAssignable('Nullable<seat>', 'seat')).toBe(false);
-    expect(isAssignable('Any<tile>', 'tile')).toBe(false);
-    expect(isAssignable('tile', 'Any<tile>')).toBe(false);
   });
 
-  it('accepted 判定：Any 只能显式列出，Any<T> 接受 T 的子类型', () => {
-    expect(acceptsType('tile', ['tile', 'Any<tile>'])).toBe(true);
-    expect(acceptsType('Any<tile>', ['tile'])).toBe(false);
-    expect(acceptsType('Any<tile>', ['Any<tile>'])).toBe(true);
-    expect(acceptsType('seat', ['Any<int>'])).toBe(true);
-    expect(acceptsType('owner', ['Any<seat>'])).toBe(false);
+  it('accepted 判定：任一候选可接受即可', () => {
+    expect(acceptsType('tile', ['tile'])).toBe(true);
+    expect(acceptsType('seat', ['int'])).toBe(true);
+    expect(acceptsType('owner', ['seat'])).toBe(false);
   });
 
   it('宏 hole 交集', () => {
-    expect(intersectTypes('Any<tile>', 'tile')).toBe('tile');
     expect(intersectTypes('Nullable<seat>', 'seat')).toBe('seat');
     expect(intersectTypes('List<tile>', 'List<int>')).toBe('List<tile>');
     expect(intersectTypes('tile', 'string')).toBeUndefined();
-    expect(intersectAll(['Any<int>', 'seat', 'int'])).toBe('seat');
+    expect(intersectAll(['int', 'seat', 'int'])).toBe('seat');
   });
 });
 
@@ -198,13 +191,12 @@ describe('默认值', () => {
     expect(typeDefault('seat', MAP_CONTEXT)).toBeUndefined();
   });
 
-  it('ParamDef 覆盖类型默认；多类型带 type 标签', () => {
+  it('ParamDef 覆盖类型默认；单类型不带 type 标签', () => {
     const turn = paramOf(turnStart, 'turn');
     expect(paramSelectedType(turn)).toBe('int');
     expect(paramDefault(turn, DEFAULT_CONTEXT)).toEqual({ kind: 'value', value: 0 });
     expect(paramLiteralValue(turn, DEFAULT_CONTEXT)).toEqual({
       kind: 'literal',
-      type: 'int',
       value: 0,
     });
 
@@ -244,7 +236,7 @@ describe('域 resolver', () => {
 
 describe('注册表', () => {
   it('内置组件完整且不重复', () => {
-    expect(allComponents()).toHaveLength(51);
+    expect(allComponents()).toHaveLength(52);
     expect(validateRegistry()).toEqual([]);
     expect(() => assertRegistryValid()).not.toThrow();
     expect(getComponent('condition', 'turn_start')).toBe(turnStart);

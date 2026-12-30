@@ -22,11 +22,6 @@ export function multiParam(
   return { key, type: { kind: 'static', accepted, defaultType }, ...options };
 }
 
-/** T 或 Any<T>；Any 时由框架按域展开。 */
-export function anyParam(key: string, element: TypeId, options: Partial<ParamDef> = {}): ParamDef {
-  return multiParam(key, [element, `Any<${element}>`], element, options);
-}
-
 /** patch 字段：允许 unchanged，默认 unchanged。 */
 export function patchParam(key: string, accepted: TypeId[], options: Partial<ParamDef> = {}): ParamDef {
   return {

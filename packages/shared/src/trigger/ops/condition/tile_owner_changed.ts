@@ -1,7 +1,7 @@
 // 地块归属变化（§6.2）：读取 delta 中的地块归属增量。
 import type { ConditionDef, ResolvedParam } from '../../model.js';
 import { asInt, isAny } from '../helpers.js';
-import { anyParam, display, p, text } from '../spec-helpers.js';
+import { display, p, param, text } from '../spec-helpers.js';
 
 function ownerOf(soldier: { owner: number } | null): number | null {
   return soldier ? soldier.owner : null;
@@ -20,9 +20,9 @@ export const tileOwnerChanged: ConditionDef = {
   family: 'condition',
   allowedIn: ['map'],
   params: [
-    anyParam('tile', 'tile', { label: '地块' }),
-    anyParam('from', 'owner', { label: '原归属' }),
-    anyParam('to', 'owner', { label: '新归属' }),
+    param('tile', ['tile'], { label: '地块' }),
+    param('from', ['owner'], { label: '原归属' }),
+    param('to', ['owner'], { label: '新归属' }),
   ],
   provides: { bool: true },
   listFrom: 'tile',

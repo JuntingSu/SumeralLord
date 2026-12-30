@@ -59,7 +59,6 @@ export function formatLiteral(typeId: TypeId | undefined, value: LiteralValue): 
     }
   }
   const type = typeId ? getTypeDef(typeId) : undefined;
-  if (type?.shape === 'wildcard') return '任意';
   const enumValue = type?.values?.find((entry) => entry.value === value);
   if (enumValue) return enumValue.label;
   return String(value);
